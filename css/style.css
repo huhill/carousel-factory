@@ -21,14 +21,14 @@ body { margin: 0; background: var(--bg); }
   display: flex; align-items: center; gap: 16px;
   padding: 14px 24px; border-bottom: 1px solid var(--border); background: var(--surface);
 }
-.site-logo { margin: 0; line-height: 0; }
-.site-logo img { display: block; height: 104px; width: auto; }
+.site-logo { display: block; height: 80px; width: auto; }
 .topbar-text { display: flex; flex-direction: column; gap: 2px; }
-.tagline { font-size: 15px; font-weight: 700; }
+.site-name { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
 .brand-name { color: var(--muted); font-size: 13px; }
 @media (max-width: 860px) {
   .topbar { padding: 10px 16px; }
-  .site-logo img { height: 76px; }
+  .site-logo { height: 60px; }
+  .site-name { font-size: 20px; }
 }
 
 .layout {
