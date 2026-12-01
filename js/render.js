@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201163609';
-import { fontStack } from './fonts.js?v=20261201163609';
+import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201164218';
+import { fontStack } from './fonts.js?v=20261201164218';
 
 const C = BRAND.colors;
 
@@ -30,7 +30,17 @@ export function loadImage(src) {
  *          fonts:{title:object, body:object}}} opts
  * @returns {{overflow:boolean}}
  */
-export function renderSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
+export function renderSlide(canvas, slide, opts) {
+  imageFrame = null;
+  const result = drawSlide(canvas, slide, opts);
+  // 이미지가 그려진 영역과 자르기 정보 (끌어서 위치 맞추기에 사용)
+  return { ...result, imageFrame };
+}
+
+/** 이번 렌더에서 이미지가 그려진 영역: { x, y, w, h, overflowX, overflowY } (캔버스 픽셀) */
+let imageFrame = null;
+
+function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
@@ -51,8 +61,8 @@ export function renderSlide(canvas, slide, { width, height, logo, bodyImages, fo
 
 // ── 슬라이드 ──────────────────────────────────
 
-function drawCover(ctx, W, H, s, fonts, { title, image }) {
-  if (image) drawImageCover(ctx, image, 0, 0, W, H);
+function drawCover(ctx, W, H, s, fonts, { title, image, focus }) {
+  if (image) drawImageCover(ctx, image, 0, 0, W, H, focus, true);
   else drawPlaceholder(ctx, 0, 0, W, H, s, fonts.body);
 
   const shade = ctx.createLinearGradient(0, H * 0.35, 0, H);
@@ -87,7 +97,7 @@ function drawCover(ctx, W, H, s, fonts, { title, image }) {
   return { overflow: fit.overflow };
 }
 
-function drawBody(ctx, W, H, s, fonts, { text, image, index, total, useImage }) {
+function drawBody(ctx, W, H, s, fonts, { text, image, focus, index, total, useImage }) {
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
   const font = fonts.body;
@@ -96,7 +106,7 @@ function drawBody(ctx, W, H, s, fonts, { text, image, index, total, useImage }) 
   let areaTop = 0;
   if (useImage) {
     const imgH = Math.round(H * (H / W > 1.1 ? 0.54 : 0.5));
-    if (image) drawImageCover(ctx, image, 0, 0, W, imgH);
+    if (image) drawImageCover(ctx, image, 0, 0, W, imgH, focus, true);
     else drawPlaceholder(ctx, 0, 0, W, imgH, s, font);
     areaTop = imgH;
   }
@@ -153,13 +163,13 @@ function drawBody(ctx, W, H, s, fonts, { text, image, index, total, useImage }) 
 }
 
 /** 텍스트 강조형: 흐리게 처리한 배경 이미지 + 검은색 80% 덮개 + 흰 글씨 (권장 200자) */
-function drawEmphasis(ctx, W, H, s, fonts, { text, image, index, total, useImage }) {
+function drawEmphasis(ctx, W, H, s, fonts, { text, image, focus, index, total, useImage }) {
   const font = fonts.body;
   if (!useImage) {
     ctx.fillStyle = C.text;
     ctx.fillRect(0, 0, W, H);
   } else if (image) {
-    drawBlurredCover(ctx, image, W, H, EMPHASIS_STYLE.blur * s);
+    drawBlurredCover(ctx, image, W, H, EMPHASIS_STYLE.blur * s, focus);
   } else {
     drawPlaceholder(ctx, 0, 0, W, H, s, font, false);
   }
@@ -453,27 +463,41 @@ function drawLines(ctx, lines, x, top, lineH, align) {
 
 // ── 이미지 ─────────────────────────────────────
 
-function drawImageCover(ctx, img, x, y, w, h) {
-  const iw = img.naturalWidth;
-  const ih = img.naturalHeight;
+/**
+ * 영역을 꽉 채우도록 이미지를 잘라 그립니다.
+ * focus {x, y}: 0~1. 잘리는 방향에서 어느 쪽을 보여줄지 (0.5 = 가운데)
+ * track: true 면 그려진 영역을 기록 (끌어서 위치 맞추기용)
+ */
+function drawImageCover(ctx, img, x, y, w, h, focus = null, track = false) {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
   const scale = Math.max(w / iw, h / ih);
   const sw = w / scale;
   const sh = h / scale;
-  ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
+  const fx = clamp01(focus?.x ?? 0.5);
+  const fy = clamp01(focus?.y ?? 0.5);
+  ctx.drawImage(img, (iw - sw) * fx, (ih - sh) * fy, sw, sh, x, y, w, h);
+  if (track) {
+    // overflow: 잘려 나간 부분을 캔버스 픽셀로 환산한 크기 (이만큼 움직일 수 있음)
+    imageFrame = { x, y, w, h, overflowX: (iw - sw) * scale, overflowY: (ih - sh) * scale };
+  }
 }
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 /**
  * 이미지를 꽉 채워 그리면서 가우시안 블러를 적용합니다.
  * 가장자리가 흐려지며 비지 않도록 블러 반경만큼 크게 그립니다.
  * ctx.filter 를 지원하지 않는 브라우저는 축소 후 확대하는 방식으로 비슷하게 흐립니다.
  */
-function drawBlurredCover(ctx, img, W, H, blur) {
+function drawBlurredCover(ctx, img, W, H, blur, focus) {
   const bleed = blur * 3;
   if ('filter' in ctx) {
     ctx.save();
     ctx.filter = `blur(${blur}px)`;
-    drawImageCover(ctx, img, -bleed, -bleed, W + bleed * 2, H + bleed * 2);
+    drawImageCover(ctx, img, -bleed, -bleed, W + bleed * 2, H + bleed * 2, focus, true);
     ctx.restore();
+    imageFrame = { ...imageFrame, x: 0, y: 0, w: W, h: H };
     return;
   }
   const factor = Math.max(2, blur / 2);
@@ -482,7 +506,11 @@ function drawBlurredCover(ctx, img, W, H, blur) {
   tmp.height = Math.max(1, Math.round(H / factor));
   const t = tmp.getContext('2d');
   t.imageSmoothingQuality = 'high';
-  drawImageCover(t, img, 0, 0, tmp.width, tmp.height);
+  drawImageCover(t, img, 0, 0, tmp.width, tmp.height, focus, true);
+  imageFrame = {
+    x: 0, y: 0, w: W, h: H,
+    overflowX: imageFrame.overflowX * (W / tmp.width), overflowY: imageFrame.overflowY * (H / tmp.height),
+  };
   ctx.save();
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(tmp, 0, 0, W, H);

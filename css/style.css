@@ -193,3 +193,16 @@ button:not(.primary):not(.link):hover:not(:disabled) { border-color: var(--sub);
 }
 .slide-card.dragover { border-color: var(--sub); }
 .slide-card.dragover .drop-hint { display: flex; }
+
+/* 사진 위치 맞추기 */
+.slide-card.panning canvas { cursor: grabbing !important; }
+.slide-card.adjusting canvas { touch-action: none; }
+.adjust-hint {
+  position: absolute; left: 8px; right: 8px; top: 8px; display: none; justify-content: center;
+  padding: 6px 10px; border-radius: 8px; background: rgba(2, 139, 204, 0.92); color: #fff;
+  font-size: 12px; font-weight: 700; pointer-events: none;
+}
+.slide-card.adjusting .adjust-hint { display: flex; }
+.slide-card.adjusting { border-color: var(--sub); }
+button.active { background: var(--sub); border-color: var(--sub); color: #fff; }
+button.active:hover:not(:disabled) { color: #fff; border-color: var(--sub); }

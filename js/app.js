@@ -1,15 +1,15 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS,
-} from './config.js?v=20261201163609';
+} from './config.js?v=20261201164218';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage, resetSpend,
-} from './pricing.js?v=20261201163609';
-import { getProvider } from './providers/index.js?v=20261201163609';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201163609';
-import { PLACEHOLDERS, loadImage, renderSlide } from './render.js?v=20261201163609';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201163609';
+} from './pricing.js?v=20261201164218';
+import { getProvider } from './providers/index.js?v=20261201164218';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201164218';
+import { PLACEHOLDERS, loadImage, renderSlide } from './render.js?v=20261201164218';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201164218';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -24,8 +24,11 @@ const store = {
 
 let uid = 0;
 const makeSlot = (id) => ({
-  id, image: null, source: null, status: 'idle', error: '', overflow: false, lastUsage: null,
+  id, image: null, source: null, focus: { x: 0.5, y: 0.5 }, status: 'idle', error: '', overflow: false, lastUsage: null,
 });
+const CENTER = () => ({ x: 0.5, y: 0.5 });
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const isTouchDevice = () => window.matchMedia?.('(pointer: coarse)').matches;
 const layoutById = (id) => SLIDE_LAYOUTS.find((l) => l.id === id) ?? SLIDE_LAYOUTS[0];
 const normalizeSchedule = (sc) => ({
   bandColor: sc?.bandColor || SCHEDULE_DEFAULTS.bandColor,
@@ -106,10 +109,10 @@ function currentSize() {
 function slides() {
   const total = state.bodies.length + 2;
   return [
-    { kind: 'cover', slot: state.cover, label: '#1 썸네일', title: state.title, image: state.cover.image },
+    { kind: 'cover', slot: state.cover, label: '#1 썸네일', title: state.title, image: state.cover.image, focus: state.cover.focus },
     ...state.bodies.map((b, i) => ({
       kind: 'body', slot: b, label: `#${i + 2} ${layoutById(b.layout).label}`, layout: b.layout,
-      text: b.text, schedule: b.schedule, image: b.image, index: i + 2, total,
+      text: b.text, schedule: b.schedule, image: b.image, focus: b.focus, index: i + 2, total,
     })),
     { kind: 'cta', slot: state.ctaSlot, label: `#${total} CTA`, text: state.cta },
   ];
@@ -489,6 +492,7 @@ function createCard(slot) {
       <canvas></canvas>
       <div class="overlay" hidden>생성 중…</div>
       <div class="drop-hint" aria-hidden="true">여기에 사진을 놓으세요</div>
+      <div class="adjust-hint" aria-hidden="true">사진을 끌어서 위치를 맞추세요</div>
     </div>
     <div class="slide-meta">
       <span class="label"></span>
@@ -499,6 +503,7 @@ function createCard(slot) {
         <label class="button-like ghost icon" data-act="upload">
           사진 선택<input type="file" accept="image/*" hidden>
         </label>
+        <button type="button" class="ghost icon" data-act="adjust">위치 조정</button>
         <button type="button" class="ghost icon" data-act="clear">사진 빼기</button>
         <button type="button" class="ghost icon" data-act="save">PNG 저장</button>
       </div>
@@ -514,6 +519,9 @@ function createCard(slot) {
     upload: root.querySelector('[data-act="upload"]'),
     fileInput: root.querySelector('input[type="file"]'),
     clear: root.querySelector('[data-act="clear"]'),
+    adjust: root.querySelector('[data-act="adjust"]'),
+    adjusting: false,
+    imageFrame: null,
     save: root.querySelector('[data-act="save"]'),
   };
   const slideOf = () => slides().find((s) => s.slot.id === slot.id);
@@ -526,9 +534,67 @@ function createCard(slot) {
   card.clear.addEventListener('click', () => {
     slot.image = null;
     slot.source = null;
+    slot.focus = CENTER();
     slot.lastUsage = null;
     slot.status = 'idle';
     scheduleRender();
+  });
+
+  // 끌어서 사진 위치 맞추기
+  //  - 마우스: 이미지 위에서 바로 끌기, 더블클릭하면 가운데로
+  //  - 터치: '위치 조정'을 켠 동안만 (켜지 않으면 화면 스크롤이 막히지 않도록)
+  const canvas = card.canvas;
+  const toCanvas = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * (canvas.width / r.width), y: (e.clientY - r.top) * (canvas.height / r.height) };
+  };
+  const movable = () => {
+    const f = card.imageFrame;
+    return Boolean(slot.image && f && (f.overflowX > 1 || f.overflowY > 1) && slot.status !== 'loading');
+  };
+  const inFrame = (pt) => {
+    const f = card.imageFrame;
+    return movable() && pt.x >= f.x && pt.x <= f.x + f.w && pt.y >= f.y && pt.y <= f.y + f.h;
+  };
+  let pan = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' && !card.adjusting) return;
+    if (e.button > 0) return;
+    const pt = toCanvas(e);
+    if (!inFrame(pt)) return;
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* 캡처가 안 되는 환경에선 그대로 진행 */ }
+    pan = { start: pt, focus: { ...slot.focus }, frame: { ...card.imageFrame } };
+    root.classList.add('panning');
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const pt = toCanvas(e);
+    if (!pan) {
+      if (e.pointerType === 'mouse') canvas.style.cursor = inFrame(pt) ? 'grab' : '';
+      return;
+    }
+    const f = pan.frame;
+    slot.focus = {
+      x: f.overflowX > 1 ? clamp01(pan.focus.x - (pt.x - pan.start.x) / f.overflowX) : pan.focus.x,
+      y: f.overflowY > 1 ? clamp01(pan.focus.y - (pt.y - pan.start.y) / f.overflowY) : pan.focus.y,
+    };
+    renderCardSoon(slot.id);
+  });
+  const endPan = () => {
+    if (!pan) return;
+    pan = null;
+    root.classList.remove('panning');
+  };
+  canvas.addEventListener('pointerup', endPan);
+  canvas.addEventListener('pointercancel', endPan);
+  canvas.addEventListener('dblclick', (e) => {
+    if (!inFrame(toCanvas(e))) return;
+    slot.focus = CENTER();
+    renderCardSoon(slot.id);
+  });
+  card.adjust.addEventListener('click', () => {
+    card.adjusting = !card.adjusting;
+    updateCard(card, slideOf());
   });
 
   // 드래그 앤 드롭 (PC)
@@ -591,15 +657,35 @@ function renderNow() {
   const fonts = currentFonts();
   for (const slide of list) {
     const card = cards.get(slide.slot.id);
-    const result = renderSlide(card.canvas, slide, {
-      width, height, logo: state.logo, bodyImages: usesImage(slide), fonts,
-    });
-    slide.slot.overflow = result.overflow;
+    drawCard(card, slide, width, height, fonts);
     updateCard(card, slide);
   }
   updateActions();
   // 아직 내려받지 않은 글자가 있으면 불러온 뒤 다시 그립니다.
   prepareFonts().then((loaded) => { if (loaded) scheduleRender(); });
+}
+
+function drawCard(card, slide, width, height, fonts) {
+  const result = renderSlide(card.canvas, slide, {
+    width, height, logo: state.logo, bodyImages: usesImage(slide), fonts,
+  });
+  slide.slot.overflow = result.overflow;
+  card.imageFrame = slide.slot.image && usesImage(slide) ? result.imageFrame : null;
+}
+
+/** 사진 위치를 끄는 동안에는 그 카드만 다시 그림 */
+const cardRenderQueue = new Set();
+function renderCardSoon(slotId) {
+  if (cardRenderQueue.has(slotId)) return;
+  cardRenderQueue.add(slotId);
+  requestAnimationFrame(() => {
+    cardRenderQueue.delete(slotId);
+    const slide = slides().find((sl) => sl.slot.id === slotId);
+    const card = cards.get(slotId);
+    if (!slide || !card) return;
+    const { width, height } = currentSize();
+    drawCard(card, slide, width, height, currentFonts());
+  });
 }
 
 /** 현재 입력된 글자를 선택된 폰트·굵기로 미리 불러옵니다. */
@@ -633,6 +719,14 @@ function updateCard(card, slide) {
   card.fileInput.disabled = loading;
   card.clear.hidden = !holdable || !slot.image;
   card.clear.disabled = loading;
+  const f = card.imageFrame;
+  const canAdjust = Boolean(slot.image && f && (f.overflowX > 1 || f.overflowY > 1)) && !loading;
+  if (!canAdjust) card.adjusting = false;
+  card.adjust.hidden = !canAdjust || !isTouchDevice();
+  card.adjust.textContent = card.adjusting ? '완료' : '위치 조정';
+  card.adjust.classList.toggle('active', card.adjusting);
+  card.root.classList.toggle('adjusting', card.adjusting);
+  card.canvas.title = canAdjust && !isTouchDevice() ? '사진을 끌어서 위치 조정 · 더블클릭하면 가운데로' : '';
 
   let msg = '';
   let cls = '';
@@ -690,6 +784,7 @@ async function setUploadedImage(slot, file) {
     }
     slot.image = image;
     slot.source = 'upload';
+    slot.focus = CENTER();
     slot.status = 'done';
     slot.error = '';
     slot.lastUsage = null;
@@ -846,6 +941,7 @@ async function generateOne(provider, slide, width, height) {
     const { src, usage } = typeof result === 'string' ? { src: result, usage: null } : result;
     slot.image = await loadImage(src);
     slot.source = 'ai';
+    slot.focus = CENTER();
     slot.status = 'done';
 
     // 실제 비용 기록: 응답에 사용량이 있을 때만 (단가를 모르면 금액은 비움)
