@@ -1,15 +1,15 @@
 import {
-  BRAND, SIZE_PRESETS, SIZE_LIMIT, BODY_LIMIT, BODY_WARN, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
+  BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS,
-} from './config.js';
+} from './config.js?v=20261201160001';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage, resetSpend,
-} from './pricing.js';
-import { getProvider } from './providers/index.js';
-import { buildImagePrompt, imageShapeFor } from './prompt.js';
-import { PLACEHOLDERS, loadImage, renderSlide } from './render.js';
-import { fontById, fontStack, loadGlyphs } from './fonts.js';
+} from './pricing.js?v=20261201160001';
+import { getProvider } from './providers/index.js?v=20261201160001';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201160001';
+import { PLACEHOLDERS, loadImage, renderSlide } from './render.js?v=20261201160001';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201160001';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -24,7 +24,8 @@ const store = {
 
 let uid = 0;
 const makeSlot = (id) => ({ id, image: null, status: 'idle', error: '', overflow: false, lastUsage: null });
-const makeBody = (text = '') => ({ ...makeSlot(`body-${++uid}`), text });
+const layoutById = (id) => SLIDE_LAYOUTS.find((l) => l.id === id) ?? SLIDE_LAYOUTS[0];
+const makeBody = (text = '', layout = SLIDE_LAYOUTS[0].id) => ({ ...makeSlot(`body-${++uid}`), text, layout: layoutById(layout).id });
 
 const state = {
   title: '',
@@ -49,7 +50,8 @@ function loadDraft() {
   if (draft) {
     state.title = draft.title ?? '';
     state.cta = draft.cta ?? state.cta;
-    state.bodies = (draft.bodies ?? []).map((t) => makeBody(t));
+    // 예전 저장 형식(문자열 배열)도 읽을 수 있게
+    state.bodies = (draft.bodies ?? []).map((b) => (typeof b === 'string' ? makeBody(b) : makeBody(b.text ?? '', b.layout)));
     state.sizePreset = draft.sizePreset ?? state.sizePreset;
     state.customW = draft.customW ?? state.customW;
     state.customH = draft.customH ?? state.customH;
@@ -68,7 +70,7 @@ function saveDraft() {
     store.set(DRAFT_KEY, JSON.stringify({
       title: state.title,
       cta: state.cta,
-      bodies: state.bodies.map((b) => b.text),
+      bodies: state.bodies.map((b) => ({ text: b.text, layout: b.layout })),
       sizePreset: state.sizePreset,
       customW: state.customW,
       customH: state.customH,
@@ -94,7 +96,8 @@ function slides() {
   return [
     { kind: 'cover', slot: state.cover, label: '#1 썸네일', title: state.title, image: state.cover.image },
     ...state.bodies.map((b, i) => ({
-      kind: 'body', slot: b, label: `#${i + 2} 본문`, text: b.text, image: b.image, index: i + 2, total,
+      kind: 'body', slot: b, label: `#${i + 2} ${layoutById(b.layout).label}`, layout: b.layout,
+      text: b.text, image: b.image, index: i + 2, total,
     })),
     { kind: 'cta', slot: state.ctaSlot, label: `#${total} CTA`, text: state.cta },
   ];
@@ -281,24 +284,47 @@ function renderBodyList() {
     item.className = 'body-item';
     item.innerHTML = `
       <header>
-        <span>#${i + 2}</span>
+        <span class="row">
+          <span>#${i + 2}</span>
+          <select class="layout-select" aria-label="#${i + 2} 형식">
+            ${SLIDE_LAYOUTS.map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
+          </select>
+        </span>
         <span class="row">
           <span class="counter"></span>
           <button type="button" class="ghost icon" title="이 장 삭제" aria-label="#${i + 2} 삭제">✕</button>
         </span>
       </header>
-      <textarea rows="3" placeholder="공백 포함 100자 내외로 입력하세요"></textarea>`;
+      <textarea></textarea>
+      <small class="layout-hint"></small>`;
     const ta = item.querySelector('textarea');
     const counter = item.querySelector('.counter');
     const del = item.querySelector('button');
+    const layoutSel = item.querySelector('.layout-select');
+    const hint = item.querySelector('.layout-hint');
     ta.value = body.text;
-    const updateCounter = () => {
-      const len = [...body.text].length;
-      counter.textContent = `${len} / ${BODY_LIMIT}`;
-      counter.classList.toggle('warn', len > BODY_WARN);
+    layoutSel.value = body.layout;
+    const applyLayout = () => {
+      const layout = layoutById(body.layout);
+      ta.rows = layout.limit > 120 ? 5 : 3;
+      ta.placeholder = `공백 포함 ${layout.limit}자 내외로 입력하세요`;
+      hint.textContent = `${layout.hint} · 권장 ${layout.limit}자`;
     };
+    const updateCounter = () => {
+      const { limit } = layoutById(body.layout);
+      const len = [...body.text].length;
+      counter.textContent = `${len} / ${limit}`;
+      counter.classList.toggle('warn', len > Math.round(limit * 1.1));
+    };
+    applyLayout();
     updateCounter();
     ta.addEventListener('input', () => { body.text = ta.value; updateCounter(); changed(); });
+    layoutSel.addEventListener('change', () => {
+      body.layout = layoutSel.value;
+      applyLayout();
+      updateCounter();
+      changed();
+    });
     del.disabled = state.bodies.length <= 1;
     del.addEventListener('click', () => {
       state.bodies = state.bodies.filter((b) => b !== body);
@@ -433,7 +459,9 @@ function updateCard(card, slide) {
   let cls = '';
   if (slot.status === 'error') { msg = `생성 실패: ${slot.error}`; cls = 'error'; }
   else if (slot.overflow) {
-    msg = slide.kind === 'body' ? '3줄을 넘어 4줄로 줄였습니다. 문장을 조금 줄여주세요.' : '글이 길어 잘릴 수 있습니다.';
+    if (slide.kind === 'body' && slide.layout === 'emphasis') msg = '글이 길어 글자를 작게 줄였습니다. 200자 안팎으로 맞춰주세요.';
+    else if (slide.kind === 'body') msg = '3줄을 넘어 4줄로 줄였습니다. 문장을 조금 줄여주세요.';
+    else msg = '글이 길어 잘릴 수 있습니다.';
     cls = 'warn';
   }
   card.msg.hidden = !msg;
@@ -469,7 +497,7 @@ function qualityFor(slide) {
 
 function sizeKeyFor(slide) {
   const { width, height } = currentSize();
-  const shape = imageShapeFor(slide.kind, width, height);
+  const shape = imageShapeFor(slide.kind, width, height, slide.layout);
   let provider;
   try { provider = getProvider(state.settings.provider); } catch { return shape; }
   return provider.sizeFor?.(shape) ?? shape;
@@ -577,6 +605,7 @@ async function generateOne(provider, slide, width, height) {
   const { slot } = slide;
   const prompt = buildImagePrompt({
     kind: slide.kind,
+    layout: slide.layout,
     title: state.title,
     text: slide.kind === 'body' ? slot.text : '',
     bodies: state.bodies.map((b) => b.text),
@@ -584,7 +613,7 @@ async function generateOne(provider, slide, width, height) {
   });
   const model = currentModel();
   const quality = qualityFor(slide);
-  const shape = imageShapeFor(slide.kind, width, height);
+  const shape = imageShapeFor(slide.kind, width, height, slide.layout);
   try {
     const result = await provider.generate({ prompt, shape, quality, model, apiKey: state.apiKey });
     const { src, usage } = typeof result === 'string' ? { src: result, usage: null } : result;

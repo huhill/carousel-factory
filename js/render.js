@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND } from './config.js';
-import { fontStack } from './fonts.js';
+import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201160001';
+import { fontStack } from './fonts.js?v=20261201160001';
 
 const C = BRAND.colors;
 
@@ -39,6 +39,9 @@ export function renderSlide(canvas, slide, { width, height, logo, bodyImages, fo
   const s = Math.min(width, height) / 1080;
 
   if (slide.kind === 'cover') return drawCover(ctx, width, height, s, fonts, slide);
+  if (slide.kind === 'body' && slide.layout === 'emphasis') {
+    return drawEmphasis(ctx, width, height, s, fonts, { ...slide, useImage: bodyImages });
+  }
   if (slide.kind === 'body') return drawBody(ctx, width, height, s, fonts, { ...slide, useImage: bodyImages });
   return drawCta(ctx, width, height, s, fonts, { ...slide, logo });
 }
@@ -141,6 +144,65 @@ function drawBody(ctx, W, H, s, fonts, { text, image, index, total, useImage }) 
 
   ctx.globalAlpha = empty ? 0.35 : 1;
   ctx.fillStyle = C.text;
+  drawLines(ctx, fit.lines, m, y, lineH, 'left');
+  ctx.globalAlpha = 1;
+  return { overflow: overflow || fit.overflow };
+}
+
+/** 텍스트 강조형: 흐리게 처리한 배경 이미지 + 검은색 80% 덮개 + 흰 글씨 (권장 200자) */
+function drawEmphasis(ctx, W, H, s, fonts, { text, image, index, total, useImage }) {
+  const font = fonts.body;
+  if (!useImage) {
+    ctx.fillStyle = C.text;
+    ctx.fillRect(0, 0, W, H);
+  } else if (image) {
+    drawBlurredCover(ctx, image, W, H, EMPHASIS_STYLE.blur * s);
+  } else {
+    drawPlaceholder(ctx, 0, 0, W, H, s, font, false);
+  }
+  ctx.fillStyle = EMPHASIS_STYLE.overlay;
+  ctx.fillRect(0, 0, W, H);
+
+  const m = 96 * s;
+
+  // 페이지 번호
+  const pageSize = 30 * s;
+  const pageY = m + pageSize / 2;
+  setFont(ctx, font, font.weights.bold, pageSize, 0);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = C.accent;
+  const num = pad(index);
+  ctx.fillText(num, m, pageY);
+  const numW = ctx.measureText(num).width;
+  setFont(ctx, font, font.weights.body, pageSize, 0);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fillText(` / ${pad(total)}`, m + numW, pageY);
+
+  // 본문
+  const textTop = pageY + pageSize / 2 + 48 * s;
+  const textBottom = H - m;
+  const empty = !text.trim();
+  const base = {
+    font,
+    weight: font.weights.body,
+    maxWidth: W - m * 2,
+    maxHeight: textBottom - textTop,
+    tracking: -0.02,
+    lineHeight: 1.6,
+  };
+  let fit = fitText(ctx, empty ? PLACEHOLDERS.body : text, { ...base, maxLines: 8, size: 52 * s, minSize: 38 * s });
+  let overflow = false;
+  if (fit.overflow) {
+    overflow = true;
+    fit = fitText(ctx, text, { ...base, maxLines: 12, size: fit.size, minSize: 30 * s });
+  }
+
+  const lineH = fit.size * 1.6;
+  const blockH = fit.lines.length * lineH;
+  const y = Math.max(textTop, textTop + (textBottom - textTop - blockH) / 2);
+
+  ctx.globalAlpha = empty ? 0.45 : 1;
+  ctx.fillStyle = '#FFFFFF';
   drawLines(ctx, fit.lines, m, y, lineH, 'left');
   ctx.globalAlpha = 1;
   return { overflow: overflow || fit.overflow };
@@ -260,12 +322,40 @@ function drawImageCover(ctx, img, x, y, w, h) {
   ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
 }
 
-function drawPlaceholder(ctx, x, y, w, h, s, font) {
+/**
+ * 이미지를 꽉 채워 그리면서 가우시안 블러를 적용합니다.
+ * 가장자리가 흐려지며 비지 않도록 블러 반경만큼 크게 그립니다.
+ * ctx.filter 를 지원하지 않는 브라우저는 축소 후 확대하는 방식으로 비슷하게 흐립니다.
+ */
+function drawBlurredCover(ctx, img, W, H, blur) {
+  const bleed = blur * 3;
+  if ('filter' in ctx) {
+    ctx.save();
+    ctx.filter = `blur(${blur}px)`;
+    drawImageCover(ctx, img, -bleed, -bleed, W + bleed * 2, H + bleed * 2);
+    ctx.restore();
+    return;
+  }
+  const factor = Math.max(2, blur / 2);
+  const tmp = document.createElement('canvas');
+  tmp.width = Math.max(1, Math.round(W / factor));
+  tmp.height = Math.max(1, Math.round(H / factor));
+  const t = tmp.getContext('2d');
+  t.imageSmoothingQuality = 'high';
+  drawImageCover(t, img, 0, 0, tmp.width, tmp.height);
+  ctx.save();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(tmp, 0, 0, W, H);
+  ctx.restore();
+}
+
+function drawPlaceholder(ctx, x, y, w, h, s, font, withLabel = true) {
   const g = ctx.createLinearGradient(x, y, x + w, y + h);
   g.addColorStop(0, '#D9CFC2');
   g.addColorStop(1, '#A89B8C');
   ctx.fillStyle = g;
   ctx.fillRect(x, y, w, h);
+  if (!withLabel) return;
   setFont(ctx, font, font.weights.body, 28 * s, 0);
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(255,255,255,0.75)';

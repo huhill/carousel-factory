@@ -93,8 +93,17 @@ export const SIZE_PRESETS = [
 
 export const SIZE_LIMIT = { min: 300, max: 4000 };
 
-export const BODY_LIMIT = 100;     // 권장 글자 수 (공백 포함)
-export const BODY_WARN = 110;      // 이 이상이면 경고
+// 본문 장 형식. 본문 장마다 드롭다운으로 고릅니다.
+//  limit : 권장 글자 수(공백 포함). 10% 넘게 초과하면 글자 수 카운터가 빨갛게 표시됨
+// 추후 일정(schedule)·이벤트(event) 형식도 여기에 추가하고 render.js 에 그리기 함수를 붙이면 됩니다.
+export const SLIDE_LAYOUTS = [
+  { id: 'basic', label: '기본형', limit: 100, hint: '위 이미지 + 아래 텍스트 3줄' },
+  { id: 'emphasis', label: '텍스트 강조형', limit: 200, hint: '흐린 배경 이미지 위에 흰 글씨' },
+];
+export const EMPHASIS_STYLE = {
+  blur: 15,          // 배경 이미지 가우시안 블러(px, 1080px 기준. 사이즈에 비례해 조정)
+  overlay: 'rgba(0, 0, 0, 0.8)', // 검은색 80% 덮개
+};
 export const DEFAULT_BODY_COUNT = 5;
 export const MAX_BODY_COUNT = 9;
 
