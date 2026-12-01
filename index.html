@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>카드뉴스 생성기</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>카드뉴스 생성기</h1>
+    <span class="brand-name" id="brandName"></span>
+  </header>
+
+  <main class="layout">
+    <section class="editor" aria-label="입력">
+      <details class="panel" id="settingsPanel">
+        <summary>API · 이미지 설정 <span class="key-state" id="keyState"></span></summary>
+        <label class="field">
+          <span>OpenAI API 키</span>
+          <div class="row">
+            <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off" spellcheck="false">
+            <button type="button" id="clearKey" class="ghost">지우기</button>
+          </div>
+          <small>이 브라우저에만 저장되고 OpenAI 외에는 전송되지 않습니다.</small>
+        </label>
+        <div class="grid2">
+          <label class="field">
+            <span>이미지 모델</span>
+            <select id="modelSelect"></select>
+            <input id="model" spellcheck="false" placeholder="모델명 입력" hidden>
+          </label>
+          <label class="field">
+            <span>기본 품질</span>
+            <select id="quality"></select>
+            <small class="quality-note" id="qualityNote" hidden>토큰 사용량 높음 · 장당 비용이 크게 늘 수 있어요</small>
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="coverHigh"> 썸네일은 최소 High 품질로 생성</label>
+        <label class="check"><input type="checkbox" id="bodyImages"> 본문 장에도 이미지 넣기</label>
+      </details>
+
+      <div class="panel">
+        <h2>사이즈</h2>
+        <select id="sizePreset"></select>
+        <div class="row size-custom" id="customSize" hidden>
+          <input type="number" id="customW" inputmode="numeric"> <span>×</span>
+          <input type="number" id="customH" inputmode="numeric"> <span>px</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>폰트</h2>
+        <div class="grid2">
+          <label class="field">
+            <span>제목 · CTA</span>
+            <select id="titleFont"></select>
+          </label>
+          <label class="field">
+            <span>본문</span>
+            <select id="bodyFont"></select>
+          </label>
+        </div>
+        <p class="font-sample" id="fontSample"><strong>정의란 무엇인가</strong><span>오늘 당신의 선택은 어떤 정의를 따르나요?</span></p>
+      </div>
+
+      <div class="panel">
+        <h2>#1 썸네일 타이틀</h2>
+        <textarea id="title" rows="2" placeholder="예) 올해 꼭 알아야 할 독서 습관 5가지"></textarea>
+        <small class="hint">줄바꿈(Enter)은 그대로 반영됩니다.</small>
+      </div>
+
+      <div class="panel">
+        <h2>본문 <small>장당 공백 포함 100자 내외 · 3줄</small></h2>
+        <div id="bodyList" class="body-list"></div>
+        <button type="button" id="addBody" class="ghost wide">+ 본문 장 추가</button>
+      </div>
+
+      <div class="panel">
+        <h2>마지막 장 CTA</h2>
+        <textarea id="cta" rows="2"></textarea>
+        <small class="hint">로고는 assets/logo.svg 로 고정됩니다.</small>
+      </div>
+    </section>
+
+    <section class="preview" aria-label="미리보기">
+      <div class="actions">
+        <button type="button" id="generate" class="primary">이미지 생성</button>
+        <button type="button" id="regenerateAll" class="ghost">전체 다시 생성</button>
+        <span class="cost" id="cost"></span>
+        <span class="spacer"></span>
+        <button type="button" id="downloadZip">ZIP 다운로드</button>
+        <div class="spend" id="spend">
+          <span id="spendTotal"></span>
+          <button type="button" id="resetSpend" class="link">초기화</button>
+        </div>
+      </div>
+      <p class="notice" id="notice" hidden></p>
+      <div class="slides" id="slides"></div>
+    </section>
+  </main>
+</body>
+</html>

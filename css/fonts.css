@@ -1,0 +1,22 @@
+/*
+  직접 가진 폰트 파일 등록하는 곳
+  1) 폰트 파일(.woff2 권장)을 assets/fonts/ 에 넣습니다.
+  2) 아래 예시처럼 굵기별로 @font-face 를 적습니다. (경로는 이 파일 기준 ../assets/fonts/...)
+  3) js/config.js 의 FONTS 맨 아래 '직접 추가' 예시의 주석을 풀고 family 이름을 똑같이 맞춥니다.
+
+  ※ 웹 임베딩(웹폰트)을 허용하는 라이선스인지 반드시 확인하세요.
+     GitHub Pages는 공개 사이트라서 폰트 파일도 누구나 내려받을 수 있습니다.
+
+@font-face {
+  font-family: 'MyFont';
+  src: url('../assets/fonts/MyFont-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'MyFont';
+  src: url('../assets/fonts/MyFont-Regular.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+*/

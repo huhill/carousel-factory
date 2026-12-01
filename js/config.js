@@ -1,0 +1,135 @@
+// ─────────────────────────────────────────────
+// 브랜드 · 사이즈 · 이미지 생성 설정
+// 브랜드가 바뀌면 이 파일과 assets/logo.svg 만 수정하면 됩니다.
+// ─────────────────────────────────────────────
+
+export const BRAND = {
+  name: 'BRAND',
+  logo: 'assets/logo.svg', // 마지막 장(CTA)에 고정으로 들어가는 로고
+  titleFont: 'pretendard', // 기본 제목 폰트 (아래 FONTS 의 id)
+  bodyFont: 'pretendard',  // 기본 본문 폰트
+  defaultCta: '더 많은 소식은\n프로필 링크에서 확인하세요',
+  colors: {
+    bg: '#F6F2EB',        // 본문 장 배경
+    text: '#1D1D1F',      // 본문 텍스트
+    sub: '#8A8580',       // 페이지 번호 등 보조 텍스트
+    accent: '#E0552B',    // 포인트 컬러
+    coverText: '#FFFFFF', // 썸네일 타이틀
+    ctaBg: '#1D1D1F',     // CTA 장 배경
+    ctaText: '#FFFFFF',   // CTA 문구
+  },
+  // 모든 AI 이미지에 공통으로 붙는 스타일 지시문 (영문 권장)
+  imageStyle:
+    'Modern editorial illustration with soft natural light, muted warm palette, ' +
+    'clean minimal composition, gentle depth, subtle film grain, premium magazine feel',
+};
+
+// ─────────────────────────────────────────────
+// 폰트 목록 (모두 OFL 등 상업적 사용 가능한 무료 웹폰트)
+//  family  : CSS font-family 이름 (폰트 CSS 안의 이름과 정확히 같아야 함)
+//  css     : 폰트를 불러오는 스타일시트 주소 (CDN 또는 css/fonts.css)
+//  weights : 역할별 굵기  heavy=썸네일 타이틀 · bold=CTA/페이지 번호 · body=본문
+//  titleOnly: 본문용으로 부적합한 디스플레이 폰트는 제목에서만 선택 가능
+//
+// 직접 가진 폰트 파일을 추가하려면 README의 "폰트 추가" 항목을 참고하세요.
+// ─────────────────────────────────────────────
+const gf = (q) => `https://fonts.googleapis.com/css2?family=${q}&display=swap`;
+
+export const FONTS = [
+  // 고딕
+  { id: 'pretendard', label: 'Pretendard', group: '고딕', family: 'Pretendard', fallback: 'sans-serif',
+    css: 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css',
+    weights: { heavy: 800, bold: 700, body: 600 } },
+  { id: 'suit', label: 'SUIT', group: '고딕', family: 'SUIT', fallback: 'sans-serif',
+    css: 'https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2.0.5/fonts/static/woff2/SUIT.css',
+    weights: { heavy: 800, bold: 700, body: 600 } },
+  { id: 'wanted', label: '원티드 산스', group: '고딕', family: 'Wanted Sans', fallback: 'sans-serif',
+    css: 'https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/static/split/WantedSans.min.css',
+    weights: { heavy: 800, bold: 700, body: 600 } },
+  { id: 'spoqa', label: '스포카 한 산스 Neo', group: '고딕', family: 'Spoqa Han Sans Neo', fallback: 'sans-serif',
+    css: 'https://spoqa.github.io/spoqa-han-sans/css/SpoqaHanSansNeo.css',
+    weights: { heavy: 700, bold: 700, body: 500 } },
+  { id: 'ibmplex', label: 'IBM Plex Sans KR', group: '고딕', family: 'IBM Plex Sans KR', fallback: 'sans-serif',
+    css: gf('IBM+Plex+Sans+KR:wght@500;600;700'),
+    weights: { heavy: 700, bold: 700, body: 500 } },
+  { id: 'gothica1', label: 'Gothic A1', group: '고딕', family: 'Gothic A1', fallback: 'sans-serif',
+    css: gf('Gothic+A1:wght@500;600;700;800'),
+    weights: { heavy: 800, bold: 700, body: 600 } },
+
+  // 명조
+  { id: 'notoserif', label: '본명조 (Noto Serif KR)', group: '명조', family: 'Noto Serif KR', fallback: 'serif',
+    css: gf('Noto+Serif+KR:wght@500;700;900'),
+    weights: { heavy: 900, bold: 700, body: 500 } },
+  { id: 'hahmlet', label: '함렛', group: '명조', family: 'Hahmlet', fallback: 'serif',
+    css: gf('Hahmlet:wght@500;700;800'),
+    weights: { heavy: 800, bold: 700, body: 500 } },
+  { id: 'nanummyeongjo', label: '나눔명조', group: '명조', family: 'Nanum Myeongjo', fallback: 'serif',
+    css: gf('Nanum+Myeongjo:wght@400;700;800'),
+    weights: { heavy: 800, bold: 700, body: 700 } },
+  { id: 'gowunbatang', label: '고운바탕', group: '명조', family: 'Gowun Batang', fallback: 'serif',
+    css: gf('Gowun+Batang:wght@400;700'),
+    weights: { heavy: 700, bold: 700, body: 400 } },
+
+  // 디스플레이 (제목 전용)
+  { id: 'blackhansans', label: '검은고딕 (Black Han Sans)', group: '디스플레이 · 제목 전용', family: 'Black Han Sans',
+    fallback: 'sans-serif', titleOnly: true, css: gf('Black+Han+Sans'),
+    weights: { heavy: 400, bold: 400, body: 400 } },
+  { id: 'dohyeon', label: '도현체', group: '디스플레이 · 제목 전용', family: 'Do Hyeon',
+    fallback: 'sans-serif', titleOnly: true, css: gf('Do+Hyeon'),
+    weights: { heavy: 400, bold: 400, body: 400 } },
+
+  // 직접 추가한 폰트 예시 (assets/fonts 에 파일을 넣고 css/fonts.css 에 @font-face 를 적은 뒤 주석 해제)
+  // { id: 'myfont', label: '내 폰트', group: '직접 추가', family: 'MyFont', fallback: 'sans-serif',
+  //   css: 'css/fonts.css', weights: { heavy: 800, bold: 700, body: 500 } },
+];
+
+export const SIZE_PRESETS = [
+  { id: 'ig-portrait', label: '인스타 4:5 · 1080×1350', w: 1080, h: 1350 },
+  { id: 'ig-square', label: '인스타 1:1 · 1080×1080', w: 1080, h: 1080 },
+  { id: 'book-700', label: '서점 · 700×700', w: 700, h: 700 },
+  { id: 'book-710', label: '서점 · 710×710', w: 710, h: 710 },
+  { id: 'custom', label: '직접 입력' },
+];
+
+export const SIZE_LIMIT = { min: 300, max: 4000 };
+
+export const BODY_LIMIT = 100;     // 권장 글자 수 (공백 포함)
+export const BODY_WARN = 110;      // 이 이상이면 경고
+export const DEFAULT_BODY_COUNT = 5;
+export const MAX_BODY_COUNT = 9;
+
+export const IMAGE_DEFAULTS = {
+  provider: 'openai',     // js/providers/index.js 에 등록된 id
+  model: 'gpt-image-2',
+  quality: 'medium',      // low | medium | high
+  coverHigh: true,        // 썸네일만 high 품질
+  bodyImages: true,       // 본문 장에도 이미지 사용
+  concurrency: 3,         // 동시 생성 수
+};
+
+// 모델 목록 (입력 칸에서 직접 다른 모델명을 입력할 수도 있음)
+export const MODEL_OPTIONS = [
+  { id: 'gpt-image-2', label: 'GPT Image 2' },
+  { id: 'gpt-image-2.5-flare', label: 'GPT Image 2.5 Flare · 빠름' },
+  { id: 'gpt-image-2.5-sunburst', label: 'GPT Image 2.5 Sunburst · 정밀, 느림' },
+];
+
+// 모델별 품질 옵션 (모델명 앞부분으로 매칭)
+export const QUALITY_OPTIONS = {
+  'gpt-image-2.5': ['low', 'medium', 'high', 'xhigh', 'max'],
+  default: ['low', 'medium', 'high'],
+};
+
+// 토큰 단가 (USD / 100만 토큰). OpenAI 가격이 바뀌면 여기만 고치면 됩니다.
+// 2026-12 확인: GPT Image 2.5 공식 가격. GPT Image 2는 같은 단가로 알려져 있으나 공식 페이지에서 재확인 권장.
+// 모델명 앞부분으로 매칭하며, 더 긴(구체적인) 키가 우선합니다.
+export const MODEL_PRICES = {
+  'gpt-image-2.5': { textIn: 5, imageIn: 8, imageOut: 30 },
+  'gpt-image-2': { textIn: 5, imageIn: 8, imageOut: 30 },
+};
+
+// 실측 기록이 없을 때 쓰는 1장당 예상 비용(USD, GPT Image 2 세로형 기준 추정치).
+// 한 번이라도 생성하면 이후엔 실제 사용량 평균으로 자동 보정됩니다.
+// xhigh / max 는 추정치가 없어 첫 생성 후부터 표시됩니다.
+export const PRICE_ESTIMATE = { low: 0.006, medium: 0.041, high: 0.165 };
+export const USD_KRW = 1400;

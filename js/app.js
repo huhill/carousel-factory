@@ -1,0 +1,643 @@
+import {
+  BRAND, SIZE_PRESETS, SIZE_LIMIT, BODY_LIMIT, BODY_WARN, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
+  IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS,
+} from './config.js';
+import {
+  addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
+  recordUsage, resetSpend,
+} from './pricing.js';
+import { getProvider } from './providers/index.js';
+import { buildImagePrompt, imageShapeFor } from './prompt.js';
+import { PLACEHOLDERS, loadImage, renderSlide } from './render.js';
+import { fontById, fontStack, loadGlyphs } from './fonts.js';
+
+const $ = (id) => document.getElementById(id);
+const DRAFT_KEY = 'cardnews.draft.v1';
+const API_KEY_KEY = 'cardnews.apiKey';
+
+// localStorage 는 막혀 있을 수 있으므로 항상 try/catch
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* 무시 */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* 무시 */ } },
+};
+
+let uid = 0;
+const makeSlot = (id) => ({ id, image: null, status: 'idle', error: '', overflow: false, lastUsage: null });
+const makeBody = (text = '') => ({ ...makeSlot(`body-${++uid}`), text });
+
+const state = {
+  title: '',
+  cta: BRAND.defaultCta,
+  bodies: [],
+  cover: makeSlot('cover'),
+  ctaSlot: makeSlot('cta'),
+  sizePreset: SIZE_PRESETS[0].id,
+  customW: 1080,
+  customH: 1350,
+  settings: { ...IMAGE_DEFAULTS, titleFont: BRAND.titleFont, bodyFont: BRAND.bodyFont },
+  apiKey: '',
+  logo: null,
+  busy: false,
+};
+
+// ── 저장 / 복원 ─────────────────────────────────
+
+function loadDraft() {
+  let draft = null;
+  try { draft = JSON.parse(store.get(DRAFT_KEY) || 'null'); } catch { draft = null; }
+  if (draft) {
+    state.title = draft.title ?? '';
+    state.cta = draft.cta ?? state.cta;
+    state.bodies = (draft.bodies ?? []).map((t) => makeBody(t));
+    state.sizePreset = draft.sizePreset ?? state.sizePreset;
+    state.customW = draft.customW ?? state.customW;
+    state.customH = draft.customH ?? state.customH;
+    Object.assign(state.settings, draft.settings ?? {});
+  }
+  if (!state.bodies.length) {
+    state.bodies = Array.from({ length: DEFAULT_BODY_COUNT }, () => makeBody());
+  }
+  state.apiKey = store.get(API_KEY_KEY) ?? '';
+}
+
+let saveTimer;
+function saveDraft() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    store.set(DRAFT_KEY, JSON.stringify({
+      title: state.title,
+      cta: state.cta,
+      bodies: state.bodies.map((b) => b.text),
+      sizePreset: state.sizePreset,
+      customW: state.customW,
+      customH: state.customH,
+      settings: state.settings,
+    }));
+  }, 300);
+}
+
+// ── 사이즈 / 슬라이드 목록 ─────────────────────
+
+const clampSize = (v) => Math.min(SIZE_LIMIT.max, Math.max(SIZE_LIMIT.min, Math.round(Number(v) || 1080)));
+
+function currentSize() {
+  if (state.sizePreset === 'custom') {
+    return { width: clampSize(state.customW), height: clampSize(state.customH) };
+  }
+  const preset = SIZE_PRESETS.find((p) => p.id === state.sizePreset) ?? SIZE_PRESETS[0];
+  return { width: preset.w, height: preset.h };
+}
+
+function slides() {
+  const total = state.bodies.length + 2;
+  return [
+    { kind: 'cover', slot: state.cover, label: '#1 썸네일', title: state.title, image: state.cover.image },
+    ...state.bodies.map((b, i) => ({
+      kind: 'body', slot: b, label: `#${i + 2} 본문`, text: b.text, image: b.image, index: i + 2, total,
+    })),
+    { kind: 'cta', slot: state.ctaSlot, label: `#${total} CTA`, text: state.cta },
+  ];
+}
+
+const usesImage = (slide) =>
+  slide.kind === 'cover' || (slide.kind === 'body' && state.settings.bodyImages);
+
+const hasContent = (slide) =>
+  slide.kind === 'cover' ? state.title.trim() !== '' : slide.text.trim() !== '';
+
+// ── 에디터 ─────────────────────────────────────
+
+function initEditor() {
+  $('brandName').textContent = BRAND.name;
+
+  const presetSel = $('sizePreset');
+  presetSel.innerHTML = SIZE_PRESETS.map((p) => `<option value="${p.id}">${p.label}</option>`).join('');
+  presetSel.value = state.sizePreset;
+  $('customW').value = state.customW;
+  $('customH').value = state.customH;
+  $('customW').min = $('customH').min = SIZE_LIMIT.min;
+  $('customW').max = $('customH').max = SIZE_LIMIT.max;
+  $('customSize').hidden = state.sizePreset !== 'custom';
+
+  presetSel.addEventListener('change', () => {
+    state.sizePreset = presetSel.value;
+    $('customSize').hidden = state.sizePreset !== 'custom';
+    changed();
+  });
+  for (const id of ['customW', 'customH']) {
+    $(id).addEventListener('input', () => { state[id] = $(id).value; changed(); });
+    $(id).addEventListener('change', () => { $(id).value = clampSize($(id).value); });
+  }
+
+  initFontPickers();
+
+  $('title').value = state.title;
+  $('title').addEventListener('input', () => { state.title = $('title').value; changed(); });
+  $('cta').value = state.cta;
+  $('cta').addEventListener('input', () => { state.cta = $('cta').value; changed(); });
+
+  $('addBody').addEventListener('click', () => {
+    if (state.bodies.length >= MAX_BODY_COUNT) return;
+    state.bodies.push(makeBody());
+    renderBodyList();
+    changed();
+    $('bodyList').lastElementChild?.querySelector('textarea')?.focus();
+  });
+
+  // 설정
+  $('apiKey').value = state.apiKey;
+  $('apiKey').addEventListener('input', () => {
+    state.apiKey = $('apiKey').value.trim();
+    if (state.apiKey) store.set(API_KEY_KEY, state.apiKey);
+    else store.del(API_KEY_KEY);
+    updateKeyState();
+  });
+  $('clearKey').addEventListener('click', () => {
+    state.apiKey = '';
+    $('apiKey').value = '';
+    store.del(API_KEY_KEY);
+    updateKeyState();
+  });
+  // 모델: 목록에서 선택, 목록에 없는 모델은 '직접 입력'
+  const CUSTOM = '__custom__';
+  const modelSel = $('modelSelect');
+  const modelInput = $('model');
+  modelSel.innerHTML = MODEL_OPTIONS.map((m) => `<option value="${m.id}">${m.label}</option>`).join('')
+    + `<option value="${CUSTOM}">직접 입력…</option>`;
+  const known = MODEL_OPTIONS.some((m) => m.id === state.settings.model);
+  modelSel.value = known ? state.settings.model : CUSTOM;
+  modelInput.value = known ? '' : state.settings.model;
+  modelInput.hidden = known;
+  const applyModel = (id) => {
+    state.settings.model = id;
+    refreshQualityOptions();
+    changed();
+  };
+  modelSel.addEventListener('change', () => {
+    const custom = modelSel.value === CUSTOM;
+    modelInput.hidden = !custom;
+    if (custom) {
+      modelInput.focus();
+      applyModel(modelInput.value.trim());
+    } else applyModel(modelSel.value);
+  });
+  modelInput.addEventListener('input', () => applyModel(modelInput.value.trim()));
+  refreshQualityOptions();
+  $('quality').addEventListener('change', () => {
+    state.settings.quality = $('quality').value;
+    updateQualityNote();
+    changed();
+  });
+  $('resetSpend').addEventListener('click', () => {
+    if (confirm('이 브라우저의 누적 사용액 기록을 0으로 초기화할까요? (OpenAI 청구액에는 영향 없음)')) {
+      resetSpend();
+      updateActions();
+    }
+  });
+  $('coverHigh').checked = state.settings.coverHigh;
+  $('coverHigh').addEventListener('change', () => { state.settings.coverHigh = $('coverHigh').checked; changed(); });
+  $('bodyImages').checked = state.settings.bodyImages;
+  $('bodyImages').addEventListener('change', () => { state.settings.bodyImages = $('bodyImages').checked; changed(); });
+  if (!state.apiKey) $('settingsPanel').open = true;
+  updateKeyState();
+
+  $('generate').addEventListener('click', () => generate(pendingSlides()));
+  $('regenerateAll').addEventListener('click', () => {
+    const targets = slides().filter((s) => usesImage(s) && hasContent(s));
+    if (!targets.length) return notify('먼저 타이틀과 본문을 입력하세요.', 'error');
+    const ok = confirm(`이미지 ${targets.length}장을 모두 다시 생성합니다. (${costText(targets)}) 진행할까요?`);
+    if (ok) generate(targets);
+  });
+  $('downloadZip').addEventListener('click', downloadZip);
+
+  renderBodyList();
+}
+
+/** 모델에 맞는 품질 목록으로 바꾸고, 지원하지 않는 값이면 medium 으로 */
+function refreshQualityOptions() {
+  const sel = $('quality');
+  const options = qualityOptionsFor(currentModel());
+  sel.innerHTML = options
+    .map((q) => `<option value="${q}">${HEAVY_QUALITIES.includes(q) ? `${q} (토큰 사용량 높음)` : q}</option>`)
+    .join('');
+  if (!options.includes(state.settings.quality)) {
+    state.settings.quality = options.includes('medium') ? 'medium' : options[0];
+  }
+  sel.value = state.settings.quality;
+  updateQualityNote();
+}
+
+const HEAVY_QUALITIES = ['xhigh', 'max'];
+
+function updateQualityNote() {
+  $('qualityNote').hidden = !HEAVY_QUALITIES.includes(state.settings.quality);
+}
+
+const currentModel = () => state.settings.model || IMAGE_DEFAULTS.model;
+
+function initFontPickers() {
+  const pickers = [
+    { el: $('titleFont'), key: 'titleFont', allowTitleOnly: true },
+    { el: $('bodyFont'), key: 'bodyFont', allowTitleOnly: false },
+  ];
+  for (const { el, key, allowTitleOnly } of pickers) {
+    const groups = new Map();
+    for (const f of FONTS) {
+      if (f.titleOnly && !allowTitleOnly) continue;
+      if (!groups.has(f.group)) groups.set(f.group, []);
+      groups.get(f.group).push(f);
+    }
+    el.innerHTML = [...groups].map(([group, list]) =>
+      `<optgroup label="${group}">${list.map((f) => `<option value="${f.id}">${f.label}</option>`).join('')}</optgroup>`,
+    ).join('');
+    // 저장된 값이 목록에 없으면 기본값으로
+    const valid = [...el.options].some((o) => o.value === state.settings[key]);
+    if (!valid) state.settings[key] = el.options[0]?.value;
+    el.value = state.settings[key];
+    el.addEventListener('change', () => {
+      state.settings[key] = el.value;
+      updateFontSample();
+      changed();
+    });
+  }
+  updateFontSample();
+}
+
+function updateFontSample() {
+  const title = fontById(state.settings.titleFont);
+  const body = fontById(state.settings.bodyFont);
+  const sample = $('fontSample');
+  sample.querySelector('strong').style.fontFamily = fontStack(title);
+  sample.querySelector('strong').style.fontWeight = title.weights.heavy;
+  sample.querySelector('span').style.fontFamily = fontStack(body);
+  sample.querySelector('span').style.fontWeight = body.weights.body;
+}
+
+function renderBodyList() {
+  const list = $('bodyList');
+  list.innerHTML = '';
+  state.bodies.forEach((body, i) => {
+    const item = document.createElement('div');
+    item.className = 'body-item';
+    item.innerHTML = `
+      <header>
+        <span>#${i + 2}</span>
+        <span class="row">
+          <span class="counter"></span>
+          <button type="button" class="ghost icon" title="이 장 삭제" aria-label="#${i + 2} 삭제">✕</button>
+        </span>
+      </header>
+      <textarea rows="3" placeholder="공백 포함 100자 내외로 입력하세요"></textarea>`;
+    const ta = item.querySelector('textarea');
+    const counter = item.querySelector('.counter');
+    const del = item.querySelector('button');
+    ta.value = body.text;
+    const updateCounter = () => {
+      const len = [...body.text].length;
+      counter.textContent = `${len} / ${BODY_LIMIT}`;
+      counter.classList.toggle('warn', len > BODY_WARN);
+    };
+    updateCounter();
+    ta.addEventListener('input', () => { body.text = ta.value; updateCounter(); changed(); });
+    del.disabled = state.bodies.length <= 1;
+    del.addEventListener('click', () => {
+      state.bodies = state.bodies.filter((b) => b !== body);
+      renderBodyList();
+      changed();
+    });
+    list.appendChild(item);
+  });
+  $('addBody').disabled = state.bodies.length >= MAX_BODY_COUNT;
+}
+
+function updateKeyState() {
+  const el = $('keyState');
+  el.textContent = state.apiKey ? '· 키 입력됨' : '· 키 필요';
+  el.classList.toggle('ok', Boolean(state.apiKey));
+}
+
+// ── 미리보기 ───────────────────────────────────
+
+const cards = new Map(); // slot.id → { root, canvas, overlay, msg, regen, label }
+
+function syncCards() {
+  const list = slides();
+  const container = $('slides');
+  const wanted = list.map((s) => s.slot.id);
+  const current = [...container.children].map((el) => el.dataset.id);
+  if (wanted.join() !== current.join()) {
+    container.innerHTML = '';
+    for (const slide of list) {
+      let card = cards.get(slide.slot.id);
+      if (!card) {
+        card = createCard(slide.slot);
+        cards.set(slide.slot.id, card);
+      }
+      container.appendChild(card.root);
+    }
+    for (const id of cards.keys()) if (!wanted.includes(id)) cards.delete(id);
+  }
+  return list;
+}
+
+function createCard(slot) {
+  const root = document.createElement('article');
+  root.className = 'slide-card';
+  root.dataset.id = slot.id;
+  root.innerHTML = `
+    <div class="slide-frame"><canvas></canvas><div class="overlay" hidden>생성 중…</div></div>
+    <div class="slide-meta">
+      <span class="label"></span>
+      <span class="msg" hidden></span>
+      <span class="usage" hidden></span>
+      <div class="row">
+        <button type="button" class="ghost icon" data-act="regen">다시 생성</button>
+        <button type="button" class="ghost icon" data-act="save">PNG 저장</button>
+      </div>
+    </div>`;
+  const card = {
+    root,
+    canvas: root.querySelector('canvas'),
+    overlay: root.querySelector('.overlay'),
+    label: root.querySelector('.label'),
+    msg: root.querySelector('.msg'),
+    usage: root.querySelector('.usage'),
+    regen: root.querySelector('[data-act="regen"]'),
+    save: root.querySelector('[data-act="save"]'),
+  };
+  card.regen.addEventListener('click', () => {
+    const slide = slides().find((s) => s.slot === slot || s.slot.id === slot.id);
+    if (!slide) return;
+    if (!hasContent(slide)) return notify('먼저 이 장의 텍스트를 입력하세요.', 'error');
+    generate([slide]);
+  });
+  card.save.addEventListener('click', async () => {
+    const list = slides();
+    const i = list.findIndex((s) => s.slot.id === slot.id);
+    const { width, height } = currentSize();
+    downloadBlob(await canvasBlob(card.canvas), fileName(i, list[i].kind, width, height));
+  });
+  return card;
+}
+
+let renderQueued = false;
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; renderNow(); });
+}
+
+function currentFonts() {
+  return { title: fontById(state.settings.titleFont), body: fontById(state.settings.bodyFont) };
+}
+
+function renderNow() {
+  const list = syncCards();
+  const { width, height } = currentSize();
+  const fonts = currentFonts();
+  for (const slide of list) {
+    const card = cards.get(slide.slot.id);
+    const result = renderSlide(card.canvas, slide, {
+      width, height, logo: state.logo, bodyImages: state.settings.bodyImages, fonts,
+    });
+    slide.slot.overflow = result.overflow;
+    updateCard(card, slide);
+  }
+  updateActions();
+  // 아직 내려받지 않은 글자가 있으면 불러온 뒤 다시 그립니다.
+  prepareFonts().then((loaded) => { if (loaded) scheduleRender(); });
+}
+
+/** 현재 입력된 글자를 선택된 폰트·굵기로 미리 불러옵니다. */
+async function prepareFonts() {
+  const { title, body } = currentFonts();
+  const digits = '0123456789/';
+  const titleText = state.title + state.cta + BRAND.name + PLACEHOLDERS.title + PLACEHOLDERS.cta;
+  const bodyText = state.bodies.map((b) => b.text).join('') + digits + PLACEHOLDERS.body + PLACEHOLDERS.image;
+  const results = await Promise.all([
+    loadGlyphs(title, [title.weights.heavy, title.weights.bold], titleText),
+    loadGlyphs(body, [body.weights.body, body.weights.bold], bodyText),
+  ]);
+  return results.some(Boolean);
+}
+
+function updateCard(card, slide) {
+  const { slot } = slide;
+  card.label.textContent = slide.label;
+  card.overlay.hidden = slot.status !== 'loading';
+  card.regen.hidden = !usesImage(slide);
+  card.regen.disabled = slot.status === 'loading';
+  card.regen.textContent = slot.image ? '다시 생성' : '이미지 생성';
+
+  let msg = '';
+  let cls = '';
+  if (slot.status === 'error') { msg = `생성 실패: ${slot.error}`; cls = 'error'; }
+  else if (slot.overflow) {
+    msg = slide.kind === 'body' ? '3줄을 넘어 4줄로 줄였습니다. 문장을 조금 줄여주세요.' : '글이 길어 잘릴 수 있습니다.';
+    cls = 'warn';
+  }
+  card.msg.hidden = !msg;
+  card.msg.textContent = msg;
+  card.msg.className = `msg ${cls}`;
+
+  // 마지막 생성의 실제 비용
+  const u = slot.lastUsage;
+  const showUsage = Boolean(u) && usesImage(slide) && slot.image;
+  card.usage.hidden = !showUsage;
+  if (showUsage) {
+    const tokens = `출력 ${(u.outputTokens ?? 0).toLocaleString('ko-KR')}토큰`;
+    card.usage.textContent = u.usd == null
+      ? `실사용: 단가 정보 없음 · ${tokens}`
+      : `실사용 ${formatUsd(u.usd)} (${formatKrw(u.usd)}) · ${u.quality} · ${tokens}`;
+  }
+}
+
+// ── 이미지 생성 ─────────────────────────────────
+
+function pendingSlides() {
+  return slides().filter((s) => usesImage(s) && hasContent(s) && !s.slot.image);
+}
+
+const QUALITY_RANK = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+/** 썸네일 옵션이 켜져 있으면 최소 high, 기본 품질이 더 높으면 기본 품질을 따름 */
+function qualityFor(slide) {
+  const base = state.settings.quality;
+  if (slide.kind !== 'cover' || !state.settings.coverHigh) return base;
+  return QUALITY_RANK.indexOf(base) > QUALITY_RANK.indexOf('high') ? base : 'high';
+}
+
+function sizeKeyFor(slide) {
+  const { width, height } = currentSize();
+  const shape = imageShapeFor(slide.kind, width, height);
+  let provider;
+  try { provider = getProvider(state.settings.provider); } catch { return shape; }
+  return provider.sizeFor?.(shape) ?? shape;
+}
+
+/** 대상 장들의 예상 비용. 하나라도 추정 불가면 unknown 에 개수 */
+function costOf(targets) {
+  let usd = 0;
+  let unknown = 0;
+  let measured = 0;
+  for (const slide of targets) {
+    const est = estimateCost(currentModel(), qualityFor(slide), sizeKeyFor(slide));
+    if (!est) { unknown += 1; continue; }
+    usd += est.usd;
+    if (est.measured) measured += 1;
+  }
+  return { usd, unknown, measured, total: targets.length };
+}
+
+function costText(targets) {
+  const c = costOf(targets);
+  if (c.unknown === c.total) return '예상 비용은 첫 생성 후 표시';
+  const basis = c.measured === c.total ? '실측 평균' : c.measured ? `실측 ${c.measured}/${c.total}장` : '추정';
+  const extra = c.unknown ? ` + ${c.unknown}장 미정` : '';
+  return `예상 약 ${formatUsd(c.usd)} · ${formatKrw(c.usd)}${extra} (${basis})`;
+}
+
+function updateActions() {
+  const pending = pendingSlides();
+  const gen = $('generate');
+  gen.disabled = state.busy || pending.length === 0;
+  gen.textContent = state.busy ? '생성 중…' : `이미지 생성 (${pending.length}장)`;
+  $('regenerateAll').disabled = state.busy;
+  $('downloadZip').disabled = state.busy;
+  $('cost').textContent = pending.length ? costText(pending) : '';
+
+  const spend = getSpend();
+  $('spendTotal').textContent = `누적 실사용 ${formatUsd(spend.usd)} · ${formatKrw(spend.usd)} (${spend.count}회)`;
+  const since = new Date(spend.since);
+  $('spend').title = Number.isNaN(since.getTime()) ? '' : `${since.toLocaleDateString('ko-KR')}부터 이 브라우저에서 생성한 합계`;
+}
+
+async function generate(targets) {
+  if (!targets.length) return;
+  if (!state.apiKey) {
+    $('settingsPanel').open = true;
+    $('apiKey').focus();
+    return notify('OpenAI API 키를 먼저 입력하세요.', 'error');
+  }
+  let provider;
+  try { provider = getProvider(state.settings.provider); } catch (e) { return notify(e.message, 'error'); }
+
+  hideNotice();
+  state.busy = true;
+  targets.forEach((s) => { s.slot.status = 'loading'; s.slot.error = ''; });
+  scheduleRender();
+
+  const { width, height } = currentSize();
+  const queue = [...targets];
+  const worker = async () => {
+    while (queue.length) {
+      const slide = queue.shift();
+      await generateOne(provider, slide, width, height);
+      scheduleRender();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(state.settings.concurrency, queue.length) }, worker));
+
+  state.busy = false;
+  const failed = targets.filter((s) => s.slot.status === 'error');
+  if (failed.length) notify(`${failed.length}장 생성에 실패했습니다. 카드의 메시지를 확인하세요.`, 'error');
+  scheduleRender();
+}
+
+async function generateOne(provider, slide, width, height) {
+  const { slot } = slide;
+  const prompt = buildImagePrompt({
+    kind: slide.kind,
+    title: state.title,
+    text: slide.kind === 'body' ? slot.text : '',
+    bodies: state.bodies.map((b) => b.text),
+    style: BRAND.imageStyle,
+  });
+  const model = currentModel();
+  const quality = qualityFor(slide);
+  const shape = imageShapeFor(slide.kind, width, height);
+  try {
+    const result = await provider.generate({ prompt, shape, quality, model, apiKey: state.apiKey });
+    const { src, usage } = typeof result === 'string' ? { src: result, usage: null } : result;
+    slot.image = await loadImage(src);
+    slot.status = 'done';
+
+    // 실제 비용 기록: 응답에 사용량이 있을 때만 (단가를 모르면 금액은 비움)
+    if (usage) {
+      const usd = costFromUsage(model, usage);
+      slot.lastUsage = { usd, quality, outputTokens: usage.output_tokens };
+      if (usd != null) {
+        addSpend(usd);
+        recordUsage(model, quality, provider.sizeFor?.(shape) ?? shape, usd);
+      }
+    } else {
+      slot.lastUsage = null;
+    }
+  } catch (e) {
+    slot.status = 'error';
+    slot.error = e?.message || String(e);
+  }
+}
+
+// ── 다운로드 ───────────────────────────────────
+
+const canvasBlob = (canvas) => new Promise((resolve, reject) => {
+  canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG 변환 실패'))), 'image/png');
+});
+
+const fileName = (i, kind, w, h) => `${String(i + 1).padStart(2, '0')}_${kind}_${w}x${h}.png`;
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function downloadZip() {
+  if (!window.JSZip) return notify('ZIP 라이브러리를 불러오지 못했습니다. 네트워크를 확인하세요.', 'error');
+  renderNow();
+  const { width, height } = currentSize();
+  const zip = new window.JSZip();
+  const list = slides();
+  for (let i = 0; i < list.length; i++) {
+    const card = cards.get(list[i].slot.id);
+    zip.file(fileName(i, list[i].kind, width, height), await canvasBlob(card.canvas));
+  }
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const d = new Date();
+  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  downloadBlob(blob, `cardnews_${stamp}_${width}x${height}.zip`);
+}
+
+// ── 알림 ───────────────────────────────────────
+
+function notify(text, type = 'info') {
+  const el = $('notice');
+  el.textContent = text;
+  el.className = `notice ${type === 'error' ? 'error' : ''}`;
+  el.hidden = false;
+}
+const hideNotice = () => { $('notice').hidden = true; };
+
+function changed() {
+  saveDraft();
+  scheduleRender();
+}
+
+// ── 시작 ───────────────────────────────────────
+
+async function main() {
+  loadDraft();
+  initEditor();
+  try { state.logo = await loadImage(BRAND.logo); } catch { state.logo = null; }
+  await prepareFonts();
+  renderNow();
+}
+
+main();

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="120" viewBox="0 0 360 120">
+  <!-- 임시 로고: 실제 로고 파일로 교체하세요 (같은 이름 logo.svg, 또는 config.js 의 BRAND.logo 경로 수정) -->
+  <rect x="3" y="3" width="354" height="114" rx="18" fill="none" stroke="#FFFFFF" stroke-width="6"/>
+  <text x="180" y="78" text-anchor="middle" font-family="Arial, sans-serif" font-size="52" font-weight="700" fill="#FFFFFF" letter-spacing="6">LOGO</text>
+</svg>
