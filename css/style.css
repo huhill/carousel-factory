@@ -4,9 +4,10 @@
   --border: #e3e2de;
   --text: #1d1d1f;
   --muted: #76746f;
-  --accent: #e0552b;
+  --accent: #e83000;      /* 강조 */
+  --sub: #028bcc;         /* 서브 강조 */
   --accent-ink: #ffffff;
-  --danger: #c0392b;
+  --danger: #c42800;
   --warn: #b7791f;
   --radius: 12px;
   font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
@@ -18,17 +19,14 @@
 body { margin: 0; background: var(--bg); }
 
 .topbar {
-  display: flex; align-items: center; gap: 16px;
+  display: flex; justify-content: center; align-items: center;
   padding: 14px 24px; border-bottom: 1px solid var(--border); background: var(--surface);
 }
-.site-logo { display: block; height: 80px; width: auto; }
-.topbar-text { display: flex; flex-direction: column; gap: 2px; }
-.site-name { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
-.brand-name { color: var(--muted); font-size: 13px; }
+.site-logo { margin: 0; line-height: 0; }
+.site-logo img { display: block; height: 96px; width: auto; }
 @media (max-width: 860px) {
   .topbar { padding: 10px 16px; }
-  .site-logo { height: 60px; }
-  .site-name { font-size: 20px; }
+  .site-logo img { height: 72px; }
 }
 
 .layout {
@@ -49,7 +47,7 @@ body { margin: 0; background: var(--bg); }
 details.panel summary { cursor: pointer; font-size: 14px; font-weight: 700; }
 details[open].panel summary { margin-bottom: 12px; }
 .key-state { font-weight: 500; font-size: 12px; margin-left: 6px; color: var(--muted); }
-.key-state.ok { color: #2f855a; }
+.key-state.ok { color: var(--sub); }
 
 input, select, textarea, button { font: inherit; color: inherit; }
 input, select, textarea {
@@ -57,7 +55,7 @@ input, select, textarea {
   background: #fff; font-size: 14px;
 }
 textarea { resize: vertical; line-height: 1.5; }
-input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--sub); outline-offset: -1px; border-color: transparent; }
 
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; font-size: 13px; }
 .field > span { font-weight: 600; }
@@ -107,8 +105,8 @@ button.icon { padding: 4px 9px; font-size: 13px; }
   flex-basis: 100%; display: flex; gap: 8px; align-items: center;
   padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted);
 }
-button.link { border: 0; padding: 0; background: none; font-size: 12px; font-weight: 500; color: var(--muted); text-decoration: underline; }
-.slide-meta .usage { font-size: 12px; color: #2f6f4f; font-variant-numeric: tabular-nums; }
+button.link { border: 0; padding: 0; background: none; font-size: 12px; font-weight: 500; color: var(--sub); text-decoration: underline; }
+.slide-meta .usage { font-size: 12px; color: var(--sub); font-variant-numeric: tabular-nums; }
 
 .notice { margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; font-size: 13px; background: #fff4e5; color: #7a4b00; }
 .notice.error { background: #fdecea; color: var(--danger); }
@@ -132,3 +130,13 @@ button.link { border: 0; padding: 0; background: none; font-size: 12px; font-wei
 .slide-meta .msg.error { color: var(--danger); }
 .slide-meta .msg.warn { color: var(--warn); }
 .slide-meta .row { flex-wrap: wrap; }
+
+/* 브랜드 컬러 포인트 */
+input[type="checkbox"] { accent-color: var(--accent); }
+button:not(.primary):not(.link):hover:not(:disabled) { border-color: var(--sub); color: var(--sub); }
+.panel h2::before {
+  content: ""; display: inline-block; width: 4px; height: 12px; margin-right: 8px;
+  border-radius: 2px; background: var(--accent); vertical-align: -1px;
+}
+.slide-meta .label { color: var(--text); }
+.slide-card:hover { border-color: var(--sub); }

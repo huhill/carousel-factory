@@ -109,7 +109,6 @@ const hasContent = (slide) =>
 // ── 에디터 ─────────────────────────────────────
 
 function initEditor() {
-  $('brandName').textContent = BRAND.name;
 
   const presetSel = $('sizePreset');
   presetSel.innerHTML = SIZE_PRESETS.map((p) => `<option value="${p.id}">${p.label}</option>`).join('');
