@@ -97,8 +97,9 @@ button.icon { padding: 4px 9px; font-size: 13px; }
 .preview { min-width: 0; }
 .actions {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-  position: sticky; top: 0; z-index: 2; padding: 12px; margin-bottom: 14px;
+  position: sticky; top: 14px; z-index: 4; padding: 12px; margin-bottom: 14px;
   background: var(--surface); border: 1px solid var(--sub); border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgba(29, 29, 31, 0.08);
 }
 .actions .spacer { flex: 1; }
 .cost { font-size: 13px; color: var(--muted); }

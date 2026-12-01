@@ -1,15 +1,15 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS,
-} from './config.js?v=20261201170625';
+} from './config.js?v=20261201170746';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage, resetSpend,
-} from './pricing.js?v=20261201170625';
-import { getProvider } from './providers/index.js?v=20261201170625';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201170625';
-import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201170625';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201170625';
+} from './pricing.js?v=20261201170746';
+import { getProvider } from './providers/index.js?v=20261201170746';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201170746';
+import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201170746';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201170746';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
