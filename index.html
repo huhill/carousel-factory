@@ -6,9 +6,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261201164927">
+  <link rel="stylesheet" href="css/style.css?v=20261201170026">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261201164927"></script>
+  <script type="module" src="js/app.js?v=20261201170026"></script>
 </head>
 <body>
   <header class="topbar">
@@ -17,10 +17,25 @@
     </h1>
   </header>
 
-  <main class="layout">
-    <section class="editor" aria-label="입력">
-      <details class="panel" id="settingsPanel">
-        <summary>API · 이미지 설정 <span class="key-state" id="keyState"></span></summary>
+  <main class="workspace">
+    <div class="actions">
+      <button type="button" id="generate" class="primary">이미지 생성</button>
+      <button type="button" id="regenerateAll" class="ghost">전체 다시 생성</button>
+      <span class="cost" id="cost"></span>
+      <span class="spacer"></span>
+      <button type="button" id="settingsToggle" class="ghost" aria-expanded="false" aria-controls="settingsDrawer">
+        설정 <span class="key-state" id="keyState"></span>
+      </button>
+      <button type="button" id="downloadZip">ZIP 다운로드</button>
+      <div class="spend" id="spend">
+        <span id="spendTotal"></span>
+        <button type="button" id="resetSpend" class="link">초기화</button>
+      </div>
+    </div>
+
+    <section class="settings-drawer" id="settingsDrawer" aria-label="설정" hidden>
+      <div class="panel">
+        <h2>API · 이미지</h2>
         <label class="field">
           <span>OpenAI API 키</span>
           <div class="row">
@@ -43,7 +58,7 @@
         </div>
         <label class="check"><input type="checkbox" id="coverHigh"> 썸네일은 최소 High 품질로 생성</label>
         <label class="check"><input type="checkbox" id="bodyImages"> 본문 장에도 이미지 넣기</label>
-      </details>
+      </div>
 
       <div class="panel">
         <h2>사이즈</h2>
@@ -68,42 +83,20 @@
         </div>
         <p class="font-sample" id="fontSample"><strong>정의란 무엇인가</strong><span>오늘 당신의 선택은 어떤 정의를 따르나요?</span></p>
       </div>
-
-      <div class="panel">
-        <h2>#1 썸네일 타이틀</h2>
-        <textarea id="title" rows="2" placeholder="예) 올해 꼭 알아야 할 독서 습관 5가지"></textarea>
-        <small class="hint">줄바꿈(Enter)은 그대로 반영됩니다.</small>
-      </div>
-
-      <div class="panel">
-        <h2>본문 <small>장당 공백 포함 100자 내외 · 3줄</small></h2>
-        <div id="bodyList" class="body-list"></div>
-        <button type="button" id="addBody" class="ghost wide">+ 본문 장 추가</button>
-      </div>
-
-      <div class="panel">
-        <h2>마지막 장 CTA</h2>
-        <textarea id="cta" rows="2"></textarea>
-        <small class="hint">로고는 assets/logo.svg 로 고정됩니다.</small>
-      </div>
     </section>
 
-    <section class="preview" aria-label="미리보기">
-      <div class="actions">
-        <button type="button" id="generate" class="primary">이미지 생성</button>
-        <button type="button" id="regenerateAll" class="ghost">전체 다시 생성</button>
-        <span class="cost" id="cost"></span>
-        <span class="spacer"></span>
-        <button type="button" id="downloadZip">ZIP 다운로드</button>
-        <div class="spend" id="spend">
-          <span id="spendTotal"></span>
-          <button type="button" id="resetSpend" class="link">초기화</button>
-        </div>
-      </div>
-      <p class="notice" id="notice" hidden></p>
-      <div class="slides" id="slides"></div>
-    </section>
+    <p class="notice" id="notice" hidden></p>
+    <p class="edit-guide">카드의 글자를 눌러 바로 고치세요 · 사진은 카드에 끌어다 놓거나 <b>사진 선택</b></p>
+    <div class="slides" id="slides"></div>
   </main>
+
+  <dialog class="sheet" id="scheduleDialog" aria-labelledby="scheduleDialogTitle">
+    <div class="sheet-head">
+      <h2 id="scheduleDialogTitle">일정 공지 편집</h2>
+      <button type="button" class="primary" id="scheduleDone">완료</button>
+    </div>
+    <div class="sheet-body" id="scheduleEditor"></div>
+  </dialog>
 
   <div class="loader" id="loader" role="status" aria-live="polite" hidden>
     <div class="loader-card">

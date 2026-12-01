@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201164927';
-import { fontStack } from './fonts.js?v=20261201164927';
+import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201170026';
+import { fontStack } from './fonts.js?v=20261201170026';
 
 const C = BRAND.colors;
 
@@ -32,9 +32,26 @@ export function loadImage(src) {
  */
 export function renderSlide(canvas, slide, opts) {
   imageFrame = null;
+  textBoxes = [];
+  hiddenField = opts.hideField ?? null;
   const result = drawSlide(canvas, slide, opts);
-  // 이미지가 그려진 영역과 자르기 정보 (끌어서 위치 맞추기에 사용)
-  return { ...result, imageFrame };
+  // imageFrame: 이미지가 그려진 영역 (끌어서 위치 맞추기용)
+  // textBoxes : 글자가 그려진 영역과 글꼴 정보 (카드 위에서 바로 수정하기용)
+  return { ...result, imageFrame, textBoxes };
+}
+
+/**
+ * 이번 렌더의 글자 영역 목록.
+ * { field, x, y, w, h, size, lineH, weight, family, color, align, tracking, anchor, placeholder }
+ * anchor: 'top'(위에서 아래로 늘어남) | 'bottom'(아래 기준으로 위로 늘어남) | 'center'
+ */
+let textBoxes = [];
+/** 수정 중인 칸은 캔버스에 그리지 않음 (그 위에 입력칸이 겹쳐 뜨므로) */
+let hiddenField = null;
+
+function addTextBox(box) {
+  textBoxes.push(box);
+  return box.field !== hiddenField;
 }
 
 /** 이번 렌더에서 이미지가 그려진 영역: { x, y, w, h, overflowX, overflowY } (캔버스 픽셀) */
@@ -90,9 +107,14 @@ function drawCover(ctx, W, H, s, fonts, { title, image, focus }) {
   ctx.fillStyle = C.accent;
   ctx.fillRect(m, top - 44 * s, 72 * s, 10 * s);
 
+  const showTitle = addTextBox({
+    field: 'title', x: m, y: top, w: W - m * 2, h: fit.lines.length * lineH,
+    size: fit.size, lineH, weight: font.weights.heavy, family: fontStack(font), color: C.coverText,
+    align: 'left', tracking: -0.03, anchor: 'bottom', placeholder: PLACEHOLDERS.title,
+  });
   ctx.globalAlpha = empty ? 0.5 : 1;
   ctx.fillStyle = C.coverText;
-  drawLines(ctx, fit.lines, m, top, lineH, 'left');
+  if (showTitle) drawLines(ctx, fit.lines, m, top, lineH, 'left');
   ctx.globalAlpha = 1;
   return { overflow: fit.overflow };
 }
@@ -155,9 +177,14 @@ function drawBody(ctx, W, H, s, fonts, { text, image, focus, index, total, useIm
     ? textTop + Math.max(0, (textBottom - textTop - blockH) / 2) * 0.6
     : Math.max(textTop, (H - blockH) / 2);
 
+  const showText = addTextBox({
+    field: 'text', x: m, y, w: W - m * 2, h: blockH,
+    size: fit.size, lineH, weight: font.weights.body, family: fontStack(font), color: C.text,
+    align: 'left', tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.body,
+  });
   ctx.globalAlpha = empty ? 0.35 : 1;
   ctx.fillStyle = C.text;
-  drawLines(ctx, fit.lines, m, y, lineH, 'left');
+  if (showText) drawLines(ctx, fit.lines, m, y, lineH, 'left');
   ctx.globalAlpha = 1;
   return { overflow: overflow || fit.overflow };
 }
@@ -214,9 +241,14 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, image, focus, index, total, u
   const blockH = fit.lines.length * lineH;
   const y = Math.max(textTop, textTop + (textBottom - textTop - blockH) / 2);
 
+  const showText = addTextBox({
+    field: 'text', x: m, y, w: W - m * 2, h: blockH,
+    size: fit.size, lineH, weight: font.weights.body, family: fontStack(font), color: '#FFFFFF',
+    align: 'left', tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.body,
+  });
   ctx.globalAlpha = empty ? 0.45 : 1;
   ctx.fillStyle = '#FFFFFF';
-  drawLines(ctx, fit.lines, m, y, lineH, 'left');
+  if (showText) drawLines(ctx, fit.lines, m, y, lineH, 'left');
   ctx.globalAlpha = 1;
   return { overflow: overflow || fit.overflow };
 }
@@ -228,6 +260,7 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, image, focus, index, total, u
  */
 function drawSchedule(ctx, W, H, s, fonts, { schedule: sc }) {
   const font = fonts.body;
+  textBoxes.push({ field: 'schedule', x: 0, y: 0, w: W, h: H });
   const bandW = Math.round(W * 0.27);
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, W, H);
@@ -392,8 +425,13 @@ function drawCta(ctx, W, H, s, fonts, { text, logo }) {
   const total = textH + (logo ? gap + logoH : 0);
   const top = (H - total) / 2;
 
+  const showCta = addTextBox({
+    field: 'cta', x: m, y: top, w: W - m * 2, h: textH,
+    size: fit.size, lineH, weight: font.weights.bold, family: fontStack(font), color: C.ctaText,
+    align: 'center', tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.cta,
+  });
   ctx.fillStyle = C.ctaText;
-  drawLines(ctx, fit.lines, W / 2, top, lineH, 'center');
+  if (showCta) drawLines(ctx, fit.lines, W / 2, top, lineH, 'center');
 
   if (logo) ctx.drawImage(logo, (W - logoW) / 2, top + textH + gap, logoW, logoH);
   else {
