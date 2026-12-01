@@ -15,20 +15,28 @@ const COMMON_RULES = [
 ];
 
 /**
- * palette: 썸네일에서 뽑은 대표 색 ['#RRGGBB', ...] (본문 장 톤 맞추기, 무료)
- * withReference: 썸네일 이미지를 참고 이미지로 함께 보낼 때 true
+ * palette: 톤 기준 이미지에서 뽑은 대표 색 ['#RRGGBB', ...] (무료)
+ * withReference: 톤 기준 이미지를 참고 이미지로 함께 보낼 때 true
+ * referenceKind: 'ai'(AI로 만든 썸네일 등) | 'photo'(직접 넣은 사진)
  */
-export function buildImagePrompt({ kind, layout, title, text, bodies, style, palette = [], withReference = false }) {
+export function buildImagePrompt({
+  kind, layout, title, text, bodies, style, palette = [], withReference = false, referenceKind = 'ai',
+}) {
   const summary = bodies.map((b) => b.trim()).filter(Boolean).join(' / ').slice(0, 500);
   const styleLine = `Visual style for the whole series: ${style}.`;
-  const seriesLines = kind === 'cover' ? [] : [
-    withReference
-      ? 'The attached image is the cover of this series. Match its art style, rendering technique, line quality, '
+  const referenceLine = !withReference ? ''
+    : referenceKind === 'photo'
+      // 실사 사진이 기준이면 사진을 그대로 베끼지 않고 색·빛·분위기만 따르도록 약하게
+      ? 'The attached image is a reference photo from the brand. Follow its color palette, lighting and overall mood, '
+        + 'but keep the series visual style described below and create a completely new scene. '
+        + 'Do not copy its subjects, composition, people or any text.'
+      : 'The attached image is from this series. Match its art style, rendering technique, line quality, '
         + 'texture, lighting and color palette as closely as possible, but create a completely new scene for this slide. '
-        + 'Do not copy the cover composition, subjects or any text from it.'
-      : '',
+        + 'Do not copy its composition, subjects or any text.';
+  const seriesLines = [
+    referenceLine,
     palette.length
-      ? `Use the same color palette as the series cover: ${palette.join(', ')}. Keep the overall tone and saturation consistent with it.`
+      ? `Use the same color palette as the series reference image: ${palette.join(', ')}. Keep the overall tone and saturation consistent with it.`
       : '',
   ].filter(Boolean);
 
@@ -40,6 +48,7 @@ export function buildImagePrompt({ kind, layout, title, text, bodies, style, pal
       'Read the headline and content, decide the single most fitting visual concept yourself, ' +
         'and depict it as one striking, concrete scene or visual metaphor.',
       'Keep the lower third of the frame darker and calm so a headline can be overlaid there.',
+      ...seriesLines,
       styleLine,
       ...COMMON_RULES,
     ].filter(Boolean).join('\n');

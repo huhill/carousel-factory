@@ -1,18 +1,18 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS, TEXT_MODEL,
-} from './config.js?v=20261201173251';
+} from './config.js?v=20261201173725';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage, resetSpend,
-} from './pricing.js?v=20261201173251';
-import { getProvider } from './providers/index.js?v=20261201173251';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201173251';
-import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201173251';
-import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201173251';
-import { requestStructured } from './providers/openai-text.js?v=20261201173251';
-import { extractPalette } from './palette.js?v=20261201173251';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201173251';
+} from './pricing.js?v=20261201173725';
+import { getProvider } from './providers/index.js?v=20261201173725';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201173725';
+import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201173725';
+import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201173725';
+import { requestStructured } from './providers/openai-text.js?v=20261201173725';
+import { extractPalette } from './palette.js?v=20261201173725';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201173725';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -59,6 +59,7 @@ const state = {
   apiKey: '',
   logo: null,
   busy: false,
+  baseSlotId: null, // 사용자가 '기준으로' 지정한 장 (없으면 자동)
   caption: '',
   hashtags: '',
 };
@@ -487,6 +488,7 @@ function createCard(slot) {
   root.innerHTML = `
     <div class="card-tools">
       <span class="label"></span>
+      <span class="base-badge" hidden>톤 기준</span>
       <select class="layout-select" aria-label="형식" hidden>
         ${SLIDE_LAYOUTS.map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
       </select>
@@ -518,6 +520,7 @@ function createCard(slot) {
         </label>
         <button type="button" class="ghost icon" data-act="adjust">위치 조정</button>
         <button type="button" class="ghost icon" data-act="clear">사진 빼기</button>
+        <button type="button" class="ghost icon" data-act="base">기준으로</button>
         <button type="button" class="ghost icon" data-act="save">PNG 저장</button>
       </div>
     </div>`;
@@ -547,6 +550,8 @@ function createCard(slot) {
     right: root.querySelector('[data-act="right"]'),
     remove: root.querySelector('[data-act="remove"]'),
     save: root.querySelector('[data-act="save"]'),
+    baseBtn: root.querySelector('[data-act="base"]'),
+    baseBadge: root.querySelector('.base-badge'),
   };
   const slideOf = () => slides().find((s) => s.slot.id === slot.id);
 
@@ -606,6 +611,11 @@ function createCard(slot) {
     const file = card.fileInput.files?.[0];
     card.fileInput.value = '';
     if (file) setUploadedImage(slot, file);
+  });
+  card.baseBtn.addEventListener('click', () => {
+    // 이미 직접 지정된 장을 다시 누르면 자동 선택으로 돌아감
+    state.baseSlotId = state.baseSlotId === slot.id ? null : slot.id;
+    scheduleRender();
   });
   card.clear.addEventListener('click', () => {
     slot.image = null;
@@ -869,6 +879,13 @@ function updateCard(card, slide) {
   card.upload.classList.toggle('disabled', loading);
   card.fileInput.disabled = loading;
   card.clear.hidden = !holdable || !slot.image;
+  const base = toneBase();
+  const isBase = Boolean(base && base.slot === slot);
+  card.baseBadge.hidden = !isBase;
+  card.baseBadge.textContent = isBase && base.manual ? '톤 기준 · 직접 지정' : '톤 기준';
+  card.baseBtn.hidden = !holdable || !slot.image || (isBase && !base.manual);
+  card.baseBtn.textContent = isBase ? '기준 해제' : '기준으로';
+  card.baseBtn.disabled = loading;
   card.clear.disabled = loading;
   const f = card.imageFrame;
   const canAdjust = Boolean(slot.image && f) && !loading;
@@ -1005,18 +1022,35 @@ function qualityFor(slide) {
   return QUALITY_RANK.indexOf(base) > QUALITY_RANK.indexOf('high') ? base : 'high';
 }
 
-function sizeKeyFor(slide, willHaveCover = Boolean(state.cover.image)) {
+/**
+ * 톤 기준 이미지: ① 직접 지정한 장 → ② 직접 넣은 사진(썸네일 우선, 앞 장부터) → ③ 썸네일
+ * @returns {{slot:object, slide:object, kind:'photo'|'ai', manual:boolean} | null}
+ */
+function toneBase() {
+  const list = slides().filter((sl) => canHoldImage(sl) && sl.slot.image);
+  const pick = (sl, manual) => sl && { slot: sl.slot, slide: sl, kind: sl.slot.source === 'upload' ? 'photo' : 'ai', manual };
+  const manual = list.find((sl) => sl.slot.id === state.baseSlotId);
+  if (manual) return pick(manual, true);
+  const photo = list.find((sl) => sl.slot.source === 'upload');
+  if (photo) return pick(photo, false);
+  return pick(list.find((sl) => sl.kind === 'cover'), false);
+}
+
+function sizeKeyFor(slide, willHaveBase = Boolean(toneBase())) {
   const { width, height } = currentSize();
   const shape = imageShapeFor(slide.kind, width, height, slide.layout);
   let provider;
   try { provider = getProvider(state.settings.provider); } catch { return shape; }
   const size = provider.sizeFor?.(shape) ?? shape;
-  return usesReference(slide, provider, willHaveCover) ? `${size}+ref` : size;
+  const base = toneBase();
+  const isBase = base && base.slot === slide.slot;
+  return !isBase && willHaveBase && state.settings.coverReference && provider.supportsReference ? `${size}+ref` : size;
 }
 
 /** 본문 장을 만들 때 썸네일을 참고 이미지로 함께 보낼지 */
-function usesReference(slide, provider, hasCover = Boolean(state.cover.image)) {
-  return slide.kind === 'body' && state.settings.coverReference && hasCover && Boolean(provider?.supportsReference);
+/** 이 장을 만들 때 톤 기준 이미지를 참고 이미지로 함께 보낼지 */
+function usesReference(slide, provider, base = toneBase()) {
+  return Boolean(base && base.slot !== slide.slot && state.settings.coverReference && provider?.supportsReference);
 }
 
 /** 대상 장들의 예상 비용. 하나라도 추정 불가면 unknown 에 개수 */
@@ -1024,9 +1058,9 @@ function costOf(targets) {
   let usd = 0;
   let unknown = 0;
   let measured = 0;
-  const coverComing = Boolean(state.cover.image) || targets.some((t) => t.kind === 'cover');
+  const baseComing = Boolean(toneBase()) || targets.some((t) => t.kind === 'cover');
   for (const slide of targets) {
-    const est = estimateCost(currentModel(), qualityFor(slide), sizeKeyFor(slide, coverComing));
+    const est = estimateCost(currentModel(), qualityFor(slide), sizeKeyFor(slide, baseComing));
     if (!est) { unknown += 1; continue; }
     usd += est.usd;
     if (est.measured) measured += 1;
@@ -1052,6 +1086,7 @@ function updateActions() {
   $('cost').textContent = pending.length ? costText(pending) : '';
 
   const spend = getSpend();
+  renderToneStrip();
   $('spendTotal').textContent = `누적 실사용 ${formatUsd(spend.usd)} · ${formatKrw(spend.usd)} (${spend.count}회)`;
   const since = new Date(spend.since);
   $('spend').title = Number.isNaN(since.getTime()) ? '' : `${since.toLocaleDateString('ko-KR')}부터 이 브라우저에서 생성한 합계`;
@@ -1073,7 +1108,8 @@ async function generate(targets) {
   scheduleRender();
 
   const { width, height } = currentSize();
-  const cover = targets.find((t) => t.kind === 'cover');
+  // 톤 기준이 아직 없으면 썸네일을 먼저 만들어 기준으로 삼음 (있으면 전부 동시에)
+  const cover = toneBase() ? null : targets.find((t) => t.kind === 'cover');
   const queue = targets.filter((t) => t !== cover);
   let done = 0;
   showLoader(targets.length);
@@ -1104,6 +1140,19 @@ async function generate(targets) {
   scheduleRender();
 }
 
+function renderToneStrip() {
+  const strip = $('toneStrip');
+  const base = toneBase();
+  strip.hidden = !base;
+  if (!base) return;
+  const what = base.kind === 'photo' ? '직접 넣은 사진' : 'AI 이미지';
+  const where = base.slide.kind === 'cover' ? '#1 썸네일' : `#${base.slide.index}`;
+  const mode = state.settings.coverReference ? '그림체·색감 참고' : '컬러칩만 반영';
+  $('toneLabel').textContent = `톤 기준: ${where} ${what} · ${mode}${base.manual ? ' · 직접 지정' : ''}`;
+  $('toneChips').innerHTML = extractPalette(base.slot.image)
+    .map((c) => `<span class="chip" style="background:${c}" title="${c}"></span>`).join('');
+}
+
 // ── 생성 중 로딩 화면 ─────────────────────────
 
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -1127,10 +1176,11 @@ function hideLoader() {
 
 async function generateOne(provider, slide, width, height) {
   const { slot } = slide;
-  // 본문 장: 썸네일 색은 항상(무료), 그림 자체는 설정이 켜져 있을 때만 참고 이미지로 함께 보냄
-  const coverImage = slide.kind === 'body' ? state.cover.image : null;
-  const palette = coverImage ? extractPalette(coverImage) : [];
-  const withReference = usesReference(slide, provider);
+  // 톤 기준 이미지: 대표 색은 항상(무료), 그림 자체는 설정이 켜져 있을 때만 참고 이미지로 함께 보냄
+  const base = toneBase();
+  const baseImage = base && base.slot !== slot ? base.slot.image : null;
+  const palette = baseImage ? extractPalette(baseImage) : [];
+  const withReference = usesReference(slide, provider, base);
   const prompt = buildImagePrompt({
     kind: slide.kind,
     layout: slide.layout,
@@ -1140,13 +1190,14 @@ async function generateOne(provider, slide, width, height) {
     style: BRAND.imageStyle,
     palette,
     withReference,
+    referenceKind: base?.kind ?? 'ai',
   });
   const model = currentModel();
   const quality = qualityFor(slide);
   const shape = imageShapeFor(slide.kind, width, height, slide.layout);
   try {
     const result = await provider.generate({
-      prompt, shape, quality, model, apiKey: state.apiKey, reference: withReference ? coverImage : null,
+      prompt, shape, quality, model, apiKey: state.apiKey, reference: withReference ? baseImage : null,
     });
     const { src, usage } = typeof result === 'string' ? { src: result, usage: null } : result;
     slot.image = await loadImage(src);

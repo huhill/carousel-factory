@@ -289,3 +289,15 @@ button.compose-open { border-color: var(--sub); color: var(--sub); }
 .caption-panel .field { margin: 0; }
 @media (max-width: 860px) { .workspace > .caption-panel { margin-left: 12px; margin-right: 12px; } }
 .check small.muted { color: var(--muted); font-size: 12px; }
+
+/* 톤 기준 */
+.tone-strip {
+  flex-basis: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  font-size: 12px; font-weight: 600; color: var(--text);
+}
+.tone-strip .chips { display: inline-flex; gap: 4px; }
+.tone-strip .chip { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12); }
+.base-badge {
+  padding: 2px 8px; border-radius: 999px; background: var(--sub); color: #fff;
+  font-size: 11px; font-weight: 700; white-space: nowrap;
+}
