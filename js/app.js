@@ -1,15 +1,15 @@
 import {
-  BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
+  BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS,
-} from './config.js?v=20261201160001';
+} from './config.js?v=20261201160728';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage, resetSpend,
-} from './pricing.js?v=20261201160001';
-import { getProvider } from './providers/index.js?v=20261201160001';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201160001';
-import { PLACEHOLDERS, loadImage, renderSlide } from './render.js?v=20261201160001';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201160001';
+} from './pricing.js?v=20261201160728';
+import { getProvider } from './providers/index.js?v=20261201160728';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201160728';
+import { PLACEHOLDERS, loadImage, renderSlide } from './render.js?v=20261201160728';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201160728';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -25,7 +25,17 @@ const store = {
 let uid = 0;
 const makeSlot = (id) => ({ id, image: null, status: 'idle', error: '', overflow: false, lastUsage: null });
 const layoutById = (id) => SLIDE_LAYOUTS.find((l) => l.id === id) ?? SLIDE_LAYOUTS[0];
-const makeBody = (text = '', layout = SLIDE_LAYOUTS[0].id) => ({ ...makeSlot(`body-${++uid}`), text, layout: layoutById(layout).id });
+const normalizeSchedule = (sc) => ({
+  bandColor: sc?.bandColor || SCHEDULE_DEFAULTS.bandColor,
+  captionColor: sc?.captionColor || SCHEDULE_DEFAULTS.captionColor,
+  captions: sc?.captions ?? '',
+  rows: (sc?.rows ?? []).map((r) => ({ label: r.label ?? '', value: r.value ?? '' })),
+});
+const makeBody = (text = '', layout = SLIDE_LAYOUTS[0].id, schedule = null) => ({
+  ...makeSlot(`body-${++uid}`), text, layout: layoutById(layout).id, schedule: normalizeSchedule(schedule),
+});
+const MAX_SCHEDULE_ROWS = 10;
+const COLOR_SWATCHES = ['#D9583B', '#E83000', '#028BCC', '#1D1D1F'];
 
 const state = {
   title: '',
@@ -51,7 +61,7 @@ function loadDraft() {
     state.title = draft.title ?? '';
     state.cta = draft.cta ?? state.cta;
     // 예전 저장 형식(문자열 배열)도 읽을 수 있게
-    state.bodies = (draft.bodies ?? []).map((b) => (typeof b === 'string' ? makeBody(b) : makeBody(b.text ?? '', b.layout)));
+    state.bodies = (draft.bodies ?? []).map((b) => (typeof b === 'string' ? makeBody(b) : makeBody(b.text ?? '', b.layout, b.schedule)));
     state.sizePreset = draft.sizePreset ?? state.sizePreset;
     state.customW = draft.customW ?? state.customW;
     state.customH = draft.customH ?? state.customH;
@@ -70,7 +80,7 @@ function saveDraft() {
     store.set(DRAFT_KEY, JSON.stringify({
       title: state.title,
       cta: state.cta,
-      bodies: state.bodies.map((b) => ({ text: b.text, layout: b.layout })),
+      bodies: state.bodies.map((b) => ({ text: b.text, layout: b.layout, schedule: b.schedule })),
       sizePreset: state.sizePreset,
       customW: state.customW,
       customH: state.customH,
@@ -97,17 +107,21 @@ function slides() {
     { kind: 'cover', slot: state.cover, label: '#1 썸네일', title: state.title, image: state.cover.image },
     ...state.bodies.map((b, i) => ({
       kind: 'body', slot: b, label: `#${i + 2} ${layoutById(b.layout).label}`, layout: b.layout,
-      text: b.text, image: b.image, index: i + 2, total,
+      text: b.text, schedule: b.schedule, image: b.image, index: i + 2, total,
     })),
     { kind: 'cta', slot: state.ctaSlot, label: `#${total} CTA`, text: state.cta },
   ];
 }
 
 const usesImage = (slide) =>
-  slide.kind === 'cover' || (slide.kind === 'body' && state.settings.bodyImages);
+  slide.kind === 'cover'
+  || (slide.kind === 'body' && state.settings.bodyImages && !layoutById(slide.layout).noImage);
 
-const hasContent = (slide) =>
-  slide.kind === 'cover' ? state.title.trim() !== '' : slide.text.trim() !== '';
+function hasContent(slide) {
+  if (slide.kind === 'cover') return state.title.trim() !== '';
+  if (slide.layout === 'schedule') return slide.schedule.rows.some((r) => r.label.trim() || r.value.trim());
+  return slide.text.trim() !== '';
+}
 
 // ── 에디터 ─────────────────────────────────────
 
@@ -292,29 +306,45 @@ function renderBodyList() {
         </span>
         <span class="row">
           <span class="counter"></span>
-          <button type="button" class="ghost icon" title="이 장 삭제" aria-label="#${i + 2} 삭제">✕</button>
+          <button type="button" class="ghost icon del-slide" title="이 장 삭제" aria-label="#${i + 2} 삭제">✕</button>
         </span>
       </header>
-      <textarea></textarea>
+      <textarea class="body-text"></textarea>
+      <div class="schedule-editor"></div>
       <small class="layout-hint"></small>`;
-    const ta = item.querySelector('textarea');
+    const ta = item.querySelector('.body-text');
     const counter = item.querySelector('.counter');
-    const del = item.querySelector('button');
+    const del = item.querySelector('.del-slide');
     const layoutSel = item.querySelector('.layout-select');
     const hint = item.querySelector('.layout-hint');
+    const scheduleEl = item.querySelector('.schedule-editor');
     ta.value = body.text;
     layoutSel.value = body.layout;
-    const applyLayout = () => {
-      const layout = layoutById(body.layout);
-      ta.rows = layout.limit > 120 ? 5 : 3;
-      ta.placeholder = `공백 포함 ${layout.limit}자 내외로 입력하세요`;
-      hint.textContent = `${layout.hint} · 권장 ${layout.limit}자`;
-    };
+
     const updateCounter = () => {
       const { limit } = layoutById(body.layout);
+      if (!limit) return;
       const len = [...body.text].length;
       counter.textContent = `${len} / ${limit}`;
       counter.classList.toggle('warn', len > Math.round(limit * 1.1));
+    };
+    const applyLayout = () => {
+      const layout = layoutById(body.layout);
+      const isSchedule = body.layout === 'schedule';
+      ta.hidden = isSchedule;
+      counter.hidden = isSchedule;
+      scheduleEl.hidden = !isSchedule;
+      if (isSchedule) {
+        if (!body.schedule.rows.length) {
+          body.schedule.rows = SCHEDULE_DEFAULTS.labels.map((label) => ({ label, value: '' }));
+        }
+        renderScheduleEditor(scheduleEl, body);
+      } else {
+        scheduleEl.innerHTML = '';
+        ta.rows = layout.limit > 120 ? 5 : 3;
+        ta.placeholder = `공백 포함 ${layout.limit}자 내외로 입력하세요`;
+      }
+      hint.textContent = layout.limit ? `${layout.hint} · 권장 ${layout.limit}자` : layout.hint;
     };
     applyLayout();
     updateCounter();
@@ -334,6 +364,81 @@ function renderBodyList() {
     list.appendChild(item);
   });
   $('addBody').disabled = state.bodies.length >= MAX_BODY_COUNT;
+}
+
+/** 일정 공지 입력: 항목/일정 행 + 캡션 + 색 선택 */
+function renderScheduleEditor(el, body) {
+  const sc = body.schedule;
+  const swatches = (key) => COLOR_SWATCHES
+    .map((c) => `<button type="button" class="swatch" data-key="${key}" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`)
+    .join('');
+  el.innerHTML = `
+    <div class="sched-head"><span>항목</span><span>일정</span></div>
+    <div class="sched-rows"></div>
+    <button type="button" class="ghost wide sched-add">+ 항목 추가</button>
+    <label class="field sched-captions">
+      <span>*캡션 <small>한 줄에 하나씩 · 앞에 *가 자동으로 붙어요</small></span>
+      <textarea rows="3" placeholder="본 행사는 선착순으로 접수되며, …"></textarea>
+    </label>
+    <div class="sched-colors">
+      <div class="color-row">
+        <span>항목 띠 색</span>
+        <input type="color" data-key="bandColor" aria-label="항목 띠 색">
+        ${swatches('bandColor')}
+      </div>
+      <div class="color-row">
+        <span>캡션 색</span>
+        <input type="color" data-key="captionColor" aria-label="캡션 색">
+        ${swatches('captionColor')}
+      </div>
+    </div>
+    <small class="hint">일정 칸에서 줄을 바꾸면 둘째 줄부터 회색 보조 문구가 됩니다. **별표 두 개** 사이 글자는 굵게 표시돼요.</small>`;
+
+  const rowsEl = el.querySelector('.sched-rows');
+  const addBtn = el.querySelector('.sched-add');
+  const fitRows = (ta) => { ta.rows = Math.max(1, ta.value.split('\n').length); };
+
+  const drawRows = () => {
+    rowsEl.innerHTML = '';
+    sc.rows.forEach((row, r) => {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'sched-row';
+      rowEl.innerHTML = `
+        <input class="sched-label" maxlength="10" placeholder="항목" aria-label="항목 ${r + 1}">
+        <textarea class="sched-value" rows="1" placeholder="일정·내용" aria-label="일정 ${r + 1}"></textarea>
+        <button type="button" class="ghost icon" aria-label="항목 ${r + 1} 삭제">✕</button>`;
+      const [label, value, del] = [rowEl.children[0], rowEl.children[1], rowEl.children[2]];
+      label.value = row.label;
+      value.value = row.value;
+      fitRows(value);
+      label.addEventListener('input', () => { row.label = label.value; changed(); });
+      value.addEventListener('input', () => { row.value = value.value; fitRows(value); changed(); });
+      del.addEventListener('click', () => { sc.rows.splice(r, 1); drawRows(); changed(); });
+      rowsEl.appendChild(rowEl);
+    });
+    addBtn.disabled = sc.rows.length >= MAX_SCHEDULE_ROWS;
+  };
+  addBtn.addEventListener('click', () => {
+    sc.rows.push({ label: '', value: '' });
+    drawRows();
+    changed();
+    rowsEl.lastElementChild?.querySelector('input')?.focus();
+  });
+
+  const captions = el.querySelector('.sched-captions textarea');
+  captions.value = sc.captions;
+  captions.addEventListener('input', () => { sc.captions = captions.value; changed(); });
+
+  const colorInputs = [...el.querySelectorAll('input[type="color"]')];
+  const syncColors = () => colorInputs.forEach((input) => { input.value = sc[input.dataset.key]; });
+  colorInputs.forEach((input) => input.addEventListener('input', () => { sc[input.dataset.key] = input.value; changed(); }));
+  el.querySelectorAll('.swatch').forEach((btn) => btn.addEventListener('click', () => {
+    sc[btn.dataset.key] = btn.dataset.color;
+    syncColors();
+    changed();
+  }));
+  syncColors();
+  drawRows();
 }
 
 function updateKeyState() {
@@ -439,10 +544,14 @@ async function prepareFonts() {
   const { title, body } = currentFonts();
   const digits = '0123456789/';
   const titleText = state.title + state.cta + BRAND.name + PLACEHOLDERS.title + PLACEHOLDERS.cta;
-  const bodyText = state.bodies.map((b) => b.text).join('') + digits + PLACEHOLDERS.body + PLACEHOLDERS.image;
+  const scheduleText = state.bodies
+    .map((b) => b.schedule.rows.map((r) => r.label + r.value).join('') + b.schedule.captions)
+    .join('');
+  const bodyText = state.bodies.map((b) => b.text).join('') + scheduleText + digits + '*'
+    + PLACEHOLDERS.body + PLACEHOLDERS.image;
   const results = await Promise.all([
     loadGlyphs(title, [title.weights.heavy, title.weights.bold], titleText),
-    loadGlyphs(body, [body.weights.body, body.weights.bold], bodyText),
+    loadGlyphs(body, [body.weights.body, body.weights.bold, body.weights.heavy, 400], bodyText),
   ]);
   return results.some(Boolean);
 }
@@ -459,7 +568,8 @@ function updateCard(card, slide) {
   let cls = '';
   if (slot.status === 'error') { msg = `생성 실패: ${slot.error}`; cls = 'error'; }
   else if (slot.overflow) {
-    if (slide.kind === 'body' && slide.layout === 'emphasis') msg = '글이 길어 글자를 작게 줄였습니다. 200자 안팎으로 맞춰주세요.';
+    if (slide.kind === 'body' && slide.layout === 'schedule') msg = '내용이 많아 글자를 최소 크기까지 줄였습니다. 항목이나 줄 수를 줄여주세요.';
+    else if (slide.kind === 'body' && slide.layout === 'emphasis') msg = '글이 길어 글자를 작게 줄였습니다. 200자 안팎으로 맞춰주세요.';
     else if (slide.kind === 'body') msg = '3줄을 넘어 4줄로 줄였습니다. 문장을 조금 줄여주세요.';
     else msg = '글이 길어 잘릴 수 있습니다.';
     cls = 'warn';

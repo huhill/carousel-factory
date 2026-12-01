@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201160001';
-import { fontStack } from './fonts.js?v=20261201160001';
+import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201160728';
+import { fontStack } from './fonts.js?v=20261201160728';
 
 const C = BRAND.colors;
 
@@ -39,6 +39,9 @@ export function renderSlide(canvas, slide, { width, height, logo, bodyImages, fo
   const s = Math.min(width, height) / 1080;
 
   if (slide.kind === 'cover') return drawCover(ctx, width, height, s, fonts, slide);
+  if (slide.kind === 'body' && slide.layout === 'schedule') {
+    return drawSchedule(ctx, width, height, s, fonts, slide);
+  }
   if (slide.kind === 'body' && slide.layout === 'emphasis') {
     return drawEmphasis(ctx, width, height, s, fonts, { ...slide, useImage: bodyImages });
   }
@@ -206,6 +209,143 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, image, index, total, useImage
   drawLines(ctx, fit.lines, m, y, lineH, 'left');
   ctx.globalAlpha = 1;
   return { overflow: overflow || fit.overflow };
+}
+
+/**
+ * 일정 공지: 왼쪽 색 띠에 항목(오른쪽 정렬, 흰 글씨), 오른쪽에 일정, 아래에 * 캡션.
+ * 일정 칸의 둘째 줄부터는 회색 보조 문구, **굵게** 표시 지원.
+ * 모든 줄이 들어갈 때까지 표 전체 글자 크기를 함께 줄입니다(줄바꿈은 입력한 그대로).
+ */
+function drawSchedule(ctx, W, H, s, fonts, { schedule: sc }) {
+  const font = fonts.body;
+  const bandW = Math.round(W * 0.27);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = sc.bandColor;
+  ctx.fillRect(0, 0, bandW, H);
+
+  const rows = sc.rows.filter((r) => r.label.trim() || r.value.trim());
+  const captions = sc.captions.split('\n').map((t) => t.trim()).filter(Boolean);
+  const m = 90 * s;
+  const labelRight = bandW - 36 * s;
+  const labelMaxW = bandW - 56 * s;
+  const valueX = bandW + 52 * s;
+  const valueMaxW = W - valueX - 60 * s;
+  const weights = {
+    primary: font.weights.body, primaryBold: font.weights.heavy,
+    secondary: 400, secondaryBold: font.weights.bold,
+  };
+
+  if (!rows.length && !captions.length) {
+    setFont(ctx, font, weights.primary, 36 * s, 0);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(29,29,31,0.35)';
+    ctx.fillText('항목과 일정을 입력하세요', valueX, H / 2);
+    return { overflow: false };
+  }
+
+  const layoutAt = (k) => {
+    const size = 38 * s * k;
+    const sub = 33 * s * k;
+    const cap = 25 * s * k;
+    const lhP = size * 1.5;
+    const lhS = sub * 1.5;
+    const lhC = cap * 1.55;
+    const rowGap = 40 * s * k;
+    let fits = true;
+    let y = 0;
+    const items = rows.map((row) => {
+      setFont(ctx, font, font.weights.bold, size, -0.01);
+      if (ctx.measureText(row.label).width > labelMaxW) fits = false;
+      const lines = row.value.split('\n').map((line, li) => {
+        const primary = li === 0;
+        const segs = parseSegments(line);
+        const fontSize = primary ? size : sub;
+        const width = measureSegments(ctx, font, segs, fontSize,
+          primary ? weights.primary : weights.secondary, primary ? weights.primaryBold : weights.secondaryBold);
+        if (width > valueMaxW) fits = false;
+        return { segs, primary, fontSize, h: primary ? lhP : lhS };
+      });
+      const item = { row, lines, y, size };
+      y += lines.reduce((sum, l) => sum + l.h, 0) + rowGap;
+      return item;
+    });
+    if (items.length) y -= rowGap;
+
+    setFont(ctx, font, weights.secondary, cap, -0.01);
+    const indent = ctx.measureText('* ').width;
+    const capItems = [];
+    if (captions.length) {
+      y += (items.length ? 64 : 0) * s * k;
+      for (const text of captions) {
+        const lines = wrapLines(ctx, text, valueMaxW - indent);
+        capItems.push({ lines, y });
+        y += lines.length * lhC + 14 * s * k;
+      }
+      y -= 14 * s * k;
+    }
+    if (y > H - m * 2) fits = false;
+    return { fits, total: y, items, capItems, cap, lhC, indent };
+  };
+
+  let k = 1;
+  let layout = layoutAt(k);
+  while (!layout.fits && k > 0.55) {
+    k -= 0.04;
+    layout = layoutAt(k);
+  }
+
+  const top = (H - layout.total) / 2;
+  for (const item of layout.items) {
+    // 항목: 첫 줄 높이에 맞춰 오른쪽 정렬
+    setFont(ctx, font, font.weights.bold, item.size, -0.01);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(item.row.label, labelRight, top + item.y + item.lines[0].h / 2);
+
+    let cy = top + item.y;
+    for (const line of item.lines) {
+      drawSegments(ctx, font, line.segs, valueX, cy + line.h / 2, line.fontSize, line.primary
+        ? { base: weights.primary, bold: weights.primaryBold, color: C.text, boldColor: C.text }
+        : { base: weights.secondary, bold: weights.secondaryBold, color: '#6B6B6B', boldColor: C.text });
+      cy += line.h;
+    }
+  }
+
+  setFont(ctx, font, weights.secondary, layout.cap, -0.01);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = sc.captionColor;
+  for (const capItem of layout.capItems) {
+    const y0 = top + capItem.y;
+    ctx.fillText('*', valueX, y0 + layout.lhC / 2);
+    capItem.lines.forEach((line, i) => {
+      ctx.fillText(line, valueX + layout.indent, y0 + layout.lhC * i + layout.lhC / 2);
+    });
+  }
+  return { overflow: !layout.fits };
+}
+
+/** "평화방송 **오수진** 진행" → [{text, bold}] */
+function parseSegments(line) {
+  return line.split('**').map((text, i) => ({ text, bold: i % 2 === 1 })).filter((seg) => seg.text);
+}
+
+function measureSegments(ctx, font, segs, size, base, bold) {
+  return segs.reduce((sum, seg) => {
+    setFont(ctx, font, seg.bold ? bold : base, size, -0.01);
+    return sum + ctx.measureText(seg.text).width;
+  }, 0);
+}
+
+function drawSegments(ctx, font, segs, x, y, size, style) {
+  ctx.textAlign = 'left';
+  let cx = x;
+  for (const seg of segs) {
+    setFont(ctx, font, seg.bold ? style.bold : style.base, size, -0.01);
+    ctx.fillStyle = seg.bold ? style.boldColor : style.color;
+    ctx.fillText(seg.text, cx, y);
+    cx += ctx.measureText(seg.text).width;
+  }
 }
 
 function drawCta(ctx, W, H, s, fonts, { text, logo }) {

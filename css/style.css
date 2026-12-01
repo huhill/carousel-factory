@@ -161,3 +161,19 @@ button:not(.primary):not(.link):hover:not(:disabled) { border-color: var(--sub);
 .body-item header .row { gap: 6px; }
 .layout-select { width: auto; padding: 4px 8px; font-size: 12px; font-weight: 600; border-color: var(--sub); color: var(--sub); }
 .layout-hint { color: var(--muted); font-size: 12px; }
+
+/* 일정 공지 입력 */
+.schedule-editor { display: flex; flex-direction: column; gap: 8px; }
+.sched-head, .sched-row { display: grid; grid-template-columns: 96px 1fr auto; gap: 6px; align-items: start; }
+.sched-head { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 2px; }
+.sched-head span:last-child { grid-column: 2 / 4; }
+.sched-row input, .sched-row textarea { padding: 7px 9px; font-size: 13px; }
+.sched-row .sched-label { font-weight: 700; }
+.sched-row textarea { resize: none; line-height: 1.45; }
+.sched-captions { margin: 4px 0 0; }
+.sched-colors { display: flex; flex-direction: column; gap: 6px; }
+.color-row { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.color-row > span { width: 72px; }
+.color-row input[type="color"] { width: 34px; height: 26px; padding: 2px; border-radius: 6px; cursor: pointer; }
+.swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--border); }
+.swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--sub); border-color: #fff; color: inherit; }

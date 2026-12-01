@@ -99,7 +99,15 @@ export const SIZE_LIMIT = { min: 300, max: 4000 };
 export const SLIDE_LAYOUTS = [
   { id: 'basic', label: '기본형', limit: 100, hint: '위 이미지 + 아래 텍스트 3줄' },
   { id: 'emphasis', label: '텍스트 강조형', limit: 200, hint: '흐린 배경 이미지 위에 흰 글씨' },
+  { id: 'schedule', label: '일정 공지', limit: null, hint: '항목·일정 표 + 캡션 · AI 이미지 없음', noImage: true },
 ];
+
+// 일정 공지 기본값
+export const SCHEDULE_DEFAULTS = {
+  bandColor: '#D9583B',    // 왼쪽 항목 띠 색
+  captionColor: '#D9583B', // 아래 캡션 글씨 색
+  labels: ['일시', '장소', '진행', '모집인원', '신청기간', '행사안내', '신청방법'],
+};
 export const EMPHASIS_STYLE = {
   blur: 15,          // 배경 이미지 가우시안 블러(px, 1080px 기준. 사이즈에 비례해 조정)
   overlay: 'rgba(0, 0, 0, 0.8)', // 검은색 80% 덮개
