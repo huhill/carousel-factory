@@ -6,9 +6,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261201180512">
+  <link rel="stylesheet" href="css/style.css?v=20261201181349">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261201180512"></script>
+  <script type="module" src="js/app.js?v=20261201181349"></script>
 </head>
 <body>
   <header class="topbar">
@@ -35,6 +35,9 @@
         <span id="spendTotal"></span>
       </div>
       <section class="settings-drawer" id="settingsDrawer" aria-label="설정" hidden>
+      <button type="button" class="sheet-close" id="settingsClose" aria-label="설정 닫기">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
       <div class="panel">
         <h2>API · 이미지</h2>
         <label class="field">

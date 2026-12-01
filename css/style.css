@@ -343,3 +343,22 @@ button.danger-outline:hover:not(:disabled) { border-color: var(--accent); color:
     box-shadow: 0 0 0 100vmax rgba(29, 29, 31, 0.45);
   }
 }
+
+/* 휴대폰: 손잡이 꾹 누를 때 글자 선택·메뉴 막기 */
+.card-tools, .drag-handle, .drag-handle * {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.card-tools .layout-select { -webkit-user-select: auto; user-select: auto; }
+
+/* 설정 창 닫기(X): 모바일 아래 창에서만 보임. 창을 스크롤해도 오른쪽 위에 붙어 있음 */
+.sheet-close { display: none; }
+@media (max-width: 860px) {
+  .settings-drawer { padding-top: 10px; }
+  .sheet-close {
+    display: flex; align-items: center; justify-content: center;
+    position: sticky; top: 0; z-index: 2; justify-self: end; margin-bottom: -6px;
+    width: 34px; height: 34px; padding: 0;
+    border: 1px solid var(--border); border-radius: 50%; background: #fff; color: var(--text);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+}
