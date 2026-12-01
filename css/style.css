@@ -39,7 +39,7 @@ body { margin: 0; background: var(--bg); }
 
 .editor { display: flex; flex-direction: column; gap: 14px; }
 .panel {
-  background: var(--surface); border: 2px solid var(--sub); border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--sub); border-radius: var(--radius);
   padding: 16px;
 }
 .panel h2 { margin: 0 0 10px; font-size: 14px; font-weight: 700; }
@@ -97,7 +97,7 @@ button.icon { padding: 4px 9px; font-size: 13px; }
 .actions {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
   position: sticky; top: 0; z-index: 2; padding: 12px; margin-bottom: 14px;
-  background: var(--surface); border: 2px solid var(--sub); border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--sub); border-radius: var(--radius);
 }
 .actions .spacer { flex: 1; }
 .cost { font-size: 13px; color: var(--muted); }
@@ -112,7 +112,7 @@ button.link { border: 0; padding: 0; background: none; font-size: 12px; font-wei
 .notice.error { background: #fdecea; color: var(--danger); }
 
 .slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
-.slide-card { background: var(--surface); border: 2px solid var(--sub); border-radius: var(--radius); overflow: hidden; }
+.slide-card { background: var(--surface); border: 2px solid transparent; border-radius: var(--radius); overflow: hidden; }
 .slide-frame { position: relative; background: #ddd; }
 .slide-frame canvas { display: block; width: 100%; height: auto; }
 .slide-frame .overlay {
