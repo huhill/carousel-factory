@@ -121,6 +121,7 @@ export const IMAGE_DEFAULTS = {
   quality: 'medium',      // low | medium | high
   coverHigh: true,        // 썸네일만 high 품질
   bodyImages: true,       // 본문 장에도 이미지 사용
+  coverReference: true,   // 본문 이미지를 만들 때 썸네일을 참고 이미지로 함께 보냄 (톤 일치, 장당 비용 약간 증가)
   concurrency: 3,         // 동시 생성 수
 };
 

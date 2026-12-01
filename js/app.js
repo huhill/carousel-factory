@@ -1,17 +1,18 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS, TEXT_MODEL,
-} from './config.js?v=20261201172548';
+} from './config.js?v=20261201173251';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage, resetSpend,
-} from './pricing.js?v=20261201172548';
-import { getProvider } from './providers/index.js?v=20261201172548';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201172548';
-import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201172548';
-import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201172548';
-import { requestStructured } from './providers/openai-text.js?v=20261201172548';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201172548';
+} from './pricing.js?v=20261201173251';
+import { getProvider } from './providers/index.js?v=20261201173251';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201173251';
+import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201173251';
+import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201173251';
+import { requestStructured } from './providers/openai-text.js?v=20261201173251';
+import { extractPalette } from './palette.js?v=20261201173251';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201173251';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -227,6 +228,8 @@ function initEditor() {
   });
   $('coverHigh').checked = state.settings.coverHigh;
   $('coverHigh').addEventListener('change', () => { state.settings.coverHigh = $('coverHigh').checked; changed(); });
+  $('coverReference').checked = state.settings.coverReference;
+  $('coverReference').addEventListener('change', () => { state.settings.coverReference = $('coverReference').checked; changed(); });
   $('bodyImages').checked = state.settings.bodyImages;
   $('bodyImages').addEventListener('change', () => { state.settings.bodyImages = $('bodyImages').checked; changed(); });
   if (!state.apiKey) toggleSettings(true);
@@ -909,7 +912,7 @@ function updateCard(card, slide) {
     const tokens = `출력 ${(u.outputTokens ?? 0).toLocaleString('ko-KR')}토큰`;
     card.usage.textContent = u.usd == null
       ? `실사용: 단가 정보 없음 · ${tokens}`
-      : `실사용 ${formatUsd(u.usd)} (${formatKrw(u.usd)}) · ${u.quality} · ${tokens}`;
+      : `실사용 ${formatUsd(u.usd)} (${formatKrw(u.usd)}) · ${u.quality}${u.reference ? ' · 썸네일 참고' : ''} · ${tokens}`;
   }
 }
 
@@ -1002,12 +1005,18 @@ function qualityFor(slide) {
   return QUALITY_RANK.indexOf(base) > QUALITY_RANK.indexOf('high') ? base : 'high';
 }
 
-function sizeKeyFor(slide) {
+function sizeKeyFor(slide, willHaveCover = Boolean(state.cover.image)) {
   const { width, height } = currentSize();
   const shape = imageShapeFor(slide.kind, width, height, slide.layout);
   let provider;
   try { provider = getProvider(state.settings.provider); } catch { return shape; }
-  return provider.sizeFor?.(shape) ?? shape;
+  const size = provider.sizeFor?.(shape) ?? shape;
+  return usesReference(slide, provider, willHaveCover) ? `${size}+ref` : size;
+}
+
+/** 본문 장을 만들 때 썸네일을 참고 이미지로 함께 보낼지 */
+function usesReference(slide, provider, hasCover = Boolean(state.cover.image)) {
+  return slide.kind === 'body' && state.settings.coverReference && hasCover && Boolean(provider?.supportsReference);
 }
 
 /** 대상 장들의 예상 비용. 하나라도 추정 불가면 unknown 에 개수 */
@@ -1015,8 +1024,9 @@ function costOf(targets) {
   let usd = 0;
   let unknown = 0;
   let measured = 0;
+  const coverComing = Boolean(state.cover.image) || targets.some((t) => t.kind === 'cover');
   for (const slide of targets) {
-    const est = estimateCost(currentModel(), qualityFor(slide), sizeKeyFor(slide));
+    const est = estimateCost(currentModel(), qualityFor(slide), sizeKeyFor(slide, coverComing));
     if (!est) { unknown += 1; continue; }
     usd += est.usd;
     if (est.measured) measured += 1;
@@ -1063,9 +1073,16 @@ async function generate(targets) {
   scheduleRender();
 
   const { width, height } = currentSize();
-  const queue = [...targets];
+  const cover = targets.find((t) => t.kind === 'cover');
+  const queue = targets.filter((t) => t !== cover);
   let done = 0;
   showLoader(targets.length);
+  if (cover) {
+    await generateOne(provider, cover, width, height);
+    done += 1;
+    updateLoader(done, targets.length);
+    scheduleRender();
+  }
   const worker = async () => {
     while (queue.length) {
       const slide = queue.shift();
@@ -1076,7 +1093,7 @@ async function generate(targets) {
     }
   };
   try {
-    await Promise.all(Array.from({ length: Math.min(state.settings.concurrency, queue.length) }, worker));
+    if (queue.length) await Promise.all(Array.from({ length: Math.min(state.settings.concurrency, queue.length) }, worker));
   } finally {
     hideLoader();
   }
@@ -1110,6 +1127,10 @@ function hideLoader() {
 
 async function generateOne(provider, slide, width, height) {
   const { slot } = slide;
+  // 본문 장: 썸네일 색은 항상(무료), 그림 자체는 설정이 켜져 있을 때만 참고 이미지로 함께 보냄
+  const coverImage = slide.kind === 'body' ? state.cover.image : null;
+  const palette = coverImage ? extractPalette(coverImage) : [];
+  const withReference = usesReference(slide, provider);
   const prompt = buildImagePrompt({
     kind: slide.kind,
     layout: slide.layout,
@@ -1117,12 +1138,16 @@ async function generateOne(provider, slide, width, height) {
     text: slide.kind === 'body' ? slot.text : '',
     bodies: state.bodies.map((b) => b.text),
     style: BRAND.imageStyle,
+    palette,
+    withReference,
   });
   const model = currentModel();
   const quality = qualityFor(slide);
   const shape = imageShapeFor(slide.kind, width, height, slide.layout);
   try {
-    const result = await provider.generate({ prompt, shape, quality, model, apiKey: state.apiKey });
+    const result = await provider.generate({
+      prompt, shape, quality, model, apiKey: state.apiKey, reference: withReference ? coverImage : null,
+    });
     const { src, usage } = typeof result === 'string' ? { src: result, usage: null } : result;
     slot.image = await loadImage(src);
     slot.source = 'ai';
@@ -1132,10 +1157,11 @@ async function generateOne(provider, slide, width, height) {
     // 실제 비용 기록: 응답에 사용량이 있을 때만 (단가를 모르면 금액은 비움)
     if (usage) {
       const usd = costFromUsage(model, usage);
-      slot.lastUsage = { usd, quality, outputTokens: usage.output_tokens };
+      slot.lastUsage = { usd, quality, outputTokens: usage.output_tokens, reference: withReference };
       if (usd != null) {
         addSpend(usd);
-        recordUsage(model, quality, provider.sizeFor?.(shape) ?? shape, usd);
+        const size = provider.sizeFor?.(shape) ?? shape;
+        recordUsage(model, quality, withReference ? `${size}+ref` : size, usd);
       }
     } else {
       slot.lastUsage = null;

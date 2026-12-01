@@ -288,3 +288,4 @@ button.compose-open { border-color: var(--sub); color: var(--sub); }
 .caption-head h2 { margin: 0; }
 .caption-panel .field { margin: 0; }
 @media (max-width: 860px) { .workspace > .caption-panel { margin-left: 12px; margin-right: 12px; } }
+.check small.muted { color: var(--muted); font-size: 12px; }

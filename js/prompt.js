@@ -14,9 +14,23 @@ const COMMON_RULES = [
   'Do not depict real, identifiable people or trademarked characters.',
 ];
 
-export function buildImagePrompt({ kind, layout, title, text, bodies, style }) {
+/**
+ * palette: 썸네일에서 뽑은 대표 색 ['#RRGGBB', ...] (본문 장 톤 맞추기, 무료)
+ * withReference: 썸네일 이미지를 참고 이미지로 함께 보낼 때 true
+ */
+export function buildImagePrompt({ kind, layout, title, text, bodies, style, palette = [], withReference = false }) {
   const summary = bodies.map((b) => b.trim()).filter(Boolean).join(' / ').slice(0, 500);
   const styleLine = `Visual style for the whole series: ${style}.`;
+  const seriesLines = kind === 'cover' ? [] : [
+    withReference
+      ? 'The attached image is the cover of this series. Match its art style, rendering technique, line quality, '
+        + 'texture, lighting and color palette as closely as possible, but create a completely new scene for this slide. '
+        + 'Do not copy the cover composition, subjects or any text from it.'
+      : '',
+    palette.length
+      ? `Use the same color palette as the series cover: ${palette.join(', ')}. Keep the overall tone and saturation consistent with it.`
+      : '',
+  ].filter(Boolean);
 
   if (kind === 'cover') {
     return [
@@ -39,6 +53,7 @@ export function buildImagePrompt({ kind, layout, title, text, bodies, style }) {
       `This slide's message (Korean, for understanding only - never write it in the image): "${text}"`,
       'Capture the mood of the message with broad shapes, light and color rather than small details. ' +
         'The image will be heavily blurred and darkened behind white text, so fill the whole frame evenly with no single small focal point.',
+      ...seriesLines,
       styleLine,
       ...COMMON_RULES,
     ].join('\n');
@@ -51,6 +66,7 @@ export function buildImagePrompt({ kind, layout, title, text, bodies, style }) {
     "Understand the message and visualize its core idea as a concrete scene, object or metaphor " +
       'that fits the series topic. Stay visually consistent with the rest of the series.',
     'Wide landscape composition with the main subject near the center; keep important details away from the edges because the image will be cropped.',
+    ...seriesLines,
     styleLine,
     ...COMMON_RULES,
   ].join('\n');
