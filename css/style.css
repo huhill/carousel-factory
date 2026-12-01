@@ -311,3 +311,35 @@ button.compose-open { border-color: var(--sub); color: var(--sub); }
 .seg button.active { background: var(--sub); color: #fff; }
 .seg button:hover:not(.active) { color: var(--sub); }
 .font-sample strong, .font-sample span { display: block; }
+
+/* ───────── 정리: 설정 드롭다운 · 손잡이 · 사진 빼기 ───────── */
+.actions { position: sticky; }
+.settings-drawer {
+  position: absolute; left: 0; right: 0; top: calc(100% + 10px); z-index: 10;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0;
+  max-height: calc(100vh - 150px); overflow: auto; padding: 14px;
+  background: var(--bg); border: 1px solid var(--sub); border-radius: var(--radius);
+  box-shadow: 0 16px 40px rgba(29, 29, 31, 0.18);
+}
+.settings-col { display: flex; flex-direction: column; gap: 14px; }
+
+.drag-handle { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); border-radius: 6px; padding: 2px 4px 2px 0; }
+.drag-handle svg { display: none; }
+.drag-handle.draggable { cursor: grab; touch-action: none; user-select: none; }
+.drag-handle.draggable svg { display: block; }
+.drag-handle.draggable:hover { color: var(--sub); background: rgba(2, 139, 204, 0.06); }
+.drag-handle .label { color: var(--text); }
+.slide-card.reordering { opacity: 0.55; outline: 2px dashed var(--sub); outline-offset: 2px; }
+body.is-reordering, body.is-reordering * { cursor: grabbing !important; user-select: none; }
+
+button.danger-outline { border-color: var(--accent); color: var(--accent); }
+button.danger-outline:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: rgba(232, 48, 0, 0.06); }
+
+@media (max-width: 860px) {
+  /* 모바일: 아래에서 올라오는 창 */
+  .settings-drawer {
+    position: fixed; top: auto; bottom: 0; left: 0; right: 0; max-height: 82vh;
+    grid-template-columns: 1fr; border-radius: 14px 14px 0 0; border-bottom: 0;
+    box-shadow: 0 0 0 100vmax rgba(29, 29, 31, 0.45);
+  }
+}

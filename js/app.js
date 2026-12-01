@@ -1,18 +1,18 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS, TEXT_MODEL,
-} from './config.js?v=20261201174305';
+} from './config.js?v=20261201180512';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
-  recordUsage, resetSpend,
-} from './pricing.js?v=20261201174305';
-import { getProvider } from './providers/index.js?v=20261201174305';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201174305';
-import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201174305';
-import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201174305';
-import { requestStructured } from './providers/openai-text.js?v=20261201174305';
-import { extractPalette } from './palette.js?v=20261201174305';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201174305';
+  recordUsage,
+} from './pricing.js?v=20261201180512';
+import { getProvider } from './providers/index.js?v=20261201180512';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201180512';
+import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201180512';
+import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201180512';
+import { requestStructured } from './providers/openai-text.js?v=20261201180512';
+import { extractPalette } from './palette.js?v=20261201180512';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201180512';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -177,6 +177,15 @@ function initEditor() {
   initFontPickers();
 
   $('settingsToggle').addEventListener('click', () => toggleSettings());
+  // 설정 창 바깥을 누르거나 Esc 를 누르면 닫힘
+  document.addEventListener('pointerdown', (e) => {
+    if ($('settingsDrawer').hidden) return;
+    if (e.target.closest('#settingsDrawer, #settingsToggle')) return;
+    toggleSettings(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('settingsDrawer').hidden) toggleSettings(false);
+  });
   initCompose();
   initCaption();
   $('scheduleDone').addEventListener('click', () => $('scheduleDialog').close());
@@ -226,12 +235,6 @@ function initEditor() {
     updateQualityNote();
     changed();
   });
-  $('resetSpend').addEventListener('click', () => {
-    if (confirm('이 브라우저의 누적 사용액 기록을 0으로 초기화할까요? (OpenAI 청구액에는 영향 없음)')) {
-      resetSpend();
-      updateActions();
-    }
-  });
   $('coverHigh').checked = state.settings.coverHigh;
   $('coverHigh').addEventListener('change', () => { state.settings.coverHigh = $('coverHigh').checked; changed(); });
   $('coverReference').checked = state.settings.coverReference;
@@ -242,12 +245,6 @@ function initEditor() {
   updateKeyState();
 
   $('generate').addEventListener('click', () => generate(pendingSlides()));
-  $('regenerateAll').addEventListener('click', () => {
-    const targets = slides().filter((s) => usesImage(s) && hasContent(s) && !isUploaded(s));
-    if (!targets.length) return notify('다시 생성할 장이 없습니다. (직접 넣은 사진은 제외됩니다)', 'error');
-    const ok = confirm(`이미지 ${targets.length}장을 모두 다시 생성합니다. 직접 넣은 사진은 그대로 둡니다. (${costText(targets)}) 진행할까요?`);
-    if (ok) generate(targets);
-  });
   $('downloadZip').addEventListener('click', downloadZip);
 }
 
@@ -373,6 +370,60 @@ function addBodySlide() {
     card?.root.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
     card?.startEdit('text');
   }, 60);
+}
+
+/**
+ * 본문 카드 순서 바꾸기: 도구 막대의 손잡이(⠿ #번호)를 잡고 다른 본문 카드 위로 끌기.
+ * 마우스·터치 모두 포인터 이벤트로 처리 (손잡이는 touch-action: none 이라 끄는 동안 화면이 밀리지 않음).
+ * 썸네일과 CTA 는 맨 앞·맨 뒤 고정.
+ */
+function enableReorder(card, body) {
+  let drag = null;
+  const onMove = (e) => {
+    if (!drag) return;
+    if (!drag.active) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+      drag.active = true;
+      card.root.classList.add('reordering');
+      document.body.classList.add('is-reordering');
+    }
+    e.preventDefault();
+    // 손가락·커서 아래의 본문 카드를 찾아 그 자리로 이동
+    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('.slide-card');
+    const target = under && state.bodies.find((b) => b.id === under.dataset.id);
+    if (target && target !== body) {
+      const from = state.bodies.indexOf(body);
+      const to = state.bodies.indexOf(target);
+      state.bodies.splice(from, 1);
+      state.bodies.splice(to, 0, body);
+      renderNow();
+      saveDraft();
+    }
+    // 모바일 좌우 넘김 화면: 가장자리로 끌면 자동으로 넘김
+    const strip = $('slides');
+    if (strip.scrollWidth > strip.clientWidth) {
+      const r = strip.getBoundingClientRect();
+      if (e.clientX < r.left + 40) strip.scrollBy({ left: -24 });
+      else if (e.clientX > r.right - 40) strip.scrollBy({ left: 24 });
+    }
+  };
+  const onUp = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    card.root.classList.remove('reordering');
+    document.body.classList.remove('is-reordering');
+    drag = null;
+  };
+  card.handle.addEventListener('pointerdown', (e) => {
+    if (!card.handle.classList.contains('draggable') || e.button > 0) return;
+    e.preventDefault();
+    drag = { x: e.clientX, y: e.clientY, active: false };
+    // 카드가 다시 그려지며 DOM 에서 잠깐 빠져도 끊기지 않도록 창 전체에서 추적
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
 }
 
 function moveBody(body, delta) {
@@ -518,15 +569,16 @@ function createCard(slot) {
   root.dataset.id = slot.id;
   root.innerHTML = `
     <div class="card-tools">
-      <span class="label"></span>
+      <span class="drag-handle" title="끌어서 순서 바꾸기" aria-label="끌어서 순서 바꾸기">
+        <svg viewBox="0 0 12 16" width="10" height="14" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.4"/><circle cx="9" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="9" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="9" cy="13" r="1.4"/></g></svg>
+        <span class="label"></span>
+      </span>
       <span class="base-badge" hidden>톤 기준</span>
       <select class="layout-select" aria-label="형식" hidden>
         ${SLIDE_LAYOUTS.map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
       </select>
       <span class="counter" hidden></span>
       <span class="tools-spacer"></span>
-      <button type="button" class="ghost icon tool" data-act="left" title="앞으로 이동" aria-label="앞으로 이동">←</button>
-      <button type="button" class="ghost icon tool" data-act="right" title="뒤로 이동" aria-label="뒤로 이동">→</button>
       <button type="button" class="ghost icon tool" data-act="remove" title="이 장 삭제" aria-label="이 장 삭제">✕</button>
     </div>
     <div class="slide-frame">
@@ -549,9 +601,8 @@ function createCard(slot) {
         <label class="button-like ghost icon" data-act="upload">
           사진 선택<input type="file" accept="image/*" hidden>
         </label>
+        <button type="button" class="ghost icon danger-outline" data-act="clear">사진 빼기</button>
         <button type="button" class="ghost icon" data-act="adjust">위치 조정</button>
-        <button type="button" class="ghost icon" data-act="clear">사진 빼기</button>
-        <button type="button" class="ghost icon" data-act="base">기준으로</button>
         <button type="button" class="ghost icon" data-act="save">PNG 저장</button>
       </div>
     </div>`;
@@ -577,20 +628,17 @@ function createCard(slot) {
     editor: root.querySelector('.inline-edit'),
     layoutSel: root.querySelector('.layout-select'),
     counter: root.querySelector('.counter'),
-    left: root.querySelector('[data-act="left"]'),
-    right: root.querySelector('[data-act="right"]'),
+    handle: root.querySelector('.drag-handle'),
     remove: root.querySelector('[data-act="remove"]'),
     save: root.querySelector('[data-act="save"]'),
-    baseBtn: root.querySelector('[data-act="base"]'),
     baseBadge: root.querySelector('.base-badge'),
   };
   const slideOf = () => slides().find((s) => s.slot.id === slot.id);
 
   // 도구 막대 (본문 장만)
   card.layoutSel.addEventListener('change', () => setBodyLayout(slot, card.layoutSel.value));
-  card.left.addEventListener('click', () => moveBody(slot, -1));
-  card.right.addEventListener('click', () => moveBody(slot, 1));
   card.remove.addEventListener('click', () => removeBody(slot));
+  enableReorder(card, slot);
 
   // 카드 위에서 바로 글자 수정
   const getText = (field) => (field === 'title' ? state.title : field === 'cta' ? state.cta : slot.text);
@@ -642,11 +690,6 @@ function createCard(slot) {
     const file = card.fileInput.files?.[0];
     card.fileInput.value = '';
     if (file) setUploadedImage(slot, file);
-  });
-  card.baseBtn.addEventListener('click', () => {
-    // 이미 직접 지정된 장을 다시 누르면 자동 선택으로 돌아감
-    state.baseSlotId = state.baseSlotId === slot.id ? null : slot.id;
-    scheduleRender();
   });
   card.clear.addEventListener('click', () => {
     slot.image = null;
@@ -886,13 +929,9 @@ function updateCard(card, slide) {
   card.label.textContent = isBody ? `#${slide.index}` : slide.label;
   card.layoutSel.hidden = !isBody;
   if (isBody && document.activeElement !== card.layoutSel) card.layoutSel.value = slide.layout;
-  const bodyIndex = isBody ? state.bodies.indexOf(slot) : -1;
-  card.left.hidden = card.right.hidden = card.remove.hidden = !isBody;
-  if (isBody) {
-    card.left.disabled = bodyIndex <= 0;
-    card.right.disabled = bodyIndex >= state.bodies.length - 1;
-    card.remove.disabled = state.bodies.length <= 1;
-  }
+  card.remove.hidden = !isBody;
+  card.handle.classList.toggle('draggable', isBody && state.bodies.length > 1);
+  if (isBody) card.remove.disabled = state.bodies.length <= 1;
   const limit = isBody ? layoutById(slide.layout).limit : null;
   card.counter.hidden = !limit;
   if (limit) {
@@ -907,17 +946,15 @@ function updateCard(card, slide) {
   card.regen.hidden = !usesImage(slide);
   card.regen.disabled = loading;
   card.regen.textContent = isUploaded(slide) ? 'AI로 바꾸기' : slot.image ? '다시 생성' : '이미지 생성';
-  card.upload.hidden = !holdable;
+  const uploaded = isUploaded(slide);
+  card.upload.hidden = !holdable || uploaded;
   card.upload.classList.toggle('disabled', loading);
   card.fileInput.disabled = loading;
-  card.clear.hidden = !holdable || !slot.image;
+  card.clear.hidden = !holdable || !uploaded;
   const base = toneBase();
   const isBase = Boolean(base && base.slot === slot);
   card.baseBadge.hidden = !isBase;
   card.baseBadge.textContent = isBase && base.manual ? '톤 기준 · 직접 지정' : '톤 기준';
-  card.baseBtn.hidden = !holdable || !slot.image || (isBase && !base.manual);
-  card.baseBtn.textContent = isBase ? '기준 해제' : '기준으로';
-  card.baseBtn.disabled = loading;
   card.clear.disabled = loading;
   const f = card.imageFrame;
   const canAdjust = Boolean(slot.image && f) && !loading;
@@ -1113,7 +1150,6 @@ function updateActions() {
   const gen = $('generate');
   gen.disabled = state.busy || pending.length === 0;
   gen.textContent = state.busy ? '생성 중…' : `이미지 생성 (${pending.length}장)`;
-  $('regenerateAll').disabled = state.busy;
   $('downloadZip').disabled = state.busy;
   $('cost').textContent = pending.length ? costText(pending) : '';
 

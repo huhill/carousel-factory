@@ -6,9 +6,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261201174305">
+  <link rel="stylesheet" href="css/style.css?v=20261201180512">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261201174305"></script>
+  <script type="module" src="js/app.js?v=20261201180512"></script>
 </head>
 <body>
   <header class="topbar">
@@ -21,7 +21,6 @@
     <div class="actions">
       <button type="button" id="composeOpen" class="ghost compose-open">원문으로 구성</button>
       <button type="button" id="generate" class="primary">이미지 생성</button>
-      <button type="button" id="regenerateAll" class="ghost">전체 다시 생성</button>
       <span class="cost" id="cost"></span>
       <span class="spacer"></span>
       <button type="button" id="settingsToggle" class="ghost" aria-expanded="false" aria-controls="settingsDrawer">
@@ -34,11 +33,8 @@
       </div>
       <div class="spend" id="spend">
         <span id="spendTotal"></span>
-        <button type="button" id="resetSpend" class="link">초기화</button>
       </div>
-    </div>
-
-    <section class="settings-drawer" id="settingsDrawer" aria-label="설정" hidden>
+      <section class="settings-drawer" id="settingsDrawer" aria-label="설정" hidden>
       <div class="panel">
         <h2>API · 이미지</h2>
         <label class="field">
@@ -64,9 +60,10 @@
         <label class="check"><input type="checkbox" id="coverHigh"> 썸네일은 최소 High 품질로 생성</label>
         <label class="check"><input type="checkbox" id="bodyImages"> 본문 장에도 이미지 넣기</label>
         <label class="check"><input type="checkbox" id="coverReference"> 톤 기준 이미지의 그림체까지 맞추기 <small class="muted">(참고 이미지 · 장당 비용 약간 증가)</small></label>
-        <small class="hint">톤 기준은 직접 넣은 사진 → 썸네일 순으로 자동 선택되고, 카드의 <b>기준으로</b>로 바꿀 수 있어요. 꺼도 기준 이미지의 컬러칩(대표 색)은 무료로 반영됩니다.</small>
+        <small class="hint">톤 기준은 직접 넣은 사진 → 썸네일 순으로 자동 선택됩니다. 꺼도 기준 이미지의 컬러칩(대표 색)은 무료로 반영됩니다.</small>
       </div>
 
+      <div class="settings-col">
       <div class="panel">
         <h2>사이즈</h2>
         <select id="sizePreset"></select>
@@ -116,7 +113,9 @@
           </div>
         </div>
       </div>
-    </section>
+      </div>
+      </section>
+    </div>
 
     <p class="notice" id="notice" hidden></p>
     <p class="edit-guide">카드의 글자를 눌러 바로 고치세요 · 사진은 카드에 끌어다 놓거나 <b>사진 선택</b></p>
