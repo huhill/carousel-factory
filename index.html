@@ -6,9 +6,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261201173725">
+  <link rel="stylesheet" href="css/style.css?v=20261201174305">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261201173725"></script>
+  <script type="module" src="js/app.js?v=20261201174305"></script>
 </head>
 <body>
   <header class="topbar">
@@ -88,7 +88,33 @@
             <select id="bodyFont"></select>
           </label>
         </div>
-        <p class="font-sample" id="fontSample"><strong>정의란 무엇인가</strong><span>오늘 당신의 선택은 어떤 정의를 따르나요?</span></p>
+        <p class="font-sample" id="fontSample"><strong>제목 텍스트</strong><span>본문은 이렇게 표시됩니다.</span></p>
+        <div class="align-rows" id="alignRows">
+          <div class="align-row">
+            <span>제목</span>
+            <div class="seg" role="radiogroup" aria-label="제목 정렬" data-key="title">
+              <button type="button" role="radio" data-align="left" title="좌측 정렬" aria-label="좌측 정렬"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h12M2 8h8M2 12h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+              <button type="button" role="radio" data-align="center" title="중앙 정렬" aria-label="중앙 정렬"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h12M4 8h8M3 12h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+              <button type="button" role="radio" data-align="right" title="우측 정렬" aria-label="우측 정렬"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h12M6 8h8M4 12h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+            </div>
+          </div>
+          <div class="align-row">
+            <span>본문</span>
+            <div class="seg" role="radiogroup" aria-label="본문 정렬" data-key="body">
+              <button type="button" role="radio" data-align="left" title="좌측 정렬" aria-label="좌측 정렬"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h12M2 8h8M2 12h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+              <button type="button" role="radio" data-align="center" title="중앙 정렬" aria-label="중앙 정렬"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h12M4 8h8M3 12h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+              <button type="button" role="radio" data-align="right" title="우측 정렬" aria-label="우측 정렬"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h12M6 8h8M4 12h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+            </div>
+          </div>
+          <div class="align-row">
+            <span>CTA</span>
+            <div class="seg" role="radiogroup" aria-label="CTA 정렬" data-key="cta">
+              <button type="button" role="radio" data-align="left" title="좌측 정렬" aria-label="좌측 정렬"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h12M2 8h8M2 12h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+              <button type="button" role="radio" data-align="center" title="중앙 정렬" aria-label="중앙 정렬"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h12M4 8h8M3 12h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+              <button type="button" role="radio" data-align="right" title="우측 정렬" aria-label="우측 정렬"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h12M6 8h8M4 12h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 

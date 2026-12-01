@@ -1,18 +1,18 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS, TEXT_MODEL,
-} from './config.js?v=20261201173725';
+} from './config.js?v=20261201174305';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage, resetSpend,
-} from './pricing.js?v=20261201173725';
-import { getProvider } from './providers/index.js?v=20261201173725';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201173725';
-import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201173725';
-import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201173725';
-import { requestStructured } from './providers/openai-text.js?v=20261201173725';
-import { extractPalette } from './palette.js?v=20261201173725';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201173725';
+} from './pricing.js?v=20261201174305';
+import { getProvider } from './providers/index.js?v=20261201174305';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201174305';
+import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201174305';
+import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201174305';
+import { requestStructured } from './providers/openai-text.js?v=20261201174305';
+import { extractPalette } from './palette.js?v=20261201174305';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201174305';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -26,6 +26,8 @@ const store = {
 };
 
 let uid = 0;
+const DEFAULT_ALIGN = { title: 'left', body: 'left', cta: 'center' };
+const ALIGNS = ['left', 'center', 'right'];
 const makeSlot = (id) => ({
   id, image: null, source: null, focus: { x: 0.5, y: 0.5, zoom: 1 }, status: 'idle', error: '', overflow: false, lastUsage: null,
 });
@@ -55,7 +57,7 @@ const state = {
   sizePreset: SIZE_PRESETS[0].id,
   customW: 1080,
   customH: 1350,
-  settings: { ...IMAGE_DEFAULTS, titleFont: BRAND.titleFont, bodyFont: BRAND.bodyFont },
+  settings: { ...IMAGE_DEFAULTS, titleFont: BRAND.titleFont, bodyFont: BRAND.bodyFont, align: { ...DEFAULT_ALIGN } },
   apiKey: '',
   logo: null,
   busy: false,
@@ -78,6 +80,9 @@ function loadDraft() {
     state.customW = draft.customW ?? state.customW;
     state.customH = draft.customH ?? state.customH;
     Object.assign(state.settings, draft.settings ?? {});
+    const savedAlign = state.settings.align ?? {};
+    state.settings.align = Object.fromEntries(Object.entries(DEFAULT_ALIGN)
+      .map(([k, v]) => [k, ALIGNS.includes(savedAlign[k]) ? savedAlign[k] : v]));
     state.caption = draft.caption ?? '';
     state.hashtags = draft.hashtags ?? '';
   }
@@ -294,6 +299,30 @@ function initFontPickers() {
     });
   }
   updateFontSample();
+
+  // 정렬 (제목 / 본문 / CTA)
+  for (const seg of document.querySelectorAll('#alignRows .seg')) {
+    seg.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-align]');
+      if (!btn) return;
+      state.settings.align = { ...state.settings.align, [seg.dataset.key]: btn.dataset.align };
+      updateAlignButtons();
+      updateFontSample();
+      changed();
+    });
+  }
+  updateAlignButtons();
+}
+
+function updateAlignButtons() {
+  for (const seg of document.querySelectorAll('#alignRows .seg')) {
+    const current = state.settings.align[seg.dataset.key];
+    for (const btn of seg.querySelectorAll('button')) {
+      const on = btn.dataset.align === current;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-checked', String(on));
+    }
+  }
 }
 
 function updateFontSample() {
@@ -304,6 +333,8 @@ function updateFontSample() {
   sample.querySelector('strong').style.fontWeight = title.weights.heavy;
   sample.querySelector('span').style.fontFamily = fontStack(body);
   sample.querySelector('span').style.fontWeight = body.weights.body;
+  sample.querySelector('strong').style.textAlign = state.settings.align.title;
+  sample.querySelector('span').style.textAlign = state.settings.align.body;
 }
 
 // ── 장 관리 (카드 도구 막대에서 사용) ─────────────
@@ -809,6 +840,7 @@ function renderNow() {
 function drawCard(card, slide, width, height, fonts) {
   const result = renderSlide(card.canvas, slide, {
     width, height, logo: state.logo, bodyImages: usesImage(slide), fonts, hideField: card.editing,
+    align: state.settings.align,
   });
   card.textBoxes = result.textBoxes ?? [];
   slide.slot.overflow = result.overflow;

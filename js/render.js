@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201173725';
-import { fontStack } from './fonts.js?v=20261201173725';
+import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201174305';
+import { fontStack } from './fonts.js?v=20261201174305';
 
 const C = BRAND.colors;
 
@@ -34,6 +34,7 @@ export function renderSlide(canvas, slide, opts) {
   imageFrame = null;
   textBoxes = [];
   hiddenField = opts.hideField ?? null;
+  align = { title: 'left', body: 'left', cta: 'center', ...(opts.align ?? {}) };
   const result = drawSlide(canvas, slide, opts);
   // imageFrame: 이미지가 그려진 영역 (끌어서 위치 맞추기용)
   // textBoxes : 글자가 그려진 영역과 글꼴 정보 (카드 위에서 바로 수정하기용)
@@ -48,6 +49,33 @@ export function renderSlide(canvas, slide, opts) {
 let textBoxes = [];
 /** 수정 중인 칸은 캔버스에 그리지 않음 (그 위에 입력칸이 겹쳐 뜨므로) */
 let hiddenField = null;
+
+/** 이번 렌더의 정렬 설정 { title, body, cta }: 'left' | 'center' | 'right' */
+let align = { title: 'left', body: 'left', cta: 'center' };
+
+/** 정렬에 맞는 글자 기준 x (왼쪽 여백 m, 폭 w 영역 안) */
+const alignX = (a, m, w) => (a === 'center' ? m + w / 2 : a === 'right' ? m + w : m);
+
+/** 정렬에 맞춰 폭 itemW 짜리 요소를 놓을 왼쪽 x */
+const alignLeft = (a, m, w, itemW) => (a === 'center' ? m + (w - itemW) / 2 : a === 'right' ? m + w - itemW : m);
+
+/** 페이지 번호 "02 / 07" 을 정렬에 맞춰 그림 */
+function drawPageNumber(ctx, font, { index, total, m, w, y, size, subColor, a }) {
+  const num = pad(index);
+  const rest = ` / ${pad(total)}`;
+  setFont(ctx, font, font.weights.bold, size, 0);
+  const numW = ctx.measureText(num).width;
+  setFont(ctx, font, font.weights.body, size, 0);
+  const restW = ctx.measureText(rest).width;
+  const x = alignLeft(a, m, w, numW + restW);
+  ctx.textAlign = 'left';
+  setFont(ctx, font, font.weights.bold, size, 0);
+  ctx.fillStyle = C.accent;
+  ctx.fillText(num, x, y);
+  setFont(ctx, font, font.weights.body, size, 0);
+  ctx.fillStyle = subColor;
+  ctx.fillText(rest, x + numW, y);
+}
 
 function addTextBox(box) {
   textBoxes.push(box);
@@ -105,16 +133,16 @@ function drawCover(ctx, W, H, s, fonts, { title, image, focus }) {
   const top = H - m - fit.lines.length * lineH;
 
   ctx.fillStyle = C.accent;
-  ctx.fillRect(m, top - 44 * s, 72 * s, 10 * s);
+  ctx.fillRect(alignLeft(align.title, m, W - m * 2, 72 * s), top - 44 * s, 72 * s, 10 * s);
 
   const showTitle = addTextBox({
     field: 'title', x: m, y: top, w: W - m * 2, h: fit.lines.length * lineH,
     size: fit.size, lineH, weight: font.weights.heavy, family: fontStack(font), color: C.coverText,
-    align: 'left', tracking: -0.03, anchor: 'bottom', placeholder: PLACEHOLDERS.title,
+    align: align.title, tracking: -0.03, anchor: 'bottom', placeholder: PLACEHOLDERS.title,
   });
   ctx.globalAlpha = empty ? 0.5 : 1;
   ctx.fillStyle = C.coverText;
-  if (showTitle) drawLines(ctx, fit.lines, m, top, lineH, 'left');
+  if (showTitle) drawLines(ctx, fit.lines, alignX(align.title, m, W - m * 2), top, lineH, align.title);
   ctx.globalAlpha = 1;
   return { overflow: fit.overflow };
 }
@@ -136,15 +164,7 @@ function drawBody(ctx, W, H, s, fonts, { text, image, focus, index, total, useIm
   // 페이지 번호 "02 / 07"
   const pageSize = 30 * s;
   const pageY = areaTop + (useImage ? 64 * s : m) + pageSize / 2;
-  setFont(ctx, font, font.weights.bold, pageSize, 0);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = C.accent;
-  const num = pad(index);
-  ctx.fillText(num, m, pageY);
-  const numW = ctx.measureText(num).width;
-  setFont(ctx, font, font.weights.body, pageSize, 0);
-  ctx.fillStyle = C.sub;
-  ctx.fillText(` / ${pad(total)}`, m + numW, pageY);
+  drawPageNumber(ctx, font, { index, total, m, w: W - m * 2, y: pageY, size: pageSize, subColor: C.sub, a: align.body });
 
   // 본문
   const textTop = pageY + pageSize / 2 + 40 * s;
@@ -180,11 +200,11 @@ function drawBody(ctx, W, H, s, fonts, { text, image, focus, index, total, useIm
   const showText = addTextBox({
     field: 'text', x: m, y, w: W - m * 2, h: blockH,
     size: fit.size, lineH, weight: font.weights.body, family: fontStack(font), color: C.text,
-    align: 'left', tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.body,
+    align: align.body, tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.body,
   });
   ctx.globalAlpha = empty ? 0.35 : 1;
   ctx.fillStyle = C.text;
-  if (showText) drawLines(ctx, fit.lines, m, y, lineH, 'left');
+  if (showText) drawLines(ctx, fit.lines, alignX(align.body, m, W - m * 2), y, lineH, align.body);
   ctx.globalAlpha = 1;
   return { overflow: overflow || fit.overflow };
 }
@@ -208,15 +228,9 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, image, focus, index, total, u
   // 페이지 번호
   const pageSize = 30 * s;
   const pageY = m + pageSize / 2;
-  setFont(ctx, font, font.weights.bold, pageSize, 0);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = C.accent;
-  const num = pad(index);
-  ctx.fillText(num, m, pageY);
-  const numW = ctx.measureText(num).width;
-  setFont(ctx, font, font.weights.body, pageSize, 0);
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.fillText(` / ${pad(total)}`, m + numW, pageY);
+  drawPageNumber(ctx, font, {
+    index, total, m, w: W - m * 2, y: pageY, size: pageSize, subColor: 'rgba(255,255,255,0.55)', a: align.body,
+  });
 
   // 본문
   const textTop = pageY + pageSize / 2 + 48 * s;
@@ -244,11 +258,11 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, image, focus, index, total, u
   const showText = addTextBox({
     field: 'text', x: m, y, w: W - m * 2, h: blockH,
     size: fit.size, lineH, weight: font.weights.body, family: fontStack(font), color: '#FFFFFF',
-    align: 'left', tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.body,
+    align: align.body, tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.body,
   });
   ctx.globalAlpha = empty ? 0.45 : 1;
   ctx.fillStyle = '#FFFFFF';
-  if (showText) drawLines(ctx, fit.lines, m, y, lineH, 'left');
+  if (showText) drawLines(ctx, fit.lines, alignX(align.body, m, W - m * 2), y, lineH, align.body);
   ctx.globalAlpha = 1;
   return { overflow: overflow || fit.overflow };
 }
@@ -428,16 +442,16 @@ function drawCta(ctx, W, H, s, fonts, { text, logo }) {
   const showCta = addTextBox({
     field: 'cta', x: m, y: top, w: W - m * 2, h: textH,
     size: fit.size, lineH, weight: font.weights.bold, family: fontStack(font), color: C.ctaText,
-    align: 'center', tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.cta,
+    align: align.cta, tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.cta,
   });
   ctx.fillStyle = C.ctaText;
-  if (showCta) drawLines(ctx, fit.lines, W / 2, top, lineH, 'center');
+  if (showCta) drawLines(ctx, fit.lines, alignX(align.cta, m, W - m * 2), top, lineH, align.cta);
 
-  if (logo) ctx.drawImage(logo, (W - logoW) / 2, top + textH + gap, logoW, logoH);
+  if (logo) ctx.drawImage(logo, alignLeft(align.cta, m, W - m * 2, logoW), top + textH + gap, logoW, logoH);
   else {
     setFont(ctx, font, font.weights.heavy, 44 * s, 0.02);
-    ctx.textAlign = 'center';
-    ctx.fillText(BRAND.name, W / 2, top + textH + gap + 22 * s);
+    ctx.textAlign = align.cta;
+    ctx.fillText(BRAND.name, alignX(align.cta, m, W - m * 2), top + textH + gap + 22 * s);
   }
   return { overflow: fit.overflow };
 }
