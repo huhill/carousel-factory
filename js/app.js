@@ -1,15 +1,17 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
-  IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS,
-} from './config.js?v=20261201170746';
+  IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS, TEXT_MODEL,
+} from './config.js?v=20261201172548';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage, resetSpend,
-} from './pricing.js?v=20261201170746';
-import { getProvider } from './providers/index.js?v=20261201170746';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201170746';
-import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201170746';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201170746';
+} from './pricing.js?v=20261201172548';
+import { getProvider } from './providers/index.js?v=20261201172548';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201172548';
+import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201172548';
+import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201172548';
+import { requestStructured } from './providers/openai-text.js?v=20261201172548';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201172548';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -56,6 +58,8 @@ const state = {
   apiKey: '',
   logo: null,
   busy: false,
+  caption: '',
+  hashtags: '',
 };
 
 // ── 저장 / 복원 ─────────────────────────────────
@@ -72,6 +76,8 @@ function loadDraft() {
     state.customW = draft.customW ?? state.customW;
     state.customH = draft.customH ?? state.customH;
     Object.assign(state.settings, draft.settings ?? {});
+    state.caption = draft.caption ?? '';
+    state.hashtags = draft.hashtags ?? '';
   }
   if (!state.bodies.length) {
     state.bodies = Array.from({ length: DEFAULT_BODY_COUNT }, () => makeBody());
@@ -91,6 +97,8 @@ function saveDraft() {
       customW: state.customW,
       customH: state.customH,
       settings: state.settings,
+      caption: state.caption,
+      hashtags: state.hashtags,
     }));
   }, 300);
 }
@@ -162,6 +170,8 @@ function initEditor() {
   initFontPickers();
 
   $('settingsToggle').addEventListener('click', () => toggleSettings());
+  initCompose();
+  initCaption();
   $('scheduleDone').addEventListener('click', () => $('scheduleDialog').close());
   $('scheduleDialog').addEventListener('close', () => scheduleRender());
 
@@ -1165,6 +1175,8 @@ async function downloadZip() {
     const card = cards.get(list[i].slot.id);
     zip.file(fileName(i, list[i].kind, width, height), await canvasBlob(card.canvas));
   }
+  const captionText = captionForCopy();
+  if (captionText) zip.file('caption.txt', captionText);
   const blob = await zip.generateAsync({ type: 'blob' });
   const d = new Date();
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
@@ -1187,6 +1199,116 @@ function changed() {
 }
 
 // ── 시작 ───────────────────────────────────────
+
+// ── 원문으로 카드 구성 ─────────────────────────
+
+function initCompose() {
+  const dialog = $('composeDialog');
+  $('composeCount').innerHTML = '<option value="auto">자동 (내용에 맞게)</option>'
+    + Array.from({ length: MAX_BODY_COUNT - 1 }, (_, i) => i + 2)
+      .map((n) => `<option value="${n}">${n}장</option>`).join('');
+  $('composeTone').innerHTML = TONES.map((t) => `<option value="${t.id}">${t.label}</option>`).join('');
+  const source = $('composeSource');
+  const updateLength = () => { $('composeLength').textContent = `${[...source.value].length.toLocaleString('ko-KR')}자`; };
+  source.addEventListener('input', updateLength);
+  $('composeOpen').addEventListener('click', () => {
+    $('composeError').hidden = true;
+    updateLength();
+    dialog.showModal();
+    source.focus();
+  });
+  $('composeClose').addEventListener('click', () => dialog.close());
+  $('composeRun').addEventListener('click', runCompose);
+}
+
+async function runCompose() {
+  const source = $('composeSource').value.trim();
+  const showError = (text) => { $('composeError').textContent = text; $('composeError').hidden = false; };
+  $('composeError').hidden = true;
+  if ([...source].length < 30) return showError('원문을 30자 이상 붙여넣어 주세요.');
+  if (!state.apiKey) {
+    $('composeDialog').close();
+    toggleSettings(true);
+    $('apiKey').focus();
+    return notify('OpenAI API 키를 먼저 입력하세요.', 'error');
+  }
+  const hasText = state.title.trim() || state.bodies.some((b) => b.text.trim() || b.schedule.rows.some((r) => r.value.trim()));
+  if (hasText && !confirm('지금 카드의 글을 새 내용으로 바꿉니다. 진행할까요?')) return;
+
+  const count = $('composeCount').value;
+  const request = buildComposeRequest({
+    source,
+    slideCount: count === 'auto' ? 'auto' : Number(count),
+    tone: $('composeTone').value,
+    allowSchedule: $('composeSchedule').checked,
+  });
+  const btn = $('composeRun');
+  btn.disabled = true;
+  btn.textContent = '구성 중… (수십 초 걸릴 수 있어요)';
+  try {
+    const { data, usage } = await requestStructured({
+      apiKey: state.apiKey, model: TEXT_MODEL.id, reasoning: TEXT_MODEL.reasoning, ...request,
+    });
+    const result = normalizeComposition(data);
+    if (!result.slides.length) throw new Error('본문을 만들지 못했습니다. 원문을 확인해주세요.');
+    applyComposition(result);
+    if (usage) {
+      const usd = ((usage.input_tokens ?? 0) * TEXT_MODEL.price.input + (usage.output_tokens ?? 0) * TEXT_MODEL.price.output) / 1e6;
+      addSpend(usd);
+      notify(`카드 ${result.slides.length + 2}장과 캡션을 만들었습니다. (실사용 ${formatUsd(usd)} · ${formatKrw(usd)}) 글자를 눌러 다듬은 뒤 이미지를 생성하세요.`);
+    }
+    $('composeDialog').close();
+  } catch (e) {
+    showError(e?.message || String(e));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '카드 만들기';
+  }
+}
+
+function applyComposition(result) {
+  state.title = result.title;
+  if (result.cta) state.cta = result.cta;
+  state.bodies = result.slides.map((sl) => makeBody(sl.text, sl.layout, sl.layout === 'schedule'
+    ? { rows: sl.rows, captions: sl.captions.join('\n') }
+    : null));
+  state.caption = result.caption;
+  state.hashtags = result.hashtags.join(' ');
+  renderCaption();
+  changed();
+  updateActions();
+}
+
+// ── 인스타 캡션 ────────────────────────────────
+
+function initCaption() {
+  $('captionText').addEventListener('input', () => { state.caption = $('captionText').value; saveDraft(); });
+  $('captionTags').addEventListener('input', () => { state.hashtags = $('captionTags').value; saveDraft(); });
+  $('captionCopy').addEventListener('click', async () => {
+    const text = captionForCopy();
+    try {
+      await navigator.clipboard.writeText(text);
+      $('captionCopy').textContent = '복사됨 ✓';
+    } catch {
+      // 클립보드 권한이 없으면 직접 선택해서 복사할 수 있게
+      $('captionText').select();
+      $('captionCopy').textContent = 'Ctrl+C 로 복사하세요';
+    }
+    setTimeout(() => { $('captionCopy').textContent = '캡션 복사'; }, 1800);
+  });
+  renderCaption();
+}
+
+function renderCaption() {
+  const has = Boolean(state.caption.trim() || state.hashtags.trim());
+  $('captionPanel').hidden = !has;
+  if (document.activeElement !== $('captionText')) $('captionText').value = state.caption;
+  if (document.activeElement !== $('captionTags')) $('captionTags').value = state.hashtags;
+}
+
+function captionForCopy() {
+  return [state.caption.trim(), state.hashtags.trim()].filter(Boolean).join('\n\n');
+}
 
 async function main() {
   loadDraft();

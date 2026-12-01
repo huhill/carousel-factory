@@ -145,6 +145,13 @@ export const MODEL_PRICES = {
   'gpt-image-2': { textIn: 5, imageIn: 8, imageOut: 30 },
 };
 
+// 원문으로 카드 구성하기에 쓰는 텍스트 모델 (USD / 100만 토큰, 2026-12 OpenAI 모델 페이지 기준)
+export const TEXT_MODEL = {
+  id: 'gpt-5.4-mini',
+  reasoning: 'low', // 생각 단계를 짧게 해서 비용·시간 절약
+  price: { input: 0.75, output: 4.5 },
+};
+
 // 실측 기록이 없을 때 쓰는 1장당 예상 비용(USD, GPT Image 2 세로형 기준 추정치).
 // 한 번이라도 생성하면 이후엔 실제 사용량 평균으로 자동 보정됩니다.
 // xhigh / max 는 추정치가 없어 첫 생성 후부터 표시됩니다.

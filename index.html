@@ -6,9 +6,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261201170746">
+  <link rel="stylesheet" href="css/style.css?v=20261201172548">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261201170746"></script>
+  <script type="module" src="js/app.js?v=20261201172548"></script>
 </head>
 <body>
   <header class="topbar">
@@ -19,6 +19,7 @@
 
   <main class="workspace">
     <div class="actions">
+      <button type="button" id="composeOpen" class="ghost compose-open">원문으로 구성</button>
       <button type="button" id="generate" class="primary">이미지 생성</button>
       <button type="button" id="regenerateAll" class="ghost">전체 다시 생성</button>
       <span class="cost" id="cost"></span>
@@ -88,7 +89,48 @@
     <p class="notice" id="notice" hidden></p>
     <p class="edit-guide">카드의 글자를 눌러 바로 고치세요 · 사진은 카드에 끌어다 놓거나 <b>사진 선택</b></p>
     <div class="slides" id="slides"></div>
+
+    <section class="panel caption-panel" id="captionPanel" aria-label="인스타 캡션" hidden>
+      <div class="caption-head">
+        <h2>인스타 캡션</h2>
+        <button type="button" class="primary" id="captionCopy">캡션 복사</button>
+      </div>
+      <textarea id="captionText" rows="6" aria-label="캡션 본문"></textarea>
+      <label class="field">
+        <span>해시태그</span>
+        <input id="captionTags" spellcheck="false">
+      </label>
+      <small class="hint">캡션은 ZIP에도 caption.txt 로 함께 들어갑니다.</small>
+    </section>
   </main>
+
+  <dialog class="sheet" id="composeDialog" aria-labelledby="composeDialogTitle">
+    <div class="sheet-head">
+      <h2 id="composeDialogTitle">원문으로 카드 구성</h2>
+      <button type="button" class="ghost" id="composeClose">닫기</button>
+    </div>
+    <div class="sheet-body compose-body">
+      <label class="field">
+        <span>원문 <small>보도자료, 공지, 블로그 글 등을 그대로 붙여넣으세요</small></span>
+        <textarea id="composeSource" rows="10" placeholder="여기에 원문을 붙여넣으세요"></textarea>
+        <small class="hint" id="composeLength">0자</small>
+      </label>
+      <div class="grid2">
+        <label class="field">
+          <span>본문 장 수</span>
+          <select id="composeCount"></select>
+        </label>
+        <label class="field">
+          <span>말투</span>
+          <select id="composeTone"></select>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" id="composeSchedule" checked> 일정·행사 정보가 있으면 일정 공지 장 만들기</label>
+      <p class="hint compose-note">썸네일 타이틀, 본문, CTA, 인스타 캡션을 한 번에 만듭니다. 지금 카드의 글은 새 내용으로 바뀌고, 썸네일 이미지는 그대로 둡니다. 비용은 1회 약 10원 내외입니다.</p>
+      <p class="notice error" id="composeError" hidden></p>
+      <button type="button" class="primary wide" id="composeRun">카드 만들기</button>
+    </div>
+  </dialog>
 
   <dialog class="sheet" id="scheduleDialog" aria-labelledby="scheduleDialogTitle">
     <div class="sheet-head">
