@@ -223,7 +223,10 @@ button.active:hover:not(:disabled) { color: #fff; border-color: var(--sub); }
 .edit-guide b { color: var(--text); }
 .slides { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
 
-.card-tools { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.card-tools {
+  display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+}
 .card-tools .label { font-size: 14px; font-weight: 800; }
 .card-tools .counter { font-size: 12px; }
 .tools-spacer { flex: 1; }
