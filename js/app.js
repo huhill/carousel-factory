@@ -1,15 +1,15 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS,
-} from './config.js?v=20261201160728';
+} from './config.js?v=20261201163609';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage, resetSpend,
-} from './pricing.js?v=20261201160728';
-import { getProvider } from './providers/index.js?v=20261201160728';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201160728';
-import { PLACEHOLDERS, loadImage, renderSlide } from './render.js?v=20261201160728';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201160728';
+} from './pricing.js?v=20261201163609';
+import { getProvider } from './providers/index.js?v=20261201163609';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201163609';
+import { PLACEHOLDERS, loadImage, renderSlide } from './render.js?v=20261201163609';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201163609';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -23,7 +23,9 @@ const store = {
 };
 
 let uid = 0;
-const makeSlot = (id) => ({ id, image: null, status: 'idle', error: '', overflow: false, lastUsage: null });
+const makeSlot = (id) => ({
+  id, image: null, source: null, status: 'idle', error: '', overflow: false, lastUsage: null,
+});
 const layoutById = (id) => SLIDE_LAYOUTS.find((l) => l.id === id) ?? SLIDE_LAYOUTS[0];
 const normalizeSchedule = (sc) => ({
   bandColor: sc?.bandColor || SCHEDULE_DEFAULTS.bandColor,
@@ -113,9 +115,16 @@ function slides() {
   ];
 }
 
+/** 이 장에 이미지를 넣을 수 있는지 (일정 공지·CTA 는 불가) */
+const canHoldImage = (slide) =>
+  slide.kind === 'cover' || (slide.kind === 'body' && !layoutById(slide.layout).noImage);
+
+/** 이 장을 그릴 때 이미지를 쓰는지. 직접 넣은 사진은 '본문 장에도 이미지 넣기'와 관계없이 사용 */
 const usesImage = (slide) =>
-  slide.kind === 'cover'
-  || (slide.kind === 'body' && state.settings.bodyImages && !layoutById(slide.layout).noImage);
+  canHoldImage(slide)
+  && (slide.kind === 'cover' || state.settings.bodyImages || slide.slot.source === 'upload');
+
+const isUploaded = (slide) => slide.slot.source === 'upload' && Boolean(slide.slot.image);
 
 function hasContent(slide) {
   if (slide.kind === 'cover') return state.title.trim() !== '';
@@ -220,9 +229,9 @@ function initEditor() {
 
   $('generate').addEventListener('click', () => generate(pendingSlides()));
   $('regenerateAll').addEventListener('click', () => {
-    const targets = slides().filter((s) => usesImage(s) && hasContent(s));
-    if (!targets.length) return notify('먼저 타이틀과 본문을 입력하세요.', 'error');
-    const ok = confirm(`이미지 ${targets.length}장을 모두 다시 생성합니다. (${costText(targets)}) 진행할까요?`);
+    const targets = slides().filter((s) => usesImage(s) && hasContent(s) && !isUploaded(s));
+    if (!targets.length) return notify('다시 생성할 장이 없습니다. (직접 넣은 사진은 제외됩니다)', 'error');
+    const ok = confirm(`이미지 ${targets.length}장을 모두 다시 생성합니다. 직접 넣은 사진은 그대로 둡니다. (${costText(targets)}) 진행할까요?`);
     if (ok) generate(targets);
   });
   $('downloadZip').addEventListener('click', downloadZip);
@@ -476,13 +485,21 @@ function createCard(slot) {
   root.className = 'slide-card';
   root.dataset.id = slot.id;
   root.innerHTML = `
-    <div class="slide-frame"><canvas></canvas><div class="overlay" hidden>생성 중…</div></div>
+    <div class="slide-frame">
+      <canvas></canvas>
+      <div class="overlay" hidden>생성 중…</div>
+      <div class="drop-hint" aria-hidden="true">여기에 사진을 놓으세요</div>
+    </div>
     <div class="slide-meta">
       <span class="label"></span>
       <span class="msg" hidden></span>
       <span class="usage" hidden></span>
       <div class="row">
         <button type="button" class="ghost icon" data-act="regen">다시 생성</button>
+        <label class="button-like ghost icon" data-act="upload">
+          사진 선택<input type="file" accept="image/*" hidden>
+        </label>
+        <button type="button" class="ghost icon" data-act="clear">사진 빼기</button>
         <button type="button" class="ghost icon" data-act="save">PNG 저장</button>
       </div>
     </div>`;
@@ -494,12 +511,58 @@ function createCard(slot) {
     msg: root.querySelector('.msg'),
     usage: root.querySelector('.usage'),
     regen: root.querySelector('[data-act="regen"]'),
+    upload: root.querySelector('[data-act="upload"]'),
+    fileInput: root.querySelector('input[type="file"]'),
+    clear: root.querySelector('[data-act="clear"]'),
     save: root.querySelector('[data-act="save"]'),
   };
+  const slideOf = () => slides().find((s) => s.slot.id === slot.id);
+
+  card.fileInput.addEventListener('change', () => {
+    const file = card.fileInput.files?.[0];
+    card.fileInput.value = '';
+    if (file) setUploadedImage(slot, file);
+  });
+  card.clear.addEventListener('click', () => {
+    slot.image = null;
+    slot.source = null;
+    slot.lastUsage = null;
+    slot.status = 'idle';
+    scheduleRender();
+  });
+
+  // 드래그 앤 드롭 (PC)
+  let dragDepth = 0;
+  const canDrop = () => { const sl = slideOf(); return sl && canHoldImage(sl) && slot.status !== 'loading'; };
+  root.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e) || !canDrop()) return;
+    e.preventDefault();
+    dragDepth += 1;
+    root.classList.add('dragover');
+  });
+  root.addEventListener('dragover', (e) => {
+    if (!hasFiles(e) || !canDrop()) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  root.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) root.classList.remove('dragover');
+  });
+  root.addEventListener('drop', (e) => {
+    dragDepth = 0;
+    root.classList.remove('dragover');
+    if (!canDrop()) return;
+    e.preventDefault();
+    const file = [...(e.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+    if (file) setUploadedImage(slot, file);
+    else notify('이미지 파일만 넣을 수 있습니다.', 'error');
+  });
   card.regen.addEventListener('click', () => {
     const slide = slides().find((s) => s.slot === slot || s.slot.id === slot.id);
     if (!slide) return;
     if (!hasContent(slide)) return notify('먼저 이 장의 텍스트를 입력하세요.', 'error');
+    if (isUploaded(slide) && !confirm('직접 넣은 사진을 AI 이미지로 바꿀까요? (비용이 발생합니다)')) return;
     generate([slide]);
   });
   card.save.addEventListener('click', async () => {
@@ -529,7 +592,7 @@ function renderNow() {
   for (const slide of list) {
     const card = cards.get(slide.slot.id);
     const result = renderSlide(card.canvas, slide, {
-      width, height, logo: state.logo, bodyImages: state.settings.bodyImages, fonts,
+      width, height, logo: state.logo, bodyImages: usesImage(slide), fonts,
     });
     slide.slot.overflow = result.overflow;
     updateCard(card, slide);
@@ -560,9 +623,16 @@ function updateCard(card, slide) {
   const { slot } = slide;
   card.label.textContent = slide.label;
   card.overlay.hidden = slot.status !== 'loading';
+  const holdable = canHoldImage(slide);
+  const loading = slot.status === 'loading';
   card.regen.hidden = !usesImage(slide);
-  card.regen.disabled = slot.status === 'loading';
-  card.regen.textContent = slot.image ? '다시 생성' : '이미지 생성';
+  card.regen.disabled = loading;
+  card.regen.textContent = isUploaded(slide) ? 'AI로 바꾸기' : slot.image ? '다시 생성' : '이미지 생성';
+  card.upload.hidden = !holdable;
+  card.upload.classList.toggle('disabled', loading);
+  card.fileInput.disabled = loading;
+  card.clear.hidden = !holdable || !slot.image;
+  card.clear.disabled = loading;
 
   let msg = '';
   let cls = '';
@@ -578,17 +648,64 @@ function updateCard(card, slide) {
   card.msg.textContent = msg;
   card.msg.className = `msg ${cls}`;
 
-  // 마지막 생성의 실제 비용
+  // 마지막 생성의 실제 비용 (직접 넣은 사진은 비용 없음)
   const u = slot.lastUsage;
-  const showUsage = Boolean(u) && usesImage(slide) && slot.image;
+  const showUsage = (Boolean(u) || isUploaded(slide)) && usesImage(slide) && slot.image;
   card.usage.hidden = !showUsage;
-  if (showUsage) {
+  if (showUsage && isUploaded(slide)) {
+    card.usage.textContent = '직접 넣은 사진 · 비용 없음';
+  } else if (showUsage) {
     const tokens = `출력 ${(u.outputTokens ?? 0).toLocaleString('ko-KR')}토큰`;
     card.usage.textContent = u.usd == null
       ? `실사용: 단가 정보 없음 · ${tokens}`
       : `실사용 ${formatUsd(u.usd)} (${formatKrw(u.usd)}) · ${u.quality} · ${tokens}`;
   }
 }
+
+// ── 직접 넣은 사진 ─────────────────────────────
+
+const MAX_UPLOAD_SIDE = 2048; // 긴 변 기준. 이보다 크면 줄여서 메모리 사용을 줄임
+
+const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+
+async function setUploadedImage(slot, file) {
+  if (/\.(heic|heif)$/i.test(file.name) || /heic|heif/i.test(file.type)) {
+    return notify('HEIC(아이폰 원본) 사진은 이 브라우저에서 열 수 없습니다. JPG나 PNG로 바꿔서 넣어주세요.', 'error');
+  }
+  if (!file.type.startsWith('image/')) return notify('이미지 파일만 넣을 수 있습니다.', 'error');
+  const url = URL.createObjectURL(file);
+  try {
+    const original = await loadImage(url);
+    const scale = Math.min(1, MAX_UPLOAD_SIDE / Math.max(original.naturalWidth, original.naturalHeight));
+    let image = original;
+    if (scale < 1) {
+      const c = document.createElement('canvas');
+      c.width = Math.round(original.naturalWidth * scale);
+      c.height = Math.round(original.naturalHeight * scale);
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(original, 0, 0, c.width, c.height);
+      const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+      image = await loadImage(c.toDataURL(type, 0.92));
+    }
+    slot.image = image;
+    slot.source = 'upload';
+    slot.status = 'done';
+    slot.error = '';
+    slot.lastUsage = null;
+    hideNotice();
+    scheduleRender();
+  } catch {
+    notify('사진을 열 수 없습니다. 다른 파일로 시도해주세요.', 'error');
+  } finally {
+    // 줄이지 않은 경우 image 가 이 주소를 계속 쓰므로, 줄였을 때만 해제
+    if (slot.image?.src !== url) URL.revokeObjectURL(url);
+  }
+}
+
+// 카드 밖에 파일을 떨어뜨려도 브라우저가 파일을 열어버리지 않게
+window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener('drop', (e) => { if (hasFiles(e)) e.preventDefault(); });
 
 // ── 이미지 생성 ─────────────────────────────────
 
@@ -728,6 +845,7 @@ async function generateOne(provider, slide, width, height) {
     const result = await provider.generate({ prompt, shape, quality, model, apiKey: state.apiKey });
     const { src, usage } = typeof result === 'string' ? { src: result, usage: null } : result;
     slot.image = await loadImage(src);
+    slot.source = 'ai';
     slot.status = 'done';
 
     // 실제 비용 기록: 응답에 사용량이 있을 때만 (단가를 모르면 금액은 비움)

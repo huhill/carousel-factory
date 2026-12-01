@@ -177,3 +177,19 @@ button:not(.primary):not(.link):hover:not(:disabled) { border-color: var(--sub);
 .color-row input[type="color"] { width: 34px; height: 26px; padding: 2px; border-radius: 6px; cursor: pointer; }
 .swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--border); }
 .swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--sub); border-color: #fff; color: inherit; }
+
+/* 직접 넣는 사진 */
+.button-like {
+  display: inline-flex; align-items: center; border: 1px solid var(--border); background: transparent;
+  border-radius: 8px; padding: 4px 9px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.button-like:hover { border-color: var(--sub); color: var(--sub); }
+.button-like:focus-within { outline: 2px solid var(--sub); outline-offset: 1px; }
+.button-like.disabled { opacity: 0.45; pointer-events: none; }
+.drop-hint {
+  position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+  background: rgba(2, 139, 204, 0.18); border: 3px dashed var(--sub); color: #fff;
+  font-size: 14px; font-weight: 800; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.slide-card.dragover { border-color: var(--sub); }
+.slide-card.dragover .drop-hint { display: flex; }
