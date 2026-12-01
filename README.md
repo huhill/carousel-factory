@@ -54,6 +54,7 @@ GitHub Pages에서 바로 동작하고, 이미지는 OpenAI가 본문 내용을 
 | 바꿀 것 | 위치 |
 |---|---|
 | 컬러, 기본 폰트, 기본 CTA 문구, 이미지 스타일 | `js/config.js`의 `BRAND` |
+| 브랜드 컬러 (화면에서) | **설정 → 브랜드 컬러**: 포인트, 본문 배경·글자, 썸네일 제목, CTA 배경·글자. 이 브라우저에 저장되고 **기본값으로**로 되돌림. 기본값은 `BRAND.colors`, 바꿀 수 있는 항목은 `BRAND.editableColors` |
 | 폰트 목록 | `js/config.js`의 `FONTS` |
 | 로고 | `assets/logo.svg` 교체 (PNG를 쓰려면 `BRAND.logo` 경로 변경) |
 | 사이즈 프리셋 | `js/config.js`의 `SIZE_PRESETS` |

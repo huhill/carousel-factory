@@ -18,6 +18,15 @@ export const BRAND = {
     ctaBg: '#1D1D1F',     // CTA 장 배경
     ctaText: '#FFFFFF',   // CTA 문구
   },
+  // 설정의 '브랜드 컬러'에서 바꿀 수 있는 항목 (순서대로 표시)
+  editableColors: [
+    { key: 'accent', label: '포인트', hint: '포인트: 강조 막대 · 페이지 번호' },
+    { key: 'bg', label: '본문 배경' },
+    { key: 'text', label: '본문 글자' },
+    { key: 'coverText', label: '썸네일 제목' },
+    { key: 'ctaBg', label: 'CTA 배경' },
+    { key: 'ctaText', label: 'CTA 글자' },
+  ],
   // 모든 AI 이미지에 공통으로 붙는 스타일 지시문 (영문 권장)
   imageStyle:
     'Modern editorial illustration with soft natural light, muted warm palette, ' +

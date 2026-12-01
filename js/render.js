@@ -1,10 +1,11 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201182058';
-import { fontStack } from './fonts.js?v=20261201182058';
+import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201182814';
+import { fontStack } from './fonts.js?v=20261201182814';
 
-const C = BRAND.colors;
+/** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
+let C = { ...BRAND.colors };
 
 // 렌더러가 그리는 안내 문구 (폰트 미리 불러오기에 사용)
 export const PLACEHOLDERS = {
@@ -34,6 +35,7 @@ export function renderSlide(canvas, slide, opts) {
   imageFrame = null;
   textBoxes = [];
   hiddenField = opts.hideField ?? null;
+  C = { ...BRAND.colors, ...(opts.colors ?? {}) };
   align = { title: 'left', body: 'left', cta: 'center', ...(opts.align ?? {}) };
   const result = drawSlide(canvas, slide, opts);
   // imageFrame: 이미지가 그려진 영역 (끌어서 위치 맞추기용)

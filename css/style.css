@@ -362,3 +362,16 @@ button.danger-outline:hover:not(:disabled) { border-color: var(--accent); color:
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   }
 }
+
+/* 브랜드 컬러 */
+.panel-head { display: flex; align-items: baseline; justify-content: space-between; }
+.panel-head h2 { margin-bottom: 10px; }
+.brand-colors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
+.color-item { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.color-item input[type="color"] {
+  flex: none; width: 34px; height: 34px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+}
+.color-item .color-label { display: flex; flex-direction: column; min-width: 0; font-size: 12px; font-weight: 700; }
+.color-item .color-hex { font-size: 11px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) { .brand-colors { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.settings-col > .panel:last-child { flex: 1; } /* 양쪽 열 아래 끝 맞추기 */

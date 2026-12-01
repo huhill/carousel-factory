@@ -1,18 +1,18 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS, TEXT_MODEL,
-} from './config.js?v=20261201182058';
+} from './config.js?v=20261201182814';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage,
-} from './pricing.js?v=20261201182058';
-import { getProvider } from './providers/index.js?v=20261201182058';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201182058';
-import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201182058';
-import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201182058';
-import { requestStructured } from './providers/openai-text.js?v=20261201182058';
-import { extractPalette } from './palette.js?v=20261201182058';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201182058';
+} from './pricing.js?v=20261201182814';
+import { getProvider } from './providers/index.js?v=20261201182814';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201182814';
+import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201182814';
+import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201182814';
+import { requestStructured } from './providers/openai-text.js?v=20261201182814';
+import { extractPalette } from './palette.js?v=20261201182814';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201182814';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -57,7 +57,7 @@ const state = {
   sizePreset: SIZE_PRESETS[0].id,
   customW: 1080,
   customH: 1350,
-  settings: { ...IMAGE_DEFAULTS, titleFont: BRAND.titleFont, bodyFont: BRAND.bodyFont, align: { ...DEFAULT_ALIGN } },
+  settings: { ...IMAGE_DEFAULTS, titleFont: BRAND.titleFont, bodyFont: BRAND.bodyFont, align: { ...DEFAULT_ALIGN }, colors: {} },
   apiKey: '',
   logo: null,
   busy: false,
@@ -80,6 +80,10 @@ function loadDraft() {
     state.customW = draft.customW ?? state.customW;
     state.customH = draft.customH ?? state.customH;
     Object.assign(state.settings, draft.settings ?? {});
+    // 브랜드 컬러: 올바른 #RRGGBB 값만 남김
+    const savedColors = state.settings.colors ?? {};
+    state.settings.colors = Object.fromEntries(Object.entries(savedColors)
+      .filter(([k, v]) => k in BRAND.colors && /^#[0-9a-f]{6}$/i.test(v)));
     const savedAlign = state.settings.align ?? {};
     state.settings.align = Object.fromEntries(Object.entries(DEFAULT_ALIGN)
       .map(([k, v]) => [k, ALIGNS.includes(savedAlign[k]) ? savedAlign[k] : v]));
@@ -175,6 +179,7 @@ function initEditor() {
   }
 
   initFontPickers();
+  initBrandColors();
 
   $('settingsToggle').addEventListener('click', () => toggleSettings());
   $('settingsClose').addEventListener('click', () => toggleSettings(false));
@@ -310,6 +315,46 @@ function initFontPickers() {
     });
   }
   updateAlignButtons();
+}
+
+// ── 브랜드 컬러 ────────────────────────────────
+
+const brandColor = (key) => state.settings.colors[key] ?? BRAND.colors[key];
+
+function initBrandColors() {
+  const box = $('brandColors');
+  // 색 칸을 누르면 색상 선택기가 열림 (스포이드·RGB 입력 포함)
+  box.innerHTML = BRAND.editableColors.map(({ key, label, hint }) => `
+    <label class="color-item" data-key="${key}" title="${hint ?? label}">
+      <input type="color" aria-label="${label} 색">
+      <span class="color-label">${label}<small class="color-hex"></small></span>
+    </label>`).join('');
+  const setColor = (key, value) => {
+    const color = value.toUpperCase();
+    if (color === BRAND.colors[key].toUpperCase()) delete state.settings.colors[key];
+    else state.settings.colors = { ...state.settings.colors, [key]: color };
+    syncBrandColors();
+    changed();
+  };
+  for (const item of box.querySelectorAll('.color-item')) {
+    const { key } = item.dataset;
+    item.querySelector('input[type="color"]').addEventListener('input', (e) => setColor(key, e.target.value));
+  }
+  $('resetColors').addEventListener('click', () => {
+    state.settings.colors = {};
+    syncBrandColors();
+    changed();
+  });
+  syncBrandColors();
+}
+
+function syncBrandColors() {
+  for (const item of $('brandColors').querySelectorAll('.color-item')) {
+    const value = brandColor(item.dataset.key).toUpperCase();
+    item.querySelector('input[type="color"]').value = value.toLowerCase();
+    item.querySelector('.color-hex').textContent = value;
+  }
+  $('resetColors').hidden = !Object.keys(state.settings.colors).length;
 }
 
 function updateAlignButtons() {
@@ -890,6 +935,7 @@ function drawCard(card, slide, width, height, fonts) {
   const result = renderSlide(card.canvas, slide, {
     width, height, logo: state.logo, bodyImages: usesImage(slide), fonts, hideField: card.editing,
     align: state.settings.align,
+    colors: state.settings.colors,
   });
   card.textBoxes = result.textBoxes ?? [];
   slide.slot.overflow = result.overflow;
