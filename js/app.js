@@ -1,18 +1,18 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS, TEXT_MODEL,
-} from './config.js?v=20261201181349';
+} from './config.js?v=20261201182058';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage,
-} from './pricing.js?v=20261201181349';
-import { getProvider } from './providers/index.js?v=20261201181349';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201181349';
-import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201181349';
-import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201181349';
-import { requestStructured } from './providers/openai-text.js?v=20261201181349';
-import { extractPalette } from './palette.js?v=20261201181349';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201181349';
+} from './pricing.js?v=20261201182058';
+import { getProvider } from './providers/index.js?v=20261201182058';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201182058';
+import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201182058';
+import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201182058';
+import { requestStructured } from './providers/openai-text.js?v=20261201182058';
+import { extractPalette } from './palette.js?v=20261201182058';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201182058';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
