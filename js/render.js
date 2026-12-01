@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201164218';
-import { fontStack } from './fonts.js?v=20261201164218';
+import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201164927';
+import { fontStack } from './fonts.js?v=20261201164927';
 
 const C = BRAND.colors;
 
@@ -463,24 +463,68 @@ function drawLines(ctx, lines, x, top, lineH, align) {
 
 // ── 이미지 ─────────────────────────────────────
 
+export const ZOOM_MIN = 0.5;
+export const ZOOM_MAX = 3;
+
 /**
- * 영역을 꽉 채우도록 이미지를 잘라 그립니다.
- * focus {x, y}: 0~1. 잘리는 방향에서 어느 쪽을 보여줄지 (0.5 = 가운데)
- * track: true 면 그려진 영역을 기록 (끌어서 위치 맞추기용)
+ * 영역 안에 이미지를 그립니다.
+ * focus {x, y, zoom}
+ *   x, y : 0~1. 남거나 모자라는 방향에서 이미지를 어디에 둘지 (0.5 = 가운데)
+ *   zoom : 1 = 영역을 꽉 채우는 크기. 1보다 크면 확대, 작으면 축소
+ * 축소해서 빈 곳이 생기면 같은 사진을 크게 흐려서 깔아 테두리 색을 자연스럽게 이어줍니다.
+ * track: true 면 그려진 영역을 기록 (끌어서 위치 맞추기·확대용)
  */
 function drawImageCover(ctx, img, x, y, w, h, focus = null, track = false) {
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
-  const scale = Math.max(w / iw, h / ih);
-  const sw = w / scale;
-  const sh = h / scale;
-  const fx = clamp01(focus?.x ?? 0.5);
-  const fy = clamp01(focus?.y ?? 0.5);
-  ctx.drawImage(img, (iw - sw) * fx, (ih - sh) * fy, sw, sh, x, y, w, h);
+  const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, focus?.zoom ?? 1));
+  const scale = Math.max(w / iw, h / ih) * zoom;
+  const dw = iw * scale;
+  const dh = ih * scale;
+  const dx = x + (w - dw) * clamp01(focus?.x ?? 0.5);
+  const dy = y + (h - dh) * clamp01(focus?.y ?? 0.5);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  if (dw < w - 0.5 || dh < h - 0.5) drawBlurFill(ctx, img, x, y, w, h, Math.max(w, h) * 0.035);
+  ctx.drawImage(img, dx, dy, dw, dh);
+  ctx.restore();
+
   if (track) {
-    // overflow: 잘려 나간 부분을 캔버스 픽셀로 환산한 크기 (이만큼 움직일 수 있음)
-    imageFrame = { x, y, w, h, overflowX: (iw - sw) * scale, overflowY: (ih - sh) * scale };
+    // overflow: 영역보다 크거나(+) 작은(-) 만큼의 캔버스 픽셀. 이 범위에서 움직일 수 있음
+    // scale: 원본 1픽셀이 캔버스 몇 픽셀로 늘어났는지 (화질 경고용)
+    imageFrame = { x, y, w, h, overflowX: dw - w, overflowY: dh - h, scale, zoom };
   }
+}
+
+/** 같은 사진을 영역보다 크게 키워 흐리게 깔기 (축소했을 때 빈 테두리 채우기) */
+function drawBlurFill(ctx, img, x, y, w, h, blur) {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  const scale = Math.max(w / iw, h / ih);
+  const bleed = blur * 3;
+  const dw = iw * scale + bleed * 2;
+  const dh = ih * scale + bleed * 2;
+  const dx = x + (w - dw) / 2;
+  const dy = y + (h - dh) / 2;
+  ctx.save();
+  if ('filter' in ctx) {
+    ctx.filter = `blur(${blur}px)`;
+    ctx.drawImage(img, dx, dy, dw, dh);
+  } else {
+    const factor = Math.max(2, blur / 2);
+    const tmp = document.createElement('canvas');
+    tmp.width = Math.max(1, Math.round(dw / factor));
+    tmp.height = Math.max(1, Math.round(dh / factor));
+    const t = tmp.getContext('2d');
+    t.imageSmoothingQuality = 'high';
+    t.drawImage(img, 0, 0, tmp.width, tmp.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(tmp, dx, dy, dw, dh);
+  }
+  ctx.restore();
 }
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));

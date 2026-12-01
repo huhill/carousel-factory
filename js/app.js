@@ -1,15 +1,15 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS,
-} from './config.js?v=20261201164218';
+} from './config.js?v=20261201164927';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage, resetSpend,
-} from './pricing.js?v=20261201164218';
-import { getProvider } from './providers/index.js?v=20261201164218';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201164218';
-import { PLACEHOLDERS, loadImage, renderSlide } from './render.js?v=20261201164218';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201164218';
+} from './pricing.js?v=20261201164927';
+import { getProvider } from './providers/index.js?v=20261201164927';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201164927';
+import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201164927';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201164927';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -24,9 +24,10 @@ const store = {
 
 let uid = 0;
 const makeSlot = (id) => ({
-  id, image: null, source: null, focus: { x: 0.5, y: 0.5 }, status: 'idle', error: '', overflow: false, lastUsage: null,
+  id, image: null, source: null, focus: { x: 0.5, y: 0.5, zoom: 1 }, status: 'idle', error: '', overflow: false, lastUsage: null,
 });
-const CENTER = () => ({ x: 0.5, y: 0.5 });
+const CENTER = () => ({ x: 0.5, y: 0.5, zoom: 1 });
+const UPSCALE_WARN = 1.6; // 원본 1픽셀이 이보다 크게 늘어나면 화질 경고
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const isTouchDevice = () => window.matchMedia?.('(pointer: coarse)').matches;
 const layoutById = (id) => SLIDE_LAYOUTS.find((l) => l.id === id) ?? SLIDE_LAYOUTS[0];
@@ -498,6 +499,11 @@ function createCard(slot) {
       <span class="label"></span>
       <span class="msg" hidden></span>
       <span class="usage" hidden></span>
+      <label class="zoom-row" hidden>
+        <span>크기</span>
+        <input type="range" min="${Math.round(ZOOM_MIN * 100)}" max="${Math.round(ZOOM_MAX * 100)}" step="5" value="100" aria-label="사진 크기">
+        <output>100%</output>
+      </label>
       <div class="row">
         <button type="button" class="ghost icon" data-act="regen">다시 생성</button>
         <label class="button-like ghost icon" data-act="upload">
@@ -515,6 +521,9 @@ function createCard(slot) {
     label: root.querySelector('.label'),
     msg: root.querySelector('.msg'),
     usage: root.querySelector('.usage'),
+    zoomRow: root.querySelector('.zoom-row'),
+    zoomInput: root.querySelector('.zoom-row input'),
+    zoomOut: root.querySelector('.zoom-row output'),
     regen: root.querySelector('[data-act="regen"]'),
     upload: root.querySelector('[data-act="upload"]'),
     fileInput: root.querySelector('input[type="file"]'),
@@ -540,58 +549,97 @@ function createCard(slot) {
     scheduleRender();
   });
 
-  // 끌어서 사진 위치 맞추기
-  //  - 마우스: 이미지 위에서 바로 끌기, 더블클릭하면 가운데로
-  //  - 터치: '위치 조정'을 켠 동안만 (켜지 않으면 화면 스크롤이 막히지 않도록)
+  // 사진 위치·크기 맞추기
+  //  - 마우스: 사진 위에서 끌어서 이동, 휠로 확대/축소, 더블클릭하면 처음 상태로
+  //  - 터치: '위치 조정'을 켠 동안 한 손가락으로 이동, 두 손가락으로 확대/축소
+  //  - 공통: 카드 아래 '크기' 슬라이더
   const canvas = card.canvas;
   const toCanvas = (e) => {
     const r = canvas.getBoundingClientRect();
     return { x: (e.clientX - r.left) * (canvas.width / r.width), y: (e.clientY - r.top) * (canvas.height / r.height) };
   };
-  const movable = () => {
-    const f = card.imageFrame;
-    return Boolean(slot.image && f && (f.overflowX > 1 || f.overflowY > 1) && slot.status !== 'loading');
-  };
+  const editable = () => Boolean(slot.image && card.imageFrame && slot.status !== 'loading');
   const inFrame = (pt) => {
     const f = card.imageFrame;
-    return movable() && pt.x >= f.x && pt.x <= f.x + f.w && pt.y >= f.y && pt.y <= f.y + f.h;
+    return editable() && pt.x >= f.x && pt.x <= f.x + f.w && pt.y >= f.y && pt.y <= f.y + f.h;
   };
+  const setZoom = (zoom) => {
+    const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
+    slot.focus = { ...slot.focus, zoom: Math.round(z * 100) / 100 };
+    renderCardSoon(slot.id);
+  };
+  const pointers = new Map();
   let pan = null;
+  let pinch = null;
+  const startPan = (pt) => { pan = { start: pt, focus: { ...slot.focus }, frame: { ...card.imageFrame } }; };
+  const pinchDistance = () => {
+    const [a, b] = [...pointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' && !card.adjusting) return;
     if (e.button > 0) return;
     const pt = toCanvas(e);
-    if (!inFrame(pt)) return;
+    if (!inFrame(pt) && !pointers.size) return;
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch { /* 캡처가 안 되는 환경에선 그대로 진행 */ }
-    pan = { start: pt, focus: { ...slot.focus }, frame: { ...card.imageFrame } };
+    pointers.set(e.pointerId, pt);
+    if (pointers.size === 2) {
+      pan = null;
+      pinch = { dist: pinchDistance(), zoom: slot.focus.zoom ?? 1 };
+    } else if (pointers.size === 1) {
+      startPan(pt);
+    }
     root.classList.add('panning');
   });
   canvas.addEventListener('pointermove', (e) => {
     const pt = toCanvas(e);
-    if (!pan) {
+    if (!pointers.has(e.pointerId)) {
       if (e.pointerType === 'mouse') canvas.style.cursor = inFrame(pt) ? 'grab' : '';
       return;
     }
+    pointers.set(e.pointerId, pt);
+    if (pinch && pointers.size >= 2) {
+      const dist = pinchDistance();
+      if (pinch.dist > 0) setZoom(pinch.zoom * (dist / pinch.dist));
+      return;
+    }
+    if (!pan) return;
     const f = pan.frame;
     slot.focus = {
-      x: f.overflowX > 1 ? clamp01(pan.focus.x - (pt.x - pan.start.x) / f.overflowX) : pan.focus.x,
-      y: f.overflowY > 1 ? clamp01(pan.focus.y - (pt.y - pan.start.y) / f.overflowY) : pan.focus.y,
+      ...slot.focus,
+      x: Math.abs(f.overflowX) > 1 ? clamp01(pan.focus.x - (pt.x - pan.start.x) / f.overflowX) : pan.focus.x,
+      y: Math.abs(f.overflowY) > 1 ? clamp01(pan.focus.y - (pt.y - pan.start.y) / f.overflowY) : pan.focus.y,
     };
     renderCardSoon(slot.id);
   });
-  const endPan = () => {
-    if (!pan) return;
-    pan = null;
-    root.classList.remove('panning');
+  const endPointer = (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 1) {
+      // 두 손가락 중 하나를 떼면 남은 손가락으로 이어서 이동 (최신 크기 기준)
+      requestAnimationFrame(() => { if (pointers.size === 1) startPan([...pointers.values()][0]); });
+    }
+    if (!pointers.size) {
+      pan = null;
+      root.classList.remove('panning');
+    }
   };
-  canvas.addEventListener('pointerup', endPan);
-  canvas.addEventListener('pointercancel', endPan);
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('wheel', (e) => {
+    if (!inFrame(toCanvas(e))) return;
+    e.preventDefault();
+    setZoom((slot.focus.zoom ?? 1) * Math.exp(-e.deltaY * 0.0015));
+  }, { passive: false });
   canvas.addEventListener('dblclick', (e) => {
     if (!inFrame(toCanvas(e))) return;
     slot.focus = CENTER();
     renderCardSoon(slot.id);
   });
+  card.zoomInput.addEventListener('input', () => setZoom(Number(card.zoomInput.value) / 100));
   card.adjust.addEventListener('click', () => {
     card.adjusting = !card.adjusting;
     updateCard(card, slideOf());
@@ -685,6 +733,7 @@ function renderCardSoon(slotId) {
     if (!slide || !card) return;
     const { width, height } = currentSize();
     drawCard(card, slide, width, height, currentFonts());
+    updateCard(card, slide);
   });
 }
 
@@ -720,17 +769,26 @@ function updateCard(card, slide) {
   card.clear.hidden = !holdable || !slot.image;
   card.clear.disabled = loading;
   const f = card.imageFrame;
-  const canAdjust = Boolean(slot.image && f && (f.overflowX > 1 || f.overflowY > 1)) && !loading;
+  const canAdjust = Boolean(slot.image && f) && !loading;
+  card.zoomRow.hidden = !canAdjust;
+  if (canAdjust) {
+    const pct = Math.round((slot.focus.zoom ?? 1) * 100);
+    if (document.activeElement !== card.zoomInput) card.zoomInput.value = pct;
+    card.zoomOut.textContent = `${pct}%`;
+  }
   if (!canAdjust) card.adjusting = false;
   card.adjust.hidden = !canAdjust || !isTouchDevice();
   card.adjust.textContent = card.adjusting ? '완료' : '위치 조정';
   card.adjust.classList.toggle('active', card.adjusting);
   card.root.classList.toggle('adjusting', card.adjusting);
-  card.canvas.title = canAdjust && !isTouchDevice() ? '사진을 끌어서 위치 조정 · 더블클릭하면 가운데로' : '';
+  card.canvas.title = canAdjust && !isTouchDevice() ? '끌어서 위치 · 휠로 크기 조정 · 더블클릭하면 처음 상태로' : '';
 
   let msg = '';
   let cls = '';
+  const upscaled = Boolean(slot.image && card.imageFrame && slide.layout !== 'emphasis'
+    && (slot.focus.zoom ?? 1) > 1 && card.imageFrame.scale > UPSCALE_WARN);
   if (slot.status === 'error') { msg = `생성 실패: ${slot.error}`; cls = 'error'; }
+  else if (upscaled) { msg = '사진을 원본보다 크게 확대해서 화질이 떨어질 수 있어요.'; cls = 'warn'; }
   else if (slot.overflow) {
     if (slide.kind === 'body' && slide.layout === 'schedule') msg = '내용이 많아 글자를 최소 크기까지 줄였습니다. 항목이나 줄 수를 줄여주세요.';
     else if (slide.kind === 'body' && slide.layout === 'emphasis') msg = '글이 길어 글자를 작게 줄였습니다. 200자 안팎으로 맞춰주세요.';
