@@ -529,19 +529,48 @@ async function generate(targets) {
 
   const { width, height } = currentSize();
   const queue = [...targets];
+  let done = 0;
+  showLoader(targets.length);
   const worker = async () => {
     while (queue.length) {
       const slide = queue.shift();
       await generateOne(provider, slide, width, height);
+      done += 1;
+      updateLoader(done, targets.length);
       scheduleRender();
     }
   };
-  await Promise.all(Array.from({ length: Math.min(state.settings.concurrency, queue.length) }, worker));
+  try {
+    await Promise.all(Array.from({ length: Math.min(state.settings.concurrency, queue.length) }, worker));
+  } finally {
+    hideLoader();
+  }
 
   state.busy = false;
   const failed = targets.filter((s) => s.slot.status === 'error');
   if (failed.length) notify(`${failed.length}장 생성에 실패했습니다. 카드의 메시지를 확인하세요.`, 'error');
   scheduleRender();
+}
+
+// ── 생성 중 로딩 화면 ─────────────────────────
+
+const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function showLoader(total) {
+  updateLoader(0, total);
+  $('loader').hidden = false;
+  const video = $('loaderVideo');
+  if (!reduceMotion()) video.play().catch(() => { /* 자동 재생이 막히면 포스터 이미지만 표시 */ });
+}
+
+function updateLoader(done, total) {
+  $('loaderCount').textContent = `${done} / ${total}장 완료`;
+  $('loaderBar').style.width = `${total ? (done / total) * 100 : 0}%`;
+}
+
+function hideLoader() {
+  $('loader').hidden = true;
+  $('loaderVideo').pause();
 }
 
 async function generateOne(provider, slide, width, height) {
