@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202143510';
-import { fontStack } from './fonts.js?v=20261202143510';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202143550';
+import { fontStack } from './fonts.js?v=20261202143550';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -558,7 +558,7 @@ function drawSegments(ctx, font, segs, x, y, size, style) {
   }
 }
 
-function drawCta(ctx, W, H, s, fonts, { text, logo }) {
+function drawCta(ctx, W, H, s, fonts, { text, logo, account = '' }) {
   ctx.fillStyle = C.ctaBg;
   ctx.fillRect(0, 0, W, H);
   const font = fonts.title;
@@ -580,7 +580,7 @@ function drawCta(ctx, W, H, s, fonts, { text, logo }) {
   let logoW = 0;
   let logoH = 0;
   if (logo) {
-    logoH = 110 * s;
+    logoH = 190 * s;
     logoW = (logo.naturalWidth / logo.naturalHeight) * logoH;
     const maxLogoW = W * 0.5;
     if (logoW > maxLogoW) {
@@ -589,7 +589,12 @@ function drawCta(ctx, W, H, s, fonts, { text, logo }) {
     }
   }
   const gap = 80 * s;
-  const total = textH + (logo ? gap + logoH : 0);
+  // 계정 이름: 로고 아래 20px, 본문 폰트 40px (로고가 없으면 로고 자리에)
+  const acct = account.trim();
+  const acctSize = 40 * s;
+  const acctGap = logo ? 20 * s : 0;
+  const acctH = acct ? acctGap + acctSize * 1.2 : 0;
+  const total = textH + (logo || acct ? gap + logoH + acctH : 0);
   const top = (H - total) / 2;
 
   const showCta = addTextBox({
@@ -601,7 +606,25 @@ function drawCta(ctx, W, H, s, fonts, { text, logo }) {
   if (showCta) drawLines(ctx, fit, alignX(align.cta, m, W - m * 2), top, lineH, align.cta);
 
   if (logo) ctx.drawImage(logo, alignLeft(align.cta, m, W - m * 2, logoW), top + textH + gap, logoW, logoH);
-  else {
+  if (acct) {
+    // 본문 형광펜과 같은 띠를 깔아 그림 (릴스에서는 형광펜 칠하기 효과도 같이 적용)
+    const bf = fonts.body;
+    let size = acctSize;
+    setFont(ctx, bf, bf.weights.body, size, 0);
+    let w = ctx.measureText(acct).width;
+    if (w > W - m * 2) {
+      size *= (W - m * 2) / w;
+      setFont(ctx, bf, bf.weights.body, size, 0);
+      w = ctx.measureText(acct).width;
+    }
+    const acctFit = {
+      style: { font: bf, weight: bf.weights.body, boldWeight: bf.weights.body, size, tracking: 0 },
+      lines: [[{ text: acct, w, mark: true }]],
+    };
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = C.ctaText;
+    drawLines(ctx, acctFit, alignX(align.cta, m, W - m * 2), top + textH + gap + logoH + acctGap + (acctSize * 1.2 - size * 1.2) / 2, size * 1.2, align.cta);
+  } else if (!logo) {
     setFont(ctx, font, font.weights.heavy, 44 * s, 0.02);
     ctx.textAlign = align.cta;
     ctx.fillText(BRAND.name, alignX(align.cta, m, W - m * 2), top + textH + gap + 22 * s);
