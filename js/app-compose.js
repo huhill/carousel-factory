@@ -1,13 +1,13 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_MODEL } from './config.js?v=20261202162058';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202162058';
-import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261202162058';
-import { requestStructured } from './providers/openai-text.js?v=20261202162058';
-import { $, makeBody, saveDraft, slides, state } from './app-state.js?v=20261202162058';
-import { changed, notify } from './app-ui.js?v=20261202162058';
-import { toggleSettings } from './app-settings.js?v=20261202162058';
-import { updateActions } from './app-generate.js?v=20261202162058';
+import { MAX_BODY_COUNT, TEXT_MODEL } from './config.js?v=20261202171120';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202171120';
+import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261202171120';
+import { requestStructured } from './providers/openai-text.js?v=20261202171120';
+import { $, makeBody, saveDraft, slides, state } from './app-state.js?v=20261202171120';
+import { changed, notify } from './app-ui.js?v=20261202171120';
+import { toggleSettings } from './app-settings.js?v=20261202171120';
+import { updateActions } from './app-generate.js?v=20261202171120';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -61,11 +61,17 @@ export async function runCompose() {
       apiKey: state.apiKey, model: TEXT_MODEL.id, reasoning: TEXT_MODEL.reasoning, ...request,
     });
     const result = normalizeComposition(data);
-    if (!result.slides.length) throw new Error('본문을 만들지 못했습니다. 원문을 확인해주세요.');
+    const usd = usage
+      ? ((usage.input_tokens ?? 0) * TEXT_MODEL.price.input + (usage.output_tokens ?? 0) * TEXT_MODEL.price.output) / 1e6
+      : null;
+    if (usd != null) addSpend(usd);
+    // 원문 정보가 부족하면 카드는 그대로 두고 창에서 안내만
+    if (result.insufficient || !result.slides.length) {
+      throw new Error(`원문 정보가 부족해 카드를 만들지 않았어요. ${result.missing || '기사, 보도자료, 메모처럼 구체적인 내용이 담긴 글을 더 붙여넣어 주세요.'}`
+        + (usd != null ? ` (이번 요청 비용 ${formatKrw(usd)})` : ''));
+    }
     applyComposition(result);
-    if (usage) {
-      const usd = ((usage.input_tokens ?? 0) * TEXT_MODEL.price.input + (usage.output_tokens ?? 0) * TEXT_MODEL.price.output) / 1e6;
-      addSpend(usd);
+    if (usd != null) {
       notify(`카드 ${result.slides.length + 2}장과 캡션을 만들었습니다. (실사용 ${formatUsd(usd)} · ${formatKrw(usd)}) 글자를 눌러 다듬은 뒤 이미지를 생성하세요.`);
     }
     $('composeDialog').close();
