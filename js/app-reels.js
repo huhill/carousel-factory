@@ -5,10 +5,10 @@
 //  - 장 넘김: 페이드 / 밀기 / 없음, 카드 천천히 확대(켜기·끄기)
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { renderSlide } from './render.js?v=20261202114815';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202114815';
-import { notify } from './app-ui.js?v=20261202114815';
-import { downloadBlob } from './app-export.js?v=20261202114815';
+import { renderSlide } from './render.js?v=20261202123655';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202123655';
+import { notify } from './app-ui.js?v=20261202123655';
+import { downloadBlob } from './app-export.js?v=20261202123655';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 const W = 1080;

@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202114815';
-import { fontStack } from './fonts.js?v=20261202114815';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202123655';
+import { fontStack } from './fonts.js?v=20261202123655';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -108,6 +108,13 @@ function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
 
 // ── 슬라이드 ──────────────────────────────────
 
+/**
+ * 9:16 처럼 아주 긴 카드는 릴스·스토리로 쓰일 수 있어, 아래쪽 캡션·버튼 자리(1080 기준 약 380px)를 비움.
+ * 그 외 비율은 0 (지금 모양 그대로)
+ */
+const TALL_RATIO = 1.6;
+const tallBottom = (W, H, s) => (H / W > TALL_RATIO ? 380 * s : 0);
+
 function drawCover(ctx, W, H, s, fonts, { title, credit, image, focus }) {
   if (image) drawImageCover(ctx, image, 0, 0, W, H, focus, true);
   else drawPlaceholder(ctx, 0, 0, W, H, s, fonts.body);
@@ -132,7 +139,7 @@ function drawCover(ctx, W, H, s, fonts, { title, credit, image, focus }) {
     lineHeight: 1.28,
   });
   const lineH = fit.size * 1.28;
-  const top = H - m - fit.lines.length * lineH;
+  const top = H - m - tallBottom(W, H, s) - fit.lines.length * lineH;
 
   ctx.fillStyle = C.accent;
   ctx.fillRect(alignLeft(align.title, m, W - m * 2, 72 * s), top - 44 * s, 72 * s, 10 * s);
@@ -258,17 +265,20 @@ function drawCoverBox(ctx, W, H, s, fonts, { title, credit, image, focus }) {
 
 /** 반쪽 색면: 위 사진 + 아래 색 면 위에 제목 */
 function drawCoverSplit(ctx, W, H, s, fonts, { title, credit, image, focus }) {
-  const imgH = Math.round(H * (H / W > 1.1 ? 0.55 : 0.5));
+  // 9:16 은 사진을 조금 줄이고, 제목은 아래 캡션 자리 위의 색 면 가운데에 둠
+  const tall = tallBottom(W, H, s);
+  const imgH = Math.round(H * (tall ? 0.45 : H / W > 1.1 ? 0.55 : 0.5));
   paintCoverImage(ctx, s, fonts, image, focus, 0, 0, W, imgH);
   ctx.fillStyle = C.coverPanel;
   ctx.fillRect(0, imgH, W, H - imgH);
   const m = 88 * s;
+  const panelH = H - imgH - tall;
   const fit = fitCoverTitle(ctx, fonts, title, {
-    maxWidth: W - m * 2, maxHeight: H - imgH - m * 2 - 44 * s, maxLines: 3, size: 88 * s, minSize: 50 * s, lineHeight: 1.26,
+    maxWidth: W - m * 2, maxHeight: panelH - m * 2 - 44 * s, maxLines: 3, size: 88 * s, minSize: 50 * s, lineHeight: 1.26,
   });
   const lineH = fit.size * 1.26;
   const blockH = fit.lines.length * lineH;
-  const top = imgH + (H - imgH - (blockH + 44 * s)) / 2 + 44 * s;
+  const top = imgH + (panelH - (blockH + 44 * s)) / 2 + 44 * s;
   paintCoverTitle(ctx, fonts, fit, { title, m, w: W - m * 2, top, lineH, color: contrastText(C.coverPanel), s, bg: C.coverPanel });
   // 출처: 기본형 본문처럼 사진 아래 끝 바로 위
   drawCredit(ctx, W, s, credit, { bottom: imgH - CREDIT_STYLE.aboveImageBottom * s, m });
