@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202101305';
-import { fontStack } from './fonts.js?v=20261202101305';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202102337';
+import { fontStack } from './fonts.js?v=20261202102337';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -464,8 +464,9 @@ function drawCta(ctx, W, H, s, fonts, { text, logo }) {
 
 // ── 텍스트 ─────────────────────────────────────
 
-function setFont(ctx, font, weight, size, tracking) {
-  ctx.font = `${weight} ${size}px ${fontStack(font)}`;
+function setFont(ctx, font, weight, size, tracking, italic = false) {
+  // 한글 폰트엔 이탤릭 글꼴이 없어서 italic 이면 브라우저가 글자를 기울여 흉내 냄 (가짜 이탤릭)
+  ctx.font = `${italic ? 'italic ' : ''}${weight} ${size}px ${fontStack(font)}`;
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${(tracking * size).toFixed(2)}px`;
 }
 
@@ -559,26 +560,28 @@ function parseRich(text) {
   const runs = [];
   let bold = false;
   let mark = false;
+  let italic = false;
   let buf = '';
   for (let i = 0; i < text.length;) {
     const two = text.slice(i, i + 2);
-    if (two === '**' || two === '==') {
-      if (buf) runs.push({ text: buf, bold, mark });
+    if (two === '**' || two === '==' || two === '__') {
+      if (buf) runs.push({ text: buf, bold, mark, italic });
       buf = '';
       if (two === '**') bold = !bold;
-      else mark = !mark;
+      else if (two === '==') mark = !mark;
+      else italic = !italic;
       i += 2;
       continue;
     }
     buf += text[i];
     i += 1;
   }
-  if (buf) runs.push({ text: buf, bold, mark });
+  if (buf) runs.push({ text: buf, bold, mark, italic });
   return runs;
 }
 
 /** 꾸밈 표시를 뺀 순수 글자 (글자 수 세기 등) */
-export const plainText = (text) => text.replace(/\*\*|==/g, '');
+export const plainText = (text) => text.replace(/\*\*|==|__/g, '');
 
 /**
  * 어절(띄어쓰기) 단위로 줄바꿈. 한 어절이 너무 길면 글자 단위로 자름.
@@ -586,11 +589,11 @@ export const plainText = (text) => text.replace(/\*\*|==/g, '');
  */
 function wrapRich(ctx, text, maxWidth, style) {
   const measure = (piece) => {
-    setFont(ctx, style.font, piece.bold ? style.boldWeight : style.weight, style.size, style.tracking);
+    setFont(ctx, style.font, piece.bold ? style.boldWeight : style.weight, style.size, style.tracking, piece.italic);
     return ctx.measureText(piece.text).width;
   };
   const piece = (text, from) => {
-    const p = { text, bold: from.bold, mark: from.mark };
+    const p = { text, bold: from.bold, mark: from.mark, italic: from.italic };
     p.w = measure(p);
     return p;
   };
@@ -713,7 +716,7 @@ function drawLines(ctx, fit, x, top, lineH, align) {
     // 2) 글자
     cx = startX;
     for (const p of line) {
-      setFont(ctx, style.font, p.bold ? style.boldWeight : style.weight, style.size, style.tracking);
+      setFont(ctx, style.font, p.bold ? style.boldWeight : style.weight, style.size, style.tracking, p.italic);
       ctx.fillStyle = p.mark ? markText : baseColor;
       ctx.fillText(p.text, cx, cy);
       cx += p.w;

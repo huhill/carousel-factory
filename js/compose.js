@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261202101305';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261202102337';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -76,7 +76,7 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule })
     `- 말투: ${toneGuide}.`,
     '- 원문에 없는 사실, 날짜, 숫자, 이름, 혜택을 지어내지 않는다. 모르면 쓰지 않는다.',
     '- 같은 내용을 여러 장에 반복하지 않는다.',
-    '- 강조 표시(==, **)나 마크다운 기호(# 제목 등)는 타이틀·본문·CTA 에 쓰지 않는다. 강조는 사용자가 직접 한다. 단, schedule 의 value 안에서 꼭 강조할 이름만 **이름** 으로 감쌀 수 있다.',
+    '- 강조 표시(==, **, __)나 마크다운 기호(# 제목 등)는 타이틀·본문·CTA 에 쓰지 않는다. 강조는 사용자가 직접 한다. 단, schedule 의 value 안에서 꼭 강조할 이름만 **이름** 으로 감쌀 수 있다.',
   ].join('\n');
 
   return {

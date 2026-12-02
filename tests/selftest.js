@@ -57,6 +57,9 @@ const SCENARIOS = {
 
 // ── iframe 로 앱 띄우기 ──
 async function openApp(state) {
+  // 실제 마우스 포인터가 검사 화면 위에 있으면 :hover 스타일이 섞이므로 포인터 입력을 막음
+  // (검사 동작은 스크립트로 직접 이벤트를 보내서 영향 없음)
+  frame.style.pointerEvents = 'none';
   localStorage.clear();
   localStorage.setItem('cardnews.draft.v1', JSON.stringify(state));
   frame.src = `../index.html?selftest=${Date.now()}`;

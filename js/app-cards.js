@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202101305';
-import { formatKrw, formatUsd } from './pricing.js?v=20261202101305';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202101305';
-import { loadGlyphs } from './fonts.js?v=20261202101305';
+import { BRAND, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202102337';
+import { formatKrw, formatUsd } from './pricing.js?v=20261202102337';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202102337';
+import { loadGlyphs } from './fonts.js?v=20261202102337';
 import {
   $,
   canHoldImage,
@@ -22,12 +22,12 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261202101305';
-import { changed, notify } from './app-ui.js?v=20261202101305';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202101305';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261202101305';
-import { generate, updateActions } from './app-generate.js?v=20261202101305';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202101305';
+} from './app-state.js?v=20261202102337';
+import { changed, notify } from './app-ui.js?v=20261202102337';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202102337';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261202102337';
+import { generate, updateActions } from './app-generate.js?v=20261202102337';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202102337';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -76,6 +76,7 @@ export function createCard(slot) {
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.5v5a3.5 3.5 0 0 0 7 0v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect class="fmt-bar" x="2" y="12.2" width="12" height="2.6" rx="1.2"/></svg>
         </button>
         <button type="button" class="ghost icon tool fmt-btn fmt-bold" data-fmt="**" title="굵게 (Ctrl+B)" aria-label="굵게">B</button>
+        <button type="button" class="ghost icon tool fmt-btn fmt-italic" data-fmt="__" title="기울임 (Ctrl+I) · 한글은 글자를 기울여 흉내 냄" aria-label="기울임">I</button>
       </span>
       <span class="tools-spacer"></span>
       <button type="button" class="ghost icon tool" data-act="remove" title="이 장 삭제" aria-label="이 장 삭제">✕</button>
@@ -199,6 +200,7 @@ export function createCard(slot) {
     }
     const mod = e.ctrlKey || e.metaKey;
     if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); applyFormat('**'); }
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'i') { e.preventDefault(); applyFormat('__'); }
     if (mod && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); applyFormat('=='); }
   });
 
