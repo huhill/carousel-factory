@@ -6,10 +6,10 @@
 //  - 형광펜 칠하기: 장이 자리 잡으면 형광펜이 왼쪽부터 순서대로 칠해짐(켜기·끄기). 하나하나 이즈 인·아웃
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { renderSlide } from './render.js?v=20261202140033';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202140033';
-import { notify } from './app-ui.js?v=20261202140033';
-import { downloadBlob } from './app-export.js?v=20261202140033';
+import { renderSlide } from './render.js?v=20261202143510';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202143510';
+import { notify } from './app-ui.js?v=20261202143510';
+import { downloadBlob } from './app-export.js?v=20261202143510';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 const W = 1080;
@@ -20,6 +20,8 @@ const TRANSITION = 0.45;   // 장 넘김 시간(초)
 const ZOOM = 0.035;        // 한 장 동안 커지는 비율
 const MARK_TIME = 0.6;     // 형광펜 하나 칠하는 시간(초)
 const MARK_DELAY = 0.25;   // 장이 자리 잡은 뒤 칠하기 시작까지(초)
+const MARK_STAGGER = 0.25; // 다음 형광펜이 출발하는 간격(초). 앞 것이 다 칠해지기 전에 겹쳐 출발
+const MARK_TAIL = 0.4;     // 다 칠한 뒤 넘어가기 전까지 보여주는 시간(초)
 // 릴스 화면에서 인스타 UI가 덮는 대략적인 영역 (1080×1920 기준, 미리보기에만 표시)
 const UI_TOP = 220;
 const UI_BOTTOM = 380;
@@ -70,11 +72,14 @@ function options() {
   };
 }
 
-function updateReelsSummary() {
+function updateReelsSummary(scene = null) {
   const count = slides().length;
   const { duration } = options();
   const full = isFullScreen();
-  $('reelsSummary').textContent = `${count}장 × ${duration}초 = 약 ${Math.round(count * duration)}초 · 1080×1920 · 소리 없음`;
+  const total = scene ? scene.total : count * duration;
+  const extra = scene ? scene.lens.filter((l) => l > duration).length : 0;
+  $('reelsSummary').textContent = `${count}장 × ${duration}초 = 약 ${Math.round(total)}초`
+    + (extra ? ` (형광펜 많은 ${extra}장은 조금 길게)` : '') + ' · 1080×1920 · 소리 없음';
   $('reelsMode').textContent = full
     ? '9:16 카드라 화면을 꽉 채웁니다. 위·아래 빗금 부분은 인스타 계정명·캡션에 가려질 수 있어요.'
     : '카드를 화면 가운데에 놓고 남는 곳은 흐린 배경으로 채웁니다. 9:16(1080×1920)으로 만들면 화면을 꽉 채워요.';
@@ -119,15 +124,22 @@ function renderCards(full, marker) {
 function cardAt(scene, i, local) {
   const card = scene.cards[i];
   if (!card.marks) return card.final;
-  const start = (i > 0 && scene.transition !== 'none' ? TRANSITION : 0) + MARK_DELAY;
-  // 형광펜이 많으면 장 안에 다 칠해지도록 하나당 시간을 줄임
-  const per = Math.min(MARK_TIME, Math.max(0.15, (scene.duration - start - 0.4) / card.marks));
-  const t = (local - start) / per;
+  // 형광펜마다 MARK_STAGGER 간격으로 겹쳐 출발, 하나하나는 항상 MARK_TIME 동안 이즈 인·아웃으로 칠해짐
+  const t = local - markStart(scene, i);
   if (t <= 0) return card.blank;
-  if (t >= card.marks) return card.final;
-  // 형광펜 하나하나는 천천히 출발 → 가운데서 가장 빠르게 → 끝에서 부드럽게 멈춤
-  const k = Math.floor(t);
-  return card.redraw(k + easeMark(t - k));
+  if (t >= MARK_STAGGER * (card.marks - 1) + MARK_TIME) return card.final;
+  return card.redraw((k) => easeMark(Math.min(1, Math.max(0, (t - k * MARK_STAGGER) / MARK_TIME))));
+}
+
+/** 장 시작부터 형광펜을 칠하기 시작하는 시점(초) */
+const markStart = (scene, i) => (i > 0 && scene.transition !== 'none' ? TRANSITION : 0) + MARK_DELAY;
+
+/** 장마다 보여줄 시간: 기본은 고른 시간, 형광펜이 다 칠해지기에 모자라면 그 장만 늘림 */
+function cardLength(scene, i) {
+  const { marks } = scene.cards[i];
+  if (!marks) return scene.duration;
+  const need = markStart(scene, i) + MARK_STAGGER * (marks - 1) + MARK_TIME + MARK_TAIL;
+  return Math.max(scene.duration, Math.ceil(need * 10) / 10);
 }
 
 /** 카드를 크게 키워 흐리게 깐 배경 */
@@ -189,31 +201,31 @@ function drawBack(ctx, scene, i, alpha = 1) {
 
 /** t 초 시점의 화면 그리기 */
 function drawFrame(ctx, scene, t) {
-  const { cards, duration, transition, zoom } = scene;
-  const n = cards.length;
-  const i = Math.min(n - 1, Math.floor(t / duration));
-  const local = t - i * duration;
-  const z = (l) => (zoom ? 1 + ZOOM * Math.min(1, Math.max(0, l / duration)) : 1);
+  const { cards, transition, zoom, starts, lens } = scene;
+  let i = cards.length - 1;
+  while (i > 0 && t < starts[i]) i -= 1;
+  const local = t - starts[i];
+  const z = (l, k) => (zoom ? 1 + ZOOM * Math.min(1, Math.max(0, l / lens[k])) : 1);
   const inTransition = i > 0 && transition !== 'none' && local < TRANSITION;
 
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
   if (!inTransition) {
     drawBack(ctx, scene, i);
-    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local) });
+    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local, i) });
     return;
   }
   const p = ease(local / TRANSITION);
-  const prevLocal = duration + local; // 앞 장은 계속 확대되던 흐름 그대로
+  const prevLocal = lens[i - 1] + local; // 앞 장은 계속 확대되던 흐름 그대로
   drawBack(ctx, scene, i - 1);
   drawBack(ctx, scene, i, p);
   if (transition === 'fade') {
     // 꽉 채우기는 앞 장을 그대로 두고 새 장을 겹쳐 올림 (가운데 놓기는 카드끼리 교차)
-    drawCard(ctx, scene, cards[i - 1].final, { zoom: z(prevLocal), alpha: scene.full ? 1 : 1 - p });
-    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local), alpha: p });
+    drawCard(ctx, scene, cards[i - 1].final, { zoom: z(prevLocal, i - 1), alpha: scene.full ? 1 : 1 - p });
+    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local, i), alpha: p });
   } else {
-    drawCard(ctx, scene, cards[i - 1].final, { zoom: z(prevLocal), offsetX: -W * p });
-    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local), offsetX: W * (1 - p) });
+    drawCard(ctx, scene, cards[i - 1].final, { zoom: z(prevLocal, i - 1), offsetX: -W * p });
+    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local, i), offsetX: W * (1 - p) });
   }
 }
 
@@ -222,6 +234,9 @@ function buildScene() {
   const full = isFullScreen();
   const cards = renderCards(full, opts.marker);
   const scene = { ...opts, full, cards, backdrops: full ? [] : cards.map((c) => makeBackdrop(c.final)) };
+  scene.lens = cards.map((_, i) => cardLength(scene, i));
+  scene.starts = scene.lens.map((_, i) => scene.lens.slice(0, i).reduce((a, b) => a + b, 0));
+  scene.total = scene.lens.reduce((a, b) => a + b, 0);
   if (!full) {
     const { width, height } = cards[0].final;
     const fit = Math.min((W * FIT_W) / width, SAFE_H / height);
@@ -238,7 +253,8 @@ function drawPreview() {
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   const scene = buildScene();
-  drawFrame(ctx, scene, scene.duration - 0.1); // 첫 장 끝무렵 (형광펜까지 다 칠해진 모습)
+  drawFrame(ctx, scene, scene.lens[0] - 0.1); // 첫 장 끝무렵 (형광펜까지 다 칠해진 모습)
+  updateReelsSummary(scene);
   ctx.save();
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
   ctx.fillRect(0, 0, W, UI_TOP);
@@ -297,7 +313,7 @@ export async function makeReel(onProgress = () => {}) {
   if (!config) throw new Error('이 브라우저에서 H.264 영상 인코딩을 쓸 수 없어요. PC의 최신 Chrome이나 Edge를 써주세요.');
 
   const scene = buildScene();
-  const total = Math.round(scene.cards.length * scene.duration * FPS);
+  const total = Math.round(scene.total * FPS);
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
