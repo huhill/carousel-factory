@@ -103,6 +103,11 @@ async function hashCards(win) {
   return out;
 }
 
+function vboxOff(doc, win) {
+  const v = doc.getElementById('reelsVoice');
+  if (v?.checked) { v.checked = false; v.dispatchEvent(new win.Event('change')); }
+}
+
 // ── 가짜 OpenAI 응답 ──
 function mockOpenAI(win) {
   win.__calls = [];
@@ -111,6 +116,9 @@ function mockOpenAI(win) {
     const u = String(url);
     if (!u.includes('api.openai.com')) return real(url, opts);
     win.__calls.push(u.split('/v1/')[1]);
+    if (u.includes('/realtime/client_secrets')) {
+      return new win.Response(JSON.stringify({ value: 'ek_test', expires_at: 0 }), { status: 200 });
+    }
     if (u.includes('/responses')) {
       const data = {
         title: '테스트 타이틀', cta: '테스트 CTA',
@@ -409,6 +417,70 @@ const CHECKS = [
     await settle(win, 300);
     const undone = canvas.toDataURL() !== before;
     return `붙음=${shown && drawn} 이동=${movedOk} 커짐=${bigger} 삭제=${removed} 되돌리기=${undone}`;
+  }],
+  ['릴스 음성 (가짜 응답)', async (win, doc) => {
+    // 가짜 Realtime 서버: 대본을 그대로 읽은 것처럼 1초짜리 소리 + 읽은 문장을 돌려줌
+    const OrigWS = win.WebSocket;
+    const sockets = [];
+    win.WebSocket = class {
+      constructor(url, protocols) {
+        sockets.push({ url, protocols });
+        setTimeout(() => this.onmessage?.({ data: JSON.stringify({ type: 'session.created' }) }), 5);
+      }
+      send(raw) {
+        const msg = JSON.parse(raw);
+        if (msg.type === 'conversation.item.create') this.text = msg.item.content[0].text.replace(/^\[대본\]\s*/, '');
+        if (msg.type !== 'response.create') return;
+        const pcm = new Int16Array(24000);
+        for (let i = 0; i < pcm.length; i++) pcm[i] = Math.round(Math.sin(i / 10) * 8000);
+        let bin = '';
+        const bytes = new Uint8Array(pcm.buffer);
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        const emit = (o) => this.onmessage?.({ data: JSON.stringify(o) });
+        setTimeout(() => {
+          emit({ type: 'response.output_audio.delta', delta: win.btoa(bin) });
+          emit({ type: 'response.output_audio_transcript.done', transcript: this.text });
+          emit({ type: 'response.done', response: { status: 'completed', usage: { input_tokens: 200, output_tokens: 600, output_token_details: { audio_tokens: 550, text_tokens: 50 } } } });
+        }, 5);
+      }
+      close() {}
+    };
+    let saved = null;
+    const origClick = win.HTMLAnchorElement.prototype.click;
+    const origCreate = win.URL.createObjectURL;
+    const blobs = new Map();
+    win.URL.createObjectURL = (b) => { const u = origCreate.call(win.URL, b); blobs.set(u, b); return u; };
+    win.HTMLAnchorElement.prototype.click = function click() { saved = { name: this.download, blob: blobs.get(this.href) }; };
+    try {
+      doc.getElementById('reelsOpen').click();
+      doc.getElementById('reelsDuration').value = '2';
+      doc.getElementById('reelsDuration').dispatchEvent(new win.Event('change'));
+      const vbox = doc.getElementById('reelsVoice');
+      vbox.checked = true;
+      vbox.dispatchEvent(new win.Event('change'));
+      const rows = doc.querySelectorAll('.voice-row').length;
+      const make = doc.getElementById('voiceMake');
+      const before = make.textContent.replace(/약 [\d,]+원/, '약 N원');
+      make.click();
+      for (let i = 0; i < 200 && make.textContent !== '음성 준비 완료'; i++) await sleep(50);
+      const ready = doc.querySelectorAll('.voice-status.ready').length;
+      doc.getElementById('reelsRun').click();
+      for (let i = 0; i < 1600 && !saved && doc.getElementById('reelsError').hidden; i++) await sleep(50);
+      if (!saved) return `FAIL: ${doc.getElementById('reelsError').textContent || '시간 초과'}`;
+      const buf = new Uint8Array(await saved.blob.arrayBuffer());
+      let hasAac = false;
+      for (let i = 0; i < buf.length - 4 && !hasAac; i++) {
+        if (buf[i] === 0x6d && buf[i + 1] === 0x70 && buf[i + 2] === 0x34 && buf[i + 3] === 0x61) hasAac = true;
+      }
+      const auth = sockets[0]?.protocols?.[1] ?? '';
+      return `rows=${rows} ${before} → ready=${ready} ws=${sockets.length} auth=${auth} aac=${hasAac}`;
+    } finally {
+      vboxOff(doc, win);
+      win.WebSocket = OrigWS;
+      win.HTMLAnchorElement.prototype.click = origClick;
+      win.URL.createObjectURL = origCreate;
+      if (doc.getElementById('reelsDialog').open) doc.getElementById('reelsDialog').close();
+    }
   }],
   ['ZIP 다운로드', async (win, doc) => {
     let saved = null;

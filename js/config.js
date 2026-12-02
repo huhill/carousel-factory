@@ -190,3 +190,38 @@ export const TEXT_MODEL = {
 // xhigh / max 는 추정치가 없어 첫 생성 후부터 표시됩니다.
 export const PRICE_ESTIMATE = { low: 0.006, medium: 0.041, high: 0.165 };
 export const USD_KRW = 1400;
+
+// 릴스 음성(TTS): OpenAI Realtime API 로 글을 그대로 읽게 함 (기존 TTS 모델은 2027-01-06 종료 예정)
+// 가격: 1M 토큰당 달러 (2026-12 공식 가격표 기준)
+export const VOICE_MODEL = {
+  id: 'gpt-realtime-2.1-mini',
+  price: { audioOut: 20, textIn: 0.6, textOut: 2.4 },
+  // 미리 보는 예상 비용: 1분 읽기 ≈ 3,000 출력 토큰으로 어림
+  tokensPerSec: 50,
+  charsPerSec: 6.5, // 한국어 낭독 속도 어림 (공백 포함 글자/초)
+};
+export const VOICES = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'];
+// 목소리 이름(국립국어원 외래어 표기)과 짧은 꼬리표. 성별·높낮이는 샘플 음높이 측정 기준
+export const VOICE_LABELS = {
+  marin: { name: '마린', tags: ['여성', '부드러움', '중간톤'] },
+  cedar: { name: '시더', tags: ['남성', '안정적', '중간톤'] },
+  alloy: { name: '앨로이', tags: ['중성적', '담백함', '균형'] },
+  ash: { name: '애시', tags: ['남성', '또렷함', '낮은톤'] },
+  ballad: { name: '발라드', tags: ['중성적', '감성적', '부드러움'] },
+  coral: { name: '코럴', tags: ['여성', '따뜻함', '밝음'] },
+  echo: { name: '에코', tags: ['남성', '차분함', '낮은톤'] },
+  sage: { name: '세이지', tags: ['여성', '맑음', '높은톤'] },
+  shimmer: { name: '시머', tags: ['여성', '차분함', '낮은톤'] },
+  verse: { name: '버스', tags: ['남성', '표현력', '높은톤'] },
+};
+// 말투 선택지 (id 는 샘플 파일 이름에 쓰임)
+export const VOICE_STYLES = [
+  { id: 'calm', label: '차분한 아나운서', text: '차분하고 또렷한 한국어 아나운서 톤, 자연스러운 속도' },
+  { id: 'friendly', label: '밝고 친근하게', text: '밝고 친근한 말투, 미소 띤 듯 따뜻하게, 자연스러운 속도' },
+  { id: 'promo', label: '활기찬 홍보·광고', text: '활기차고 힘 있는 홍보 내레이션 톤, 또렷하고 약간 빠르게' },
+  { id: 'story', label: '다정한 책 소개 낭독', text: '다정하고 부드러운 낭독 톤, 책을 소개하듯 여유 있게' },
+  { id: 'docu', label: '진지한 다큐멘터리', text: '진지하고 묵직한 다큐멘터리 내레이션 톤, 차분하고 낮게' },
+  { id: 'snappy', label: '빠르고 경쾌한 릴스', text: '빠르고 경쾌한 숏폼 릴스 톤, 리듬감 있게 통통 튀게' },
+];
+export const VOICE_STYLE_DEFAULT = VOICE_STYLES[0].text;
+export const VOICE_SAMPLE_TEXT = '안녕하세요, 카드뉴스 공장입니다. 오늘의 추천 책을 소개해 드릴게요.';
