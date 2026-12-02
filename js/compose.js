@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261202135345';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261202135739';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -89,6 +89,9 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule })
     `- 말투: ${toneGuide}.`,
     '- 원문에 없는 사실, 날짜, 숫자, 이름, 혜택을 지어내지 않는다. 모르면 쓰지 않는다.',
     '- 같은 내용을 여러 장에 반복하지 않는다.',
+    '- 제목 표기는 국립국어원 문장 부호 규정을 따른다: 책 제목·신문 이름은 겹화살괄호 《 》(예: 《정의란 무엇인가》, 《한겨레》), '
+      + '소제목·장 제목, 노래·그림·영화·공연 등 예술 작품의 제목, 상호·법률·규정 이름은 홑화살괄호 〈 〉(예: 〈별 헤는 밤〉, 〈기생충〉). '
+      + '원문에서 제목을 『 』, 「 」, 따옴표로 묶었더라도 이 기준으로 바꾼다(말을 옮긴 인용문의 따옴표는 그대로 둔다). 타이틀·본문·CTA·캡션 모두 같은 기준 (해시태그에는 괄호를 쓰지 않는다).',
     '- 강조 표시(==, **, __)나 마크다운 기호(# 제목 등)는 타이틀·본문·CTA 에 쓰지 않는다. 강조는 사용자가 직접 한다. 단, schedule 의 value 안에서 꼭 강조할 이름만 **이름** 으로 감쌀 수 있다.',
   ].join('\n');
 
