@@ -383,6 +383,7 @@ button.fmt-btn svg { width: 14px; height: 14px; }
 .reels-preview { width: 220px; height: auto; aspect-ratio: 9 / 16; border-radius: 12px; background: #111; }
 .reels-options { display: flex; flex-direction: column; gap: 8px; }
 .reels-options .field { margin: 0; }
+.reels-mode.warn { color: var(--warn); font-weight: 700; }
 .reels-progress { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; }
 .reels-progress .loader-bar { flex: 1; }
 button.reels-open { border-color: var(--accent); color: var(--accent); }

@@ -1,23 +1,26 @@
 // 슬라이드형 릴스: 지금 카드들을 9:16(1080×1920) 영상으로 이어 붙여 MP4로 내보냄 (PC 전용)
-//  - 카드는 4:5(1080×1350)로 다시 그려 화면 가운데에 놓고, 뒤에는 같은 카드를 흐리게 깔아 채움
+//  - 카드 사이즈가 9:16 이면 카드가 화면을 꽉 채움
+//  - 그 외 사이즈(4:5, 1:1 …)는 카드를 화면 가운데에 놓고, 뒤에는 같은 카드를 흐리게 깔아 채움
 //    (릴스 화면 위·아래의 계정명·캡션 영역에 글자가 가려지지 않도록 여백을 둠)
 //  - 장 넘김: 페이드 / 밀기 / 없음, 카드 천천히 확대(켜기·끄기)
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { renderSlide } from './render.js?v=20261202114041';
-import { $, currentFonts, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202114041';
-import { notify } from './app-ui.js?v=20261202114041';
-import { downloadBlob } from './app-export.js?v=20261202114041';
+import { renderSlide } from './render.js?v=20261202114815';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202114815';
+import { notify } from './app-ui.js?v=20261202114815';
+import { downloadBlob } from './app-export.js?v=20261202114815';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 const W = 1080;
 const H = 1920;
-const CARD_W = 1080;
-const CARD_H = 1350;
-const CARD_SCALE = 0.92;   // 화면 폭 대비 카드 크기 (위아래 약 340px 여백)
+const FIT_W = 0.92;        // 카드를 가운데 놓을 때 최대 폭 (화면 폭 대비)
 const FPS = 30;
 const TRANSITION = 0.45;   // 장 넘김 시간(초)
 const ZOOM = 0.035;        // 한 장 동안 커지는 비율
+// 릴스 화면에서 인스타 UI가 덮는 대략적인 영역 (1080×1920 기준, 미리보기에만 표시)
+const UI_TOP = 220;
+const UI_BOTTOM = 380;
+const SAFE_H = H - UI_TOP - UI_BOTTOM; // 카드를 가운데 놓을 때는 이 사이에 들어가게 함
 
 let running = false;
 let cancelled = false;
@@ -25,13 +28,19 @@ let cancelled = false;
 /** 휴대폰·좁은 화면에서는 영상 만들기를 막음 */
 export const isMobileLike = () => isTouchDevice() || window.innerWidth < 860;
 
+/** 카드 사이즈가 9:16 이면 화면을 꽉 채움 */
+const isFullScreen = () => {
+  const { width, height } = currentSize();
+  return Math.abs(width / height - W / H) < 0.01;
+};
+
 export function initReels() {
   $('reelsOpen').addEventListener('click', openReels);
   $('reelsClose').addEventListener('click', () => { if (!running) $('reelsDialog').close(); });
   $('reelsRun').addEventListener('click', runReels);
   $('reelsCancel').addEventListener('click', () => { cancelled = true; });
   for (const id of ['reelsDuration', 'reelsTransition', 'reelsZoom']) {
-    $(id).addEventListener('change', updateReelsSummary);
+    $(id).addEventListener('change', () => { updateReelsSummary(); drawPreview(); });
   }
 }
 
@@ -60,19 +69,27 @@ function options() {
 function updateReelsSummary() {
   const count = slides().length;
   const { duration } = options();
+  const full = isFullScreen();
   $('reelsSummary').textContent = `${count}장 × ${duration}초 = 약 ${Math.round(count * duration)}초 · 1080×1920 · 소리 없음`;
+  $('reelsMode').textContent = full
+    ? '9:16 카드라 화면을 꽉 채웁니다. 위·아래 빗금 부분은 인스타 계정명·캡션에 가려질 수 있어요.'
+    : '카드를 화면 가운데에 놓고 남는 곳은 흐린 배경으로 채웁니다. 9:16(1080×1920)으로 만들면 화면을 꽉 채워요.';
+  $('reelsMode').classList.toggle('warn', full);
 }
 
 // ── 장면 준비 ──────────────────────────────────
 
-/** 카드들을 4:5 로 다시 그림 (지금 화면과 같은 설정) */
-function renderCards() {
+/** 카드들을 그림. 꽉 채우기면 1080×1920, 아니면 폭 1080 기준으로 지금 비율 그대로 */
+function renderCards(full) {
   const fonts = currentFonts();
   const colors = effectiveColors();
+  const size = currentSize();
+  const width = W;
+  const height = full ? H : Math.round((W * size.height) / size.width);
   return slides().map((slide) => {
     const c = document.createElement('canvas');
     renderSlide(c, slide, {
-      width: CARD_W, height: CARD_H, logo: state.logo, bodyImages: usesImage(slide), fonts,
+      width, height, logo: state.logo, bodyImages: usesImage(slide), fonts,
       align: state.settings.align, colors,
     });
     return c;
@@ -98,13 +115,21 @@ function makeBackdrop(card) {
 
 const ease = (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 
-function drawCard(ctx, card, { offsetX = 0, zoom = 1, alpha = 1 }) {
-  const w = CARD_W * CARD_SCALE * zoom;
-  const h = CARD_H * CARD_SCALE * zoom;
-  const x = (W - w) / 2 + offsetX;
-  const y = (H - h) / 2;
+function drawCard(ctx, scene, card, { offsetX = 0, zoom = 1, alpha = 1 }) {
   ctx.save();
   ctx.globalAlpha = alpha;
+  if (scene.full) {
+    // 화면 전체: 확대는 가운데 기준으로 살짝 잘라내며 커짐
+    const w = W * zoom;
+    const h = H * zoom;
+    ctx.drawImage(card, (W - w) / 2 + offsetX, (H - h) / 2, w, h);
+    ctx.restore();
+    return;
+  }
+  const w = scene.cardW * zoom;
+  const h = scene.cardH * zoom;
+  const x = (W - w) / 2 + offsetX;
+  const y = UI_TOP + (SAFE_H - h) / 2;
   ctx.shadowColor = 'rgba(0,0,0,0.35)';
   ctx.shadowBlur = 40;
   ctx.shadowOffsetY = 12;
@@ -118,48 +143,84 @@ function drawCard(ctx, card, { offsetX = 0, zoom = 1, alpha = 1 }) {
   ctx.restore();
 }
 
+function drawBack(ctx, scene, i, alpha = 1) {
+  if (scene.full) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(scene.backdrops[i], 0, 0);
+  ctx.restore();
+}
+
 /** t 초 시점의 화면 그리기 */
 function drawFrame(ctx, scene, t) {
-  const { cards, backdrops, duration, transition, zoom } = scene;
+  const { cards, duration, transition, zoom } = scene;
   const n = cards.length;
   const i = Math.min(n - 1, Math.floor(t / duration));
   const local = t - i * duration;
   const z = (l) => (zoom ? 1 + ZOOM * Math.min(1, Math.max(0, l / duration)) : 1);
   const inTransition = i > 0 && transition !== 'none' && local < TRANSITION;
 
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
   if (!inTransition) {
-    ctx.drawImage(backdrops[i], 0, 0);
-    drawCard(ctx, cards[i], { zoom: z(local) });
+    drawBack(ctx, scene, i);
+    drawCard(ctx, scene, cards[i], { zoom: z(local) });
     return;
   }
   const p = ease(local / TRANSITION);
   const prevLocal = duration + local; // 앞 장은 계속 확대되던 흐름 그대로
-  ctx.drawImage(backdrops[i - 1], 0, 0);
-  ctx.save();
-  ctx.globalAlpha = p;
-  ctx.drawImage(backdrops[i], 0, 0);
-  ctx.restore();
+  drawBack(ctx, scene, i - 1);
+  drawBack(ctx, scene, i, p);
   if (transition === 'fade') {
-    drawCard(ctx, cards[i - 1], { zoom: z(prevLocal), alpha: 1 - p });
-    drawCard(ctx, cards[i], { zoom: z(local), alpha: p });
+    // 꽉 채우기는 앞 장을 그대로 두고 새 장을 겹쳐 올림 (가운데 놓기는 카드끼리 교차)
+    drawCard(ctx, scene, cards[i - 1], { zoom: z(prevLocal), alpha: scene.full ? 1 : 1 - p });
+    drawCard(ctx, scene, cards[i], { zoom: z(local), alpha: p });
   } else {
-    drawCard(ctx, cards[i - 1], { zoom: z(prevLocal), offsetX: -W * p });
-    drawCard(ctx, cards[i], { zoom: z(local), offsetX: W * (1 - p) });
+    drawCard(ctx, scene, cards[i - 1], { zoom: z(prevLocal), offsetX: -W * p });
+    drawCard(ctx, scene, cards[i], { zoom: z(local), offsetX: W * (1 - p) });
   }
 }
 
 function buildScene() {
   const opts = options();
-  const cards = renderCards();
-  return { ...opts, cards, backdrops: cards.map(makeBackdrop) };
+  const full = isFullScreen();
+  const cards = renderCards(full);
+  const scene = { ...opts, full, cards, backdrops: full ? [] : cards.map(makeBackdrop) };
+  if (!full) {
+    const fit = Math.min((W * FIT_W) / cards[0].width, SAFE_H / cards[0].height);
+    scene.cardW = cards[0].width * fit;
+    scene.cardH = cards[0].height * fit;
+  }
+  return scene;
 }
 
+/** 미리보기: 첫 장면 + 인스타 UI가 덮는 영역(빗금) 표시 */
 function drawPreview() {
   const canvas = $('reelsPreview');
   canvas.width = W;
   canvas.height = H;
+  const ctx = canvas.getContext('2d');
   const scene = buildScene();
-  drawFrame(canvas.getContext('2d'), scene, Math.min(scene.duration * 0.5, 1));
+  drawFrame(ctx, scene, Math.min(scene.duration * 0.5, 1));
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillRect(0, 0, W, UI_TOP);
+  ctx.fillRect(0, H - UI_BOTTOM, W, UI_BOTTOM);
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  for (let x = -H; x < W + H; x += 48) {
+    ctx.moveTo(x, 0); ctx.lineTo(x + UI_TOP, UI_TOP);
+    ctx.moveTo(x, H - UI_BOTTOM); ctx.lineTo(x + UI_BOTTOM, H);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.font = '700 40px "Noto Sans KR", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('인스타 UI 자리', W / 2, UI_TOP / 2);
+  ctx.fillText('캡션·버튼 자리', W / 2, H - UI_BOTTOM / 2);
+  ctx.restore();
 }
 
 // ── 영상 만들기 ────────────────────────────────
