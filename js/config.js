@@ -190,3 +190,15 @@ export const TEXT_MODEL = {
 // xhigh / max 는 추정치가 없어 첫 생성 후부터 표시됩니다.
 export const PRICE_ESTIMATE = { low: 0.006, medium: 0.041, high: 0.165 };
 export const USD_KRW = 1400;
+
+// 릴스 음성(TTS): OpenAI Realtime API 로 글을 그대로 읽게 함 (기존 TTS 모델은 2027-01-06 종료 예정)
+// 가격: 1M 토큰당 달러 (2026-12 공식 가격표 기준)
+export const VOICE_MODEL = {
+  id: 'gpt-realtime-2.1-mini',
+  price: { audioOut: 20, textIn: 0.6, textOut: 2.4 },
+  // 미리 보는 예상 비용: 1분 읽기 ≈ 3,000 출력 토큰으로 어림
+  tokensPerSec: 50,
+  charsPerSec: 6.5, // 한국어 낭독 속도 어림 (공백 포함 글자/초)
+};
+export const VOICES = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'];
+export const VOICE_STYLE_DEFAULT = '차분하고 또렷한 한국어 아나운서 톤, 자연스러운 속도';

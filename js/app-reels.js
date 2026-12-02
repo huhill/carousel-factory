@@ -7,11 +7,12 @@
 //  - 스티커: 장이 자리 잡으면 스티커가 0.2초 간격으로 하나씩 붙고(착·뿅·툭·페이드), 그다음 형광펜이 칠해짐
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261202150422';
-import { renderSlide } from './render.js?v=20261202150422';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202150422';
-import { notify } from './app-ui.js?v=20261202150422';
-import { downloadBlob } from './app-export.js?v=20261202150422';
+import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261202154106';
+import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceTracks } from './app-voice.js?v=20261202154106';
+import { renderSlide } from './render.js?v=20261202154106';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202154106';
+import { notify } from './app-ui.js?v=20261202154106';
+import { downloadBlob } from './app-export.js?v=20261202154106';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 const W = 1080;
@@ -24,7 +25,10 @@ const MARK_TIME = 0.6;     // 형광펜 하나 칠하는 시간(초)
 const MARK_DELAY = 0.25;   // 장이 자리 잡은 뒤 칠하기 시작까지(초)
 const MARK_STAGGER = 0.25; // 다음 형광펜이 출발하는 간격(초). 앞 것이 다 칠해지기 전에 겹쳐 출발
 const STICKER_STAGGER = 0.2; // 스티커가 하나씩 붙는 간격(초)
-const MARK_TAIL = 0.4;     // 다 칠한 뒤 넘어가기 전까지 보여주는 시간(초)
+const MARK_TAIL = 0.4;
+const VOICE_DELAY = 0.2;   // 장이 자리 잡은 뒤 읽기 시작까지(초)
+const VOICE_TAIL = 0.5;   // 다 읽은 뒤 넘어가기 전까지(초)
+const AUDIO_RATE = 48000;     // 다 칠한 뒤 넘어가기 전까지 보여주는 시간(초)
 // 릴스 화면에서 인스타 UI가 덮는 대략적인 영역 (1080×1920 기준, 미리보기에만 표시)
 const UI_TOP = 220;
 const UI_BOTTOM = 380;
@@ -50,6 +54,7 @@ export function initReels() {
   for (const id of ['reelsDuration', 'reelsTransition', 'reelsZoom', 'reelsMarker', 'reelsStickerFx']) {
     $(id).addEventListener('change', () => { updateReelsSummary(); drawPreview(); });
   }
+  initVoice(() => drawPreview());
 }
 
 function openReels() {
@@ -62,6 +67,7 @@ function openReels() {
   $('reelsRun').hidden = false;
   $('reelsCancel').hidden = true;
   updateReelsSummary();
+  renderVoicePanel();
   $('reelsDialog').showModal();
   drawPreview();
 }
@@ -73,6 +79,7 @@ function options() {
     zoom: $('reelsZoom').checked,
     marker: $('reelsMarker').checked,
     stickerFx: $('reelsStickerFx').checked,
+    voice: voiceEnabled(),
   };
 }
 
@@ -83,7 +90,7 @@ function updateReelsSummary(scene = null) {
   const total = scene ? scene.total : count * duration;
   const extra = scene ? scene.lens.filter((l) => l > duration).length : 0;
   $('reelsSummary').textContent = `${count}장 × ${duration}초 = 약 ${Math.round(total)}초`
-    + (extra ? ` (형광펜 많은 ${extra}장은 조금 길게)` : '') + ' · 1080×1920 · 소리 없음';
+    + (extra ? ` (효과·음성에 맞춰 ${extra}장은 조금 길게)` : '') + ` · 1080×1920 · ${scene?.voices ? '음성 포함' : '소리 없음'}`;
   $('reelsMode').textContent = full
     ? '9:16 카드라 화면을 꽉 채웁니다. 위·아래 빗금 부분은 인스타 계정명·캡션에 가려질 수 있어요.'
     : '카드를 화면 가운데에 놓고 남는 곳은 흐린 배경으로 채웁니다. 9:16(1080×1920)으로 만들면 화면을 꽉 채워요.';
@@ -136,6 +143,9 @@ function renderCards(full, marker, stickerFx) {
   });
 }
 
+/** 장 시작부터 음성을 읽기 시작하는 시점(초) */
+const voiceStart = (scene, i) => (i > 0 && scene.transition !== 'none' ? TRANSITION : 0) + VOICE_DELAY;
+
 /** 장 시작부터 스티커가 붙기 시작하는 시점(초) */
 const stickerStart = (scene, i) => (i > 0 && scene.transition !== 'none' ? TRANSITION : 0) + MARK_DELAY;
 
@@ -174,10 +184,13 @@ const markStart = (scene, i) => stickerStart(scene, i) + stickerSpan(scene.cards
 function cardLength(scene, i) {
   const card = scene.cards[i];
   const { marks } = card;
-  if (!marks && !card.animCount) return scene.duration;
-  const need = marks
+  const v = scene.voices?.[i];
+  const voiceNeed = v ? voiceStart(scene, i) + v.samples.length / v.rate + VOICE_TAIL : 0;
+  if (!marks && !card.animCount && !v) return scene.duration;
+  const fxNeed = marks
     ? markStart(scene, i) + MARK_STAGGER * (marks - 1) + MARK_TIME + MARK_TAIL
     : stickerStart(scene, i) + stickerSpan(card) + MARK_TAIL;
+  const need = Math.max(fxNeed, voiceNeed);
   return Math.max(scene.duration, Math.ceil(need * 10) / 10);
 }
 
@@ -286,6 +299,11 @@ function buildScene() {
   const full = isFullScreen();
   const cards = renderCards(full, opts.marker, opts.stickerFx);
   const scene = { ...opts, full, cards, backdrops: full ? [] : cards.map((c) => makeBackdrop(c.backdropSource)) };
+  // 음성: 준비된 장만 (없는 장은 소리 없이)
+  if (opts.voice) {
+    const tracks = voiceTracks();
+    if (tracks.some(Boolean)) scene.voices = tracks;
+  }
   scene.lens = cards.map((_, i) => cardLength(scene, i));
   scene.starts = scene.lens.map((_, i) => scene.lens.slice(0, i).reduce((a, b) => a + b, 0));
   scene.total = scene.lens.reduce((a, b) => a + b, 0);
@@ -353,6 +371,61 @@ async function pickCodec() {
   return null;
 }
 
+// ── 음성 ──────────────────────────────────────
+
+async function pickAudioCodec() {
+  if (!('AudioEncoder' in window) || !('AudioData' in window)) return null;
+  const config = { codec: 'mp4a.40.2', sampleRate: AUDIO_RATE, numberOfChannels: 1, bitrate: 128000 };
+  try {
+    return (await AudioEncoder.isConfigSupported(config)).supported ? config : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 장마다 음성을 제자리에 놓은 한 줄짜리 소리 (48kHz, 24kHz 음성은 늘려서 맞춤) */
+function mixVoices(scene) {
+  const out = new Float32Array(Math.ceil(scene.total * AUDIO_RATE));
+  scene.voices.forEach((v, i) => {
+    if (!v) return;
+    const start = Math.round((scene.starts[i] + voiceStart(scene, i)) * AUDIO_RATE);
+    const ratio = v.rate / AUDIO_RATE;
+    const n = Math.floor(v.samples.length / ratio);
+    for (let k = 0; k < n && start + k < out.length; k++) {
+      const pos = k * ratio;
+      const j = Math.floor(pos);
+      const f = pos - j;
+      const a = v.samples[j];
+      const b = v.samples[Math.min(j + 1, v.samples.length - 1)];
+      out[start + k] = a + (b - a) * f;
+    }
+  });
+  return out;
+}
+
+async function encodeAudio(muxer, config, samples) {
+  let error = null;
+  const enc = new AudioEncoder({
+    output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+    error: (e) => { error = e; },
+  });
+  enc.configure(config);
+  const STEP = 1024;
+  for (let i = 0; i < samples.length; i += STEP) {
+    const part = samples.subarray(i, Math.min(samples.length, i + STEP));
+    const data = new AudioData({
+      format: 'f32-planar', sampleRate: AUDIO_RATE, numberOfFrames: part.length, numberOfChannels: 1,
+      timestamp: Math.round((i * 1e6) / AUDIO_RATE), data: part,
+    });
+    enc.encode(data);
+    data.close();
+    if (enc.encodeQueueSize > 20) await sleep(2);
+  }
+  await enc.flush();
+  enc.close();
+  if (error) throw new Error(`음성 인코딩 오류: ${error.message}`);
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** 영상을 만들어 Blob 으로 돌려줌 (취소하면 null) */
@@ -364,8 +437,15 @@ export async function makeReel(onProgress = () => {}) {
   const config = await pickCodec();
   if (!config) throw new Error('이 브라우저에서 H.264 영상 인코딩을 쓸 수 없어요. PC의 최신 Chrome이나 Edge를 써주세요.');
 
+  if (voiceEnabled() && missingVoices()) {
+    throw new Error(`음성이 없거나 글이 바뀐 장이 ${missingVoices()}개 있어요. '음성 만들기'를 먼저 눌러주세요.`);
+  }
   const scene = buildScene();
   const total = Math.round(scene.total * FPS);
+  const audioConfig = scene.voices ? await pickAudioCodec() : null;
+  if (scene.voices && !audioConfig) {
+    throw new Error('이 브라우저에서 음성(AAC) 인코딩을 쓸 수 없어요. PC의 최신 Chrome이나 Edge를 써주세요.');
+  }
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -374,6 +454,7 @@ export async function makeReel(onProgress = () => {}) {
   const muxer = new Muxer({
     target: new ArrayBufferTarget(),
     video: { codec: 'avc', width: W, height: H, frameRate: FPS },
+    ...(audioConfig ? { audio: { codec: 'aac', numberOfChannels: 1, sampleRate: AUDIO_RATE } } : {}),
     fastStart: 'in-memory',
   });
   let encodeError = null;
@@ -402,6 +483,7 @@ export async function makeReel(onProgress = () => {}) {
   }
   await encoder.flush();
   encoder.close();
+  if (audioConfig) await encodeAudio(muxer, audioConfig, mixVoices(scene));
   muxer.finalize();
   onProgress(1);
   return new Blob([muxer.target.buffer], { type: 'video/mp4' });
