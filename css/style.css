@@ -376,8 +376,13 @@ button.danger-outline:hover:not(:disabled) { border-color: var(--accent); color:
 @media (max-width: 420px) { .brand-colors { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .settings-col > .panel:last-child { flex: 1; } /* 양쪽 열 아래 끝 맞추기 */
 
-/* 글자 꾸밈 버튼: 카드 글자를 편집하는 동안만 보임 */
-.format-tools { display: none; gap: 4px; }
+/* 글자 꾸밈 버튼: 카드 글자를 편집하는 동안만 보임 (밑줄 아이콘 · B, 같은 크기) */
+.format-tools { display: none; gap: 4px; flex: none; }
 .slide-card.editing .format-tools { display: inline-flex; }
-button.fmt-mark, button.fmt-mark:hover:not(:disabled) { background: var(--mark, #ffe45c); border-color: rgba(0,0,0,0.15); color: var(--mark-text, #1d1d1f); }
-button.fmt-bold { font-weight: 900; min-width: 28px; }
+button.fmt-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; font-size: 14px; line-height: 1;
+}
+button.fmt-bold { font-weight: 900; }
+.fmt-mark .fmt-bar { fill: var(--mark, #ffe45c); stroke: rgba(0, 0, 0, 0.18); stroke-width: 0.6; }
+.card-tools .counter { white-space: nowrap; }

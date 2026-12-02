@@ -1,18 +1,18 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS, TEXT_MODEL,
-} from './config.js?v=20261202092819';
+} from './config.js?v=20261202093407';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage,
-} from './pricing.js?v=20261202092819';
-import { getProvider } from './providers/index.js?v=20261202092819';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261202092819';
-import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, contrastText, loadImage, plainText, renderSlide } from './render.js?v=20261202092819';
-import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261202092819';
-import { requestStructured } from './providers/openai-text.js?v=20261202092819';
-import { extractPalette } from './palette.js?v=20261202092819';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261202092819';
+} from './pricing.js?v=20261202093407';
+import { getProvider } from './providers/index.js?v=20261202093407';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261202093407';
+import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, contrastText, loadImage, plainText, renderSlide } from './render.js?v=20261202093407';
+import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261202093407';
+import { requestStructured } from './providers/openai-text.js?v=20261202093407';
+import { extractPalette } from './palette.js?v=20261202093407';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261202093407';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -649,8 +649,10 @@ function createCard(slot) {
       </select>
       <span class="counter" hidden></span>
       <span class="format-tools" aria-label="선택한 글자 꾸미기">
-        <button type="button" class="ghost icon tool fmt-mark" data-fmt="==" title="형광펜 (Ctrl+Shift+H)">형광펜</button>
-        <button type="button" class="ghost icon tool fmt-bold" data-fmt="**" title="굵게 (Ctrl+B)">B</button>
+        <button type="button" class="ghost icon tool fmt-btn fmt-mark" data-fmt="==" title="형광펜 (Ctrl+Shift+H)" aria-label="형광펜">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.5v5a3.5 3.5 0 0 0 7 0v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect class="fmt-bar" x="2" y="12.2" width="12" height="2.6" rx="1.2"/></svg>
+        </button>
+        <button type="button" class="ghost icon tool fmt-btn fmt-bold" data-fmt="**" title="굵게 (Ctrl+B)" aria-label="굵게">B</button>
       </span>
       <span class="tools-spacer"></span>
       <button type="button" class="ghost icon tool" data-act="remove" title="이 장 삭제" aria-label="이 장 삭제">✕</button>
