@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202123655';
-import { fontStack } from './fonts.js?v=20261202123655';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202135345';
+import { fontStack } from './fonts.js?v=20261202135345';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -35,13 +35,23 @@ export function renderSlide(canvas, slide, opts) {
   imageFrame = null;
   textBoxes = [];
   hiddenField = opts.hideField ?? null;
+  markReveal = Number.isFinite(opts.markReveal) ? opts.markReveal : null;
+  markCount = 0;
   C = { ...BRAND.colors, ...(opts.colors ?? {}) };
   align = { title: 'left', body: 'left', cta: 'center', credit: 'left', ...(opts.align ?? {}) };
   const result = drawSlide(canvas, slide, opts);
   // imageFrame: 이미지가 그려진 영역 (끌어서 위치 맞추기용)
   // textBoxes : 글자가 그려진 영역과 글꼴 정보 (카드 위에서 바로 수정하기용)
-  return { ...result, imageFrame, textBoxes };
+  // markCount: 형광펜 덩어리 수 (릴스에서 칠하는 애니메이션 시간 계산용)
+  return { ...result, imageFrame, textBoxes, markCount };
 }
+
+/**
+ * 형광펜 칠하기 진행도 (릴스용). null 이면 다 칠한 상태(카드 그대로).
+ * 숫자 t 면 그려지는 순서대로 k번째 형광펜이 (t - k) 만큼(0~1) 왼쪽부터 칠해짐
+ */
+let markReveal = null;
+let markCount = 0;
 
 /**
  * 이번 렌더의 글자 영역 목록.
@@ -839,24 +849,47 @@ function drawLines(ctx, fit, x, top, lineH, align) {
     ctx.fillStyle = C.mark;
     let cx = startX;
     let runStart = null;
+    const runs = [];       // 덩어리별 칠해진 영역 (릴스 애니메이션 중 글자색 바꿀 범위)
+    const runOf = [];      // 조각 → 덩어리 번호
     line.forEach((p, k) => {
       if (p.mark && runStart === null) runStart = cx;
+      if (p.mark) runOf[k] = runs.length;
       cx += p.w;
       const next = line[k + 1];
       if (p.mark && (!next || !next.mark)) {
-        ctx.fillRect(runStart - padX, cy - barH / 2, cx - runStart + padX * 2, barH);
+        const full = cx - runStart + padX * 2;
+        const frac = markReveal === null ? 1 : Math.min(1, Math.max(0, markReveal - markCount));
+        markCount += 1;
+        runs.push({ x: runStart - padX, w: full * frac });
+        if (frac > 0) ctx.fillRect(runStart - padX, cy - barH / 2, full * frac, barH);
         runStart = null;
       }
     });
 
     // 2) 글자
     cx = startX;
-    for (const p of line) {
+    line.forEach((p, k) => {
       setFont(ctx, style.font, p.bold ? style.boldWeight : style.weight, style.size, style.tracking, p.italic);
-      ctx.fillStyle = p.mark ? markText : baseColor;
-      ctx.fillText(p.text, cx, cy);
+      if (p.mark && markReveal !== null) {
+        // 칠하는 중: 원래 색으로 쓰고, 칠해진 부분만 형광펜 글자색으로 덮어씀
+        const run = runs[runOf[k]];
+        ctx.fillStyle = baseColor;
+        ctx.fillText(p.text, cx, cy);
+        if (run.w > 0) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(run.x, cy - barH / 2, run.w, barH);
+          ctx.clip();
+          ctx.fillStyle = markText;
+          ctx.fillText(p.text, cx, cy);
+          ctx.restore();
+        }
+      } else {
+        ctx.fillStyle = p.mark ? markText : baseColor;
+        ctx.fillText(p.text, cx, cy);
+      }
       cx += p.w;
-    }
+    });
   });
   ctx.fillStyle = baseColor;
 }
