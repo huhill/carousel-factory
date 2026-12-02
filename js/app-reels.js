@@ -147,8 +147,8 @@ function makeBackdrop(card) {
   return c;
 }
 
-/** 형광펜 칠하기 속도 곡선 (ease-in-out cubic) */
-const easeMark = (p) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
+/** 형광펜 칠하기 속도 곡선 (ease-in-out quint: 천천히 → 가운데서 확 → 부드럽게) */
+const easeMark = (p) => (p < 0.5 ? 16 * p ** 5 : 1 - (-2 * p + 2) ** 5 / 2);
 const ease = (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 
 function drawCard(ctx, scene, card, { offsetX = 0, zoom = 1, alpha = 1 }) {
