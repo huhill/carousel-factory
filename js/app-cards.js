@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202140837';
-import { formatKrw, formatUsd } from './pricing.js?v=20261202140837';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202140837';
-import { loadGlyphs } from './fonts.js?v=20261202140837';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202141619';
+import { formatKrw, formatUsd } from './pricing.js?v=20261202141619';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202141619';
+import { loadGlyphs } from './fonts.js?v=20261202141619';
 import {
   $,
   canHoldImage,
@@ -22,13 +22,13 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261202140837';
-import { changed, notify } from './app-ui.js?v=20261202140837';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202140837';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261202140837';
-import { clearLogo, setLogo } from './app-logo.js?v=20261202140837';
-import { generate, updateActions } from './app-generate.js?v=20261202140837';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202140837';
+} from './app-state.js?v=20261202141619';
+import { changed, notify } from './app-ui.js?v=20261202141619';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202141619';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261202141619';
+import { clearLogo, setLogo } from './app-logo.js?v=20261202141619';
+import { generate, updateActions } from './app-generate.js?v=20261202141619';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202141619';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -100,7 +100,8 @@ export function createCard(slot) {
         <span>로고</span>
         <label class="button-like ghost icon" data-act="logo">로고 넣기<input type="file" accept="image/*" hidden></label>
         <button type="button" class="ghost icon danger-outline" data-act="logo-clear">로고 빼기</button>
-        <small>정사각형 가운데로 잘라 동그랗게 들어갑니다</small>
+        <input class="account-input" maxlength="40" spellcheck="false" placeholder="계정 이름 (로고 아래, 비우면 표시 안 함)">
+        <small>로고는 정사각형 가운데로 잘라 동그랗게 들어갑니다</small>
       </div>
       <label class="zoom-row" hidden>
         <span>크기</span>
@@ -136,6 +137,7 @@ export function createCard(slot) {
     logoBtn: root.querySelector('[data-act="logo"]'),
     logoInput: root.querySelector('[data-act="logo"] input'),
     logoClear: root.querySelector('[data-act="logo-clear"]'),
+    accountInput: root.querySelector('.account-input'),
     clear: root.querySelector('[data-act="clear"]'),
     adjust: root.querySelector('[data-act="adjust"]'),
     adjusting: false,
@@ -172,6 +174,10 @@ export function createCard(slot) {
     if (file) setLogo(file);
   });
   card.logoClear.addEventListener('click', clearLogo);
+  card.accountInput.addEventListener('input', () => {
+    state.ctaAccount = card.accountInput.value;
+    changed();
+  });
   enableReorder(card, slot);
 
   // 카드 위에서 바로 글자 수정
@@ -498,7 +504,7 @@ export async function prepareFonts() {
   const scheduleText = state.bodies
     .map((b) => b.schedule.rows.map((r) => r.label + r.value).join('') + b.schedule.captions)
     .join('');
-  const bodyText = state.bodies.map((b) => b.text).join('') + scheduleText + digits + '*'
+  const bodyText = state.bodies.map((b) => b.text).join('') + (state.ctaAccount ?? '') + scheduleText + digits + '*'
     + PLACEHOLDERS.body + PLACEHOLDERS.image;
   const results = await Promise.all([
     loadGlyphs(title, [title.weights.heavy, title.weights.bold], titleText),
@@ -521,6 +527,7 @@ export function updateCard(card, slide) {
   const creditable = isCover || (isBody && CREDIT_LAYOUTS.includes(slide.layout));
   card.creditRow.hidden = !creditable;
   card.logoRow.hidden = slide.kind !== 'cta';
+  if (slide.kind === 'cta' && document.activeElement !== card.accountInput) card.accountInput.value = state.ctaAccount ?? '';
   card.logoClear.hidden = !state.logo;
   if (creditable && document.activeElement !== card.creditInput) card.creditInput.value = slot.credit ?? '';
   const limit = isBody ? layoutById(slide.layout).limit : null;

@@ -1,9 +1,9 @@
 // PNG · ZIP 다운로드
 
-import { currentSize, slides } from './app-state.js?v=20261202140837';
-import { notify } from './app-ui.js?v=20261202140837';
-import { cards, renderNow } from './app-cards.js?v=20261202140837';
-import { captionForCopy } from './app-compose.js?v=20261202140837';
+import { currentSize, slides } from './app-state.js?v=20261202141619';
+import { notify } from './app-ui.js?v=20261202141619';
+import { cards, renderNow } from './app-cards.js?v=20261202141619';
+import { captionForCopy } from './app-compose.js?v=20261202141619';
 
 // ── 다운로드 ───────────────────────────────────
 

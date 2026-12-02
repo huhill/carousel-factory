@@ -372,6 +372,7 @@ button.fmt-btn svg { width: 14px; height: 14px; }
 
 /* 출처 입력 */
 .logo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
+.logo-row .account-input { flex-basis: 100%; min-width: 0; padding: 6px 9px; font-size: 13px; }
 .logo-row small { flex-basis: 100%; color: var(--muted); font-weight: 400; }
 .credit-row { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
 .credit-row input { flex: 1; min-width: 0; padding: 6px 9px; font-size: 13px; }
