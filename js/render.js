@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202141619';
-import { fontStack } from './fonts.js?v=20261202141619';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202143550';
+import { fontStack } from './fonts.js?v=20261202143550';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -606,12 +606,23 @@ function drawCta(ctx, W, H, s, fonts, { text, logo, account = '' }) {
 
   if (logo) ctx.drawImage(logo, alignLeft(align.cta, m, W - m * 2, logoW), top + textH + gap, logoW, logoH);
   if (acct) {
+    // 본문 형광펜과 같은 띠를 깔아 그림 (릴스에서는 형광펜 칠하기 효과도 같이 적용)
     const bf = fonts.body;
-    setFont(ctx, bf, bf.weights.body, acctSize, 0);
-    ctx.textAlign = align.cta;
+    let size = acctSize;
+    setFont(ctx, bf, bf.weights.body, size, 0);
+    let w = ctx.measureText(acct).width;
+    if (w > W - m * 2) {
+      size *= (W - m * 2) / w;
+      setFont(ctx, bf, bf.weights.body, size, 0);
+      w = ctx.measureText(acct).width;
+    }
+    const acctFit = {
+      style: { font: bf, weight: bf.weights.body, boldWeight: bf.weights.body, size, tracking: 0 },
+      lines: [[{ text: acct, w, mark: true }]],
+    };
     ctx.textBaseline = 'middle';
     ctx.fillStyle = C.ctaText;
-    ctx.fillText(acct, alignX(align.cta, m, W - m * 2), top + textH + gap + logoH + acctGap + (acctSize * 1.2) / 2, W - m * 2);
+    drawLines(ctx, acctFit, alignX(align.cta, m, W - m * 2), top + textH + gap + logoH + acctGap + (acctSize * 1.2 - size * 1.2) / 2, size * 1.2, align.cta);
   } else if (!logo) {
     setFont(ctx, font, font.weights.heavy, 44 * s, 0.02);
     ctx.textAlign = align.cta;
