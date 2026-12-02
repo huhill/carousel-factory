@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202150027';
-import { formatKrw, formatUsd } from './pricing.js?v=20261202150027';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202150027';
-import { loadGlyphs } from './fonts.js?v=20261202150027';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202150422';
+import { formatKrw, formatUsd } from './pricing.js?v=20261202150422';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202150422';
+import { loadGlyphs } from './fonts.js?v=20261202150422';
 import {
   touched,
   $,
@@ -23,15 +23,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261202150027';
-import { changed, notify } from './app-ui.js?v=20261202150027';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202150027';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261202150027';
-import { clearLogo, setLogo } from './app-logo.js?v=20261202150027';
-import { drawStickers } from './stickers.js?v=20261202150027';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261202150027';
-import { generate, updateActions } from './app-generate.js?v=20261202150027';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202150027';
+} from './app-state.js?v=20261202150422';
+import { changed, notify } from './app-ui.js?v=20261202150422';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202150422';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261202150422';
+import { clearLogo, setLogo } from './app-logo.js?v=20261202150422';
+import { drawStickers } from './stickers.js?v=20261202150422';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261202150422';
+import { generate, updateActions } from './app-generate.js?v=20261202150422';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202150422';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -90,7 +90,8 @@ export function createCard(slot) {
       <textarea class="inline-edit" rows="1" spellcheck="false" hidden></textarea>
       <div class="sticker-box" hidden>
         <button type="button" class="sticker-del" title="스티커 삭제 (Delete)" aria-label="스티커 삭제">✕</button>
-        <span class="sticker-handle" title="끌어서 크기·회전" aria-hidden="true"></span>
+        <span class="sticker-rotate" title="끌어서 회전" aria-hidden="true">↻</span>
+        <span class="sticker-handle" title="끌어서 크기" aria-hidden="true"></span>
       </div>
       <div class="overlay" hidden>생성 중…</div>
       <div class="drop-hint" aria-hidden="true">여기에 사진을 놓으세요</div>
@@ -110,6 +111,11 @@ export function createCard(slot) {
         <input class="account-input" maxlength="40" spellcheck="false" placeholder="계정 이름 (로고 아래, 비우면 표시 안 함)">
         <small>로고는 정사각형 가운데로 잘라 동그랗게 들어갑니다</small>
       </div>
+      <label class="sticker-row" hidden>
+        <span>스티커 효과</span>
+        <select class="sticker-effect" aria-label="릴스에서 스티커가 붙는 효과"></select>
+        <small>릴스에서 붙는 모양</small>
+      </label>
       <label class="zoom-row" hidden>
         <span>크기</span>
         <input type="range" min="${Math.round(ZOOM_MIN * 100)}" max="${Math.round(ZOOM_MAX * 100)}" step="5" value="100" aria-label="사진 크기">
@@ -149,6 +155,8 @@ export function createCard(slot) {
     logoClear: root.querySelector('[data-act="logo-clear"]'),
     accountInput: root.querySelector('.account-input'),
     stickerBox: root.querySelector('.sticker-box'),
+    stickerRow: root.querySelector('.sticker-row'),
+    stickerEffect: root.querySelector('.sticker-effect'),
     stickerInput: root.querySelector('[data-act="sticker"] input'),
     clear: root.querySelector('[data-act="clear"]'),
     adjust: root.querySelector('[data-act="adjust"]'),

@@ -373,6 +373,9 @@ button.fmt-btn svg { width: 14px; height: 14px; }
 .card-tools .counter { white-space: nowrap; }
 
 /* 출처 입력 */
+.sticker-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
+.sticker-row select { flex: 1; min-width: 0; }
+.sticker-row small { flex-basis: 100%; color: var(--muted); font-weight: 400; }
 .logo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
 .logo-row .account-input { flex-basis: 100%; min-width: 0; padding: 6px 9px; font-size: 13px; }
 .logo-row small { flex-basis: 100%; color: var(--muted); font-weight: 400; }
@@ -405,6 +408,14 @@ button.reels-open { border-color: var(--accent); color: var(--accent); }
 .sticker-box .sticker-del {
   position: absolute; top: -14px; right: -14px; width: 26px; height: 26px; padding: 0; border-radius: 50%;
   background: var(--danger); color: #fff; border: 2px solid #fff; font-size: 12px; line-height: 1; cursor: pointer;
+}
+.sticker-box .sticker-rotate {
+  position: absolute; left: 50%; top: -38px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%;
+  background: #fff; color: var(--accent); border: 2px solid var(--accent); font-size: 15px; line-height: 22px;
+  text-align: center; cursor: grab; touch-action: none; user-select: none;
+}
+.sticker-box .sticker-rotate::after {
+  content: ""; position: absolute; left: 50%; top: 24px; width: 2px; height: 12px; margin-left: -1px; background: var(--accent);
 }
 .sticker-box .sticker-handle {
   position: absolute; right: -11px; bottom: -11px; width: 20px; height: 20px; border-radius: 50%;

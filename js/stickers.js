@@ -46,3 +46,54 @@ export function hitSticker(stickers, pt, W, H) {
   }
   return null;
 }
+
+// ── 릴스에서 스티커가 붙는 효과 ──────────────────
+
+export const STICKER_EFFECTS = [
+  { id: 'slap', label: '착 · 손으로 붙이기' },
+  { id: 'pop', label: '뿅 · 튀어나오기' },
+  { id: 'drop', label: '툭 · 위에서 떨어지기' },
+  { id: 'fade', label: '페이드 · 서서히' },
+  { id: 'none', label: '없음 · 처음부터 붙어 있음' },
+];
+export const DEFAULT_EFFECT = 'slap';
+export const STICKER_TIME = 0.45; // 스티커 하나가 붙는 시간(초)
+
+const easeOutCubic = (p) => 1 - (1 - p) ** 3;
+const easeInQuad = (p) => p * p;
+const easeOutBack = (p) => { const c = 1.9; return 1 + (c + 1) * (p - 1) ** 3 + c * (p - 1) ** 2; };
+function easeOutBounce(p) {
+  const n = 7.5625;
+  const d = 2.75;
+  if (p < 1 / d) return n * p * p;
+  if (p < 2 / d) { const q = p - 1.5 / d; return n * q * q + 0.75; }
+  if (p < 2.5 / d) { const q = p - 2.25 / d; return n * q * q + 0.9375; }
+  const q = p - 2.625 / d;
+  return n * q * q + 0.984375;
+}
+
+/**
+ * 효과 진행도 p(붙기 시작 전 < 0, 0~1 진행, 1 이상 끝)에 따른 모양.
+ * null 이면 그대로(다 붙은 상태)
+ */
+export function stickerAnim(effect, p) {
+  if (effect === 'none' || p >= 1) return null;
+  if (p <= 0) return { alpha: 0 };
+  switch (effect) {
+    case 'pop':
+      return { scale: Math.max(0, easeOutBack(p)), alpha: Math.min(1, p * 5) };
+    case 'drop':
+      return { dy: -0.3 * (1 - easeOutBounce(p)), alpha: Math.min(1, p * 5) };
+    case 'fade':
+      return { alpha: easeOutCubic(p), scale: 0.97 + 0.03 * easeOutCubic(p) };
+    default: {
+      // 착: 크고 기울어진 채 내려와 살짝 눌렸다가 제자리
+      if (p < 0.65) {
+        const q = easeInQuad(p / 0.65);
+        return { scale: 1.5 - 0.56 * q, rot: -0.18 * (1 - q), alpha: Math.min(1, p * 6) };
+      }
+      const q = easeOutCubic((p - 0.65) / 0.35);
+      return { scale: 0.94 + 0.06 * q };
+    }
+  }
+}

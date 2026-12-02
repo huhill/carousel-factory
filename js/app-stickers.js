@@ -1,12 +1,12 @@
 // 스티커 붙이기 화면 동작
 //  - 카드 아래 '스티커' 버튼으로 이미지(누끼 PNG 등)를 올리면 카드 가운데에 붙음
-//  - 스티커를 누르면 선택: 끌어서 이동, 오른쪽 아래 손잡이로 크기·회전, ✕ 로 삭제 (Delete 키도 가능)
+//  - 스티커를 누르면 선택: 끌어서 이동, 오른쪽 아래 손잡이로 크기, 위쪽 ↻ 손잡이로 회전, ✕ 로 삭제 (Delete 키도 가능)
 //  - 사진처럼 메모리에만 있음 (새로고침하면 사라짐). PNG·ZIP·릴스에 함께 들어감
 
-import { hitSticker, stickerSize } from './stickers.js?v=20261202150027';
-import { loadImage } from './render.js?v=20261202150027';
-import { touched } from './app-state.js?v=20261202150027';
-import { notify } from './app-ui.js?v=20261202150027';
+import { DEFAULT_EFFECT, hitSticker, STICKER_EFFECTS, stickerSize } from './stickers.js?v=20261202150422';
+import { loadImage } from './render.js?v=20261202150422';
+import { touched } from './app-state.js?v=20261202150422';
+import { notify } from './app-ui.js?v=20261202150422';
 
 const MAX_SIDE = 1024;
 let uid = 0;
@@ -35,7 +35,7 @@ export async function addStickers(card, slot, files, rerender) {
   for (const [i, file] of list.entries()) {
     try {
       const image = await readSticker(file);
-      const st = { id: `st-${++uid}`, image, x: 0.5 + i * 0.04, y: 0.5 + i * 0.04, w: 0.35, rot: 0 };
+      const st = { id: `st-${++uid}`, image, x: 0.5 + i * 0.04, y: 0.5 + i * 0.04, w: 0.35, rot: 0, effect: DEFAULT_EFFECT };
       slot.stickers.push(st);
       select(card, slot, st.id);
     } catch {
@@ -59,7 +59,9 @@ const current = (slot) => (selected && selected.slot === slot ? slot.stickers?.f
 export function positionStickerBox(card, slot) {
   const box = card.stickerBox;
   const st = current(slot);
+  card.stickerRow.hidden = !st;
   if (!st) { box.hidden = true; return; }
+  if (document.activeElement !== card.stickerEffect) card.stickerEffect.value = st.effect ?? DEFAULT_EFFECT;
   const W = card.canvas.width;
   const H = card.canvas.height;
   const { w, h } = stickerSize(st, W);
@@ -90,6 +92,13 @@ export function initCardStickers(card, slot, rerender) {
     return { x: (e.clientX - r.left) * (canvas.width / r.width), y: (e.clientY - r.top) * (canvas.height / r.height) };
   };
 
+  card.stickerEffect.innerHTML = STICKER_EFFECTS.map((o) => `<option value="${o.id}">${o.label}</option>`).join('');
+  card.stickerEffect.addEventListener('change', () => {
+    const st = current(slot);
+    if (!st) return;
+    st.effect = card.stickerEffect.value;
+    touched();
+  });
   card.stickerInput.addEventListener('change', () => {
     const files = card.stickerInput.files;
     if (files?.length) addStickers(card, slot, [...files], rerender);
@@ -122,11 +131,14 @@ export function initCardStickers(card, slot, rerender) {
     if (drag.mode === 'move') {
       st.x = Math.min(1.2, Math.max(-0.2, drag.x + (pt.x - drag.start.x) / canvas.width));
       st.y = Math.min(1.2, Math.max(-0.2, drag.y + (pt.y - drag.start.y) / canvas.height));
-    } else {
+    } else if (drag.mode === 'scale') {
       const cx = st.x * canvas.width;
       const cy = st.y * canvas.height;
       const dist = Math.hypot(pt.x - cx, pt.y - cy);
       st.w = Math.min(2, Math.max(0.05, drag.w * (dist / (drag.dist || 1))));
+    } else {
+      const cx = st.x * canvas.width;
+      const cy = st.y * canvas.height;
       let rot = drag.rot + Math.atan2(pt.y - cy, pt.x - cx) - drag.angle;
       // 0·90·180도 근처에서는 살짝 달라붙음
       const snap = Math.round(rot / (Math.PI / 2)) * (Math.PI / 2);
@@ -147,7 +159,8 @@ export function initCardStickers(card, slot, rerender) {
 
   box.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.sticker-del')) return;
-    begin(e, e.target.closest('.sticker-handle') ? 'transform' : 'move');
+    const mode = e.target.closest('.sticker-handle') ? 'scale' : e.target.closest('.sticker-rotate') ? 'rotate' : 'move';
+    begin(e, mode);
   });
   box.querySelector('.sticker-del').addEventListener('click', (e) => { e.stopPropagation(); removeSelected(); });
 
@@ -171,7 +184,7 @@ export function initCardStickers(card, slot, rerender) {
 // 바깥을 누르면 선택 해제, Delete/Backspace 로 삭제
 document.addEventListener('pointerdown', (e) => {
   if (!selected) return;
-  if (e.target.closest?.('.sticker-box')) return;
+  if (e.target.closest?.('.sticker-box, .sticker-row')) return;
   const { card, slot } = selected;
   selected = null;
   positionStickerBox(card, slot);
