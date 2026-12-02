@@ -24,6 +24,7 @@
   <header><span id="summary">검사 중…</span></header>
   <pre id="log"></pre>
   <iframe id="app" title="검사 대상"></iframe>
-  <script type="module" src="selftest.js"></script>
+  <!-- 검사 스크립트는 항상 최신으로 불러옴 (캐시 무시) -->
+  <script type="module">import(`./selftest.js?t=${Date.now()}`);</script>
 </body>
 </html>

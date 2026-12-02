@@ -299,17 +299,86 @@ const CHECKS = [
   }],
 ];
 
+// ── 화면 스타일 지문: 상태별로 모든 요소의 실제 적용 스타일을 모아 해시 (CSS 정리 전후 비교용) ──
+const STYLE_PROPS = [
+  'display', 'position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'margin', 'padding',
+  'color', 'background-color', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-radius',
+  'font-size', 'font-weight', 'line-height', 'gap', 'grid-template-columns', 'flex', 'box-shadow',
+  'opacity', 'overflow', 'z-index', 'text-align', 'cursor', 'outline', 'visibility', 'align-items', 'justify-content',
+];
+
+async function styleHash(win) {
+  const doc = win.document;
+  const rows = [];
+  for (const el of doc.body.querySelectorAll('*')) {
+    const cs = win.getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    rows.push(`${el.tagName}.${el.className?.baseVal ?? el.className}|${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}|${STYLE_PROPS.map((p) => cs.getPropertyValue(p)).join(';')}`);
+  }
+  (window.__styleRows ??= []).push(rows);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rows.join('\n')));
+  return [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function styleStates(win) {
+  const doc = win.document;
+  const out = {};
+  win.scrollTo(0, 0);
+  await settle(win, 200);
+  out.default = await styleHash(win);
+  doc.getElementById('settingsToggle').click();
+  await settle(win, 200);
+  out.settings = await styleHash(win);
+  doc.getElementById('settingsToggle').click();
+  await settle(win, 200);
+  const card = doc.querySelector('[data-id="body-1"]');
+  const ed = await startEditing(win, card);
+  win.scrollTo(0, 0);
+  await settle(win, 200);
+  out.editing = ed.hidden ? 'not-editing' : await styleHash(win);
+  ed.dispatchEvent(new win.Event('blur'));
+  card.classList.remove('editing');
+  ed.hidden = true;
+  await settle(win, 200);
+  doc.getElementById('composeOpen').click();
+  await settle(win, 200);
+  out.composeDialog = await styleHash(win);
+  doc.getElementById('composeClose').click();
+  frame.style.width = '375px';
+  frame.style.height = '812px';
+  await settle(win, 500);
+  win.scrollTo(0, 0);
+  await settle(win, 200);
+  out.mobile = await styleHash(win);
+  doc.getElementById('settingsToggle').click();
+  await settle(win, 200);
+  out.mobileSettings = await styleHash(win);
+  doc.getElementById('settingsToggle').click();
+  frame.style.width = '';
+  frame.style.height = '';
+  await settle(win, 500);
+  return out;
+}
+
 // 결과 문자열에서 매번 바뀌는 값(날짜·시간 등)은 비교에서 제외
 const normalize = (s) => String(s).replace(/\d{8}/g, 'YYYYMMDD');
 
 async function run() {
-  const result = { hashes: {}, checks: {} };
+  const result = { hashes: {}, checks: {}, styles: {} };
   try {
     for (const [name, state] of Object.entries(SCENARIOS)) {
       const win = await openApp(state);
       result.hashes[name] = await hashCards(win);
       log(`그림 ${name}: ${Object.keys(result.hashes[name]).length}장`);
       if (name === 'base') {
+        result.styles = await styleStates(win);
+        log(`스타일: ${JSON.stringify(result.styles)}`);
+        win.location.reload();
+        await new Promise((r) => { frame.onload = r; });
+        for (let i = 0; i < 100 && !win.document.querySelector('.slide-card canvas'); i++) await sleep(50);
+        await settle(win, 1500);
+        if (!win.document.getElementById('settingsDrawer').hidden) win.document.getElementById('settingsToggle').click();
+        win.confirm = () => true;
         for (const [label, fn] of CHECKS) {
           let out;
           try { out = await fn(win, win.document); } catch (e) { out = `FAIL: ${e.message}`; }
@@ -339,7 +408,11 @@ async function run() {
   for (const [k, v] of Object.entries(golden.checks)) {
     if (result.checks[k] !== v) diffs.push(`기능 ${k}: "${v}" → "${result.checks[k]}"`);
   }
-  const total = Object.values(golden.hashes).reduce((n, c) => n + Object.keys(c).length, 0) + Object.keys(golden.checks).length;
+  for (const [k, v] of Object.entries(golden.styles ?? {})) {
+    if (result.styles[k] !== v) diffs.push(`스타일 ${k}: ${v} → ${result.styles[k]}`);
+  }
+  const total = Object.values(golden.hashes).reduce((n, c) => n + Object.keys(c).length, 0)
+    + Object.keys(golden.checks).length + Object.keys(golden.styles ?? {}).length;
   window.__result = result;
   window.__diffs = diffs;
   summary.textContent = diffs.length ? `실패 ${diffs.length} / ${total}` : `통과 ${total} / ${total}`;
