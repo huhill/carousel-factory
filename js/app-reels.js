@@ -3,13 +3,13 @@
 //  - 그 외 사이즈(4:5, 1:1 …)는 카드를 화면 가운데에 놓고, 뒤에는 같은 카드를 흐리게 깔아 채움
 //    (릴스 화면 위·아래의 계정명·캡션 영역에 글자가 가려지지 않도록 여백을 둠)
 //  - 장 넘김: 페이드 / 밀기 / 없음, 카드 천천히 확대(켜기·끄기)
-//  - 형광펜 칠하기: 장이 자리 잡으면 형광펜이 왼쪽부터 순서대로 칠해짐(켜기·끄기)
+//  - 형광펜 칠하기: 장이 자리 잡으면 형광펜이 왼쪽부터 순서대로 칠해짐(켜기·끄기). 하나하나 이즈 인·아웃
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { renderSlide } from './render.js?v=20261202135345';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202135345';
-import { notify } from './app-ui.js?v=20261202135345';
-import { downloadBlob } from './app-export.js?v=20261202135345';
+import { renderSlide } from './render.js?v=20261202140033';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202140033';
+import { notify } from './app-ui.js?v=20261202140033';
+import { downloadBlob } from './app-export.js?v=20261202140033';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 const W = 1080;
@@ -125,7 +125,9 @@ function cardAt(scene, i, local) {
   const t = (local - start) / per;
   if (t <= 0) return card.blank;
   if (t >= card.marks) return card.final;
-  return card.redraw(t);
+  // 형광펜 하나하나는 천천히 출발 → 가운데서 가장 빠르게 → 끝에서 부드럽게 멈춤
+  const k = Math.floor(t);
+  return card.redraw(k + easeMark(t - k));
 }
 
 /** 카드를 크게 키워 흐리게 깐 배경 */
@@ -145,6 +147,8 @@ function makeBackdrop(card) {
   return c;
 }
 
+/** 형광펜 칠하기 속도 곡선 (ease-in-out cubic) */
+const easeMark = (p) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
 const ease = (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 
 function drawCard(ctx, scene, card, { offsetX = 0, zoom = 1, alpha = 1 }) {
