@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>카드뉴스 공장 자체 검사</title>
+  <style>
+    body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: #f4f4f2; color: #1d1d1f; }
+    header { padding: 12px 16px; background: #fff; border-bottom: 1px solid #ddd; }
+    #summary { font-weight: 800; }
+    #summary.pass { color: #1a7f37; }
+    #summary.fail { color: #c42800; }
+    pre { margin: 0; padding: 12px 16px; white-space: pre-wrap; font-size: 12px; }
+    iframe { width: 1100px; height: 1400px; border: 0; background: #fff; display: block; }
+  </style>
+</head>
+<body>
+  <!--
+    정리(리팩터링) 전후로 동작이 같은지 확인하는 자체 검사 페이지. 실제 API 호출은 하지 않음(가짜 응답).
+    - 기록:  tests/selftest.html?record=1  → 결과 JSON 을 tests/golden.json 으로 저장
+    - 비교:  tests/selftest.html            → golden.json 과 카드 그림(픽셀 해시)·기능 점검 결과 비교
+    이 브라우저의 작성 내용·설정·키는 검사 전에 백업하고 끝나면 그대로 되돌립니다.
+  -->
+  <header><span id="summary">검사 중…</span></header>
+  <pre id="log"></pre>
+  <iframe id="app" title="검사 대상"></iframe>
+  <script type="module" src="selftest.js"></script>
+</body>
+</html>

@@ -1,0 +1,350 @@
+// 카드뉴스 공장 자체 검사: 카드 그림(픽셀 해시) + 기능 점검을 자동으로 돌리고 결과를 한 줄로 요약.
+// 실제 OpenAI 호출은 하지 않고 가짜 응답을 씁니다.
+
+const RECORD = new URLSearchParams(location.search).has('record');
+const frame = document.getElementById('app');
+const logEl = document.getElementById('log');
+const log = (line) => { logEl.textContent += `${line}\n`; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ── 이 브라우저의 저장 내용 백업 / 복원 ──
+const backup = {};
+for (const k of Object.keys(localStorage)) backup[k] = localStorage.getItem(k);
+function restoreStorage() {
+  for (const k of Object.keys(localStorage)) if (!(k in backup)) localStorage.removeItem(k);
+  for (const [k, v] of Object.entries(backup)) localStorage.setItem(k, v);
+}
+
+// ── 검사용 작성 내용 ──
+const BASE_BODIES = [
+  { text: '새로운 습관은 ==하루 10분==이면 충분합니다. 작게 시작해서 **꾸준히** 이어가 보세요.', layout: 'basic', credit: '김영사', schedule: null },
+  { text: '긴 설명이 필요한 장입니다. ==핵심 구절==을 강조하고, 나머지 문장은 흐린 배경 위에 흰 글씨로 표시됩니다. 두 줄 이상 길게 써서 줄바꿈과 글자 크기 맞춤까지 함께 확인합니다.', layout: 'emphasis', credit: 'ⓒ Unsplash', schedule: null },
+  {
+    text: '', layout: 'schedule', credit: '',
+    schedule: {
+      bandColor: '#D9583B', captionColor: '#D9583B', captions: '본 행사는 선착순으로 접수됩니다.\n관련 안내는 개별 문자로 드립니다.',
+      rows: [
+        { label: '일시', value: '2026년 12월 16일(수) 오후 7시 - 9시' },
+        { label: '장소', value: '명동 대성당 꼬스트홀\n서울 중구 명동길 74' },
+        { label: '진행', value: '평화방송〈행복을 여는 아침〉\n**오수진 아가다** CPBC 진행자' },
+      ],
+    },
+  },
+  { text: '출처가 없는 기본형 장입니다.', layout: 'basic', credit: '', schedule: null },
+];
+
+const draft = (extra = {}) => ({
+  title: '지금 다시 읽는\n==『정의란 무엇인가』==',
+  cta: '지금 **가까운 서점**에서\n만나보세요',
+  bodies: BASE_BODIES,
+  sizePreset: 'ig-portrait', customW: 1080, customH: 1350,
+  settings: {},
+  caption: '캡션 본문입니다.', hashtags: '#카드뉴스 #테스트',
+  ...extra,
+});
+
+const SCENARIOS = {
+  base: draft(),
+  square_align_colors: draft({
+    sizePreset: 'ig-square',
+    settings: {
+      align: { title: 'center', body: 'right', cta: 'left', credit: 'center' },
+      colors: { bg: '#1F2A44', mark: '#028BCC', ctaBg: '#E83000' },
+    },
+  }),
+  book700_noimages: draft({ sizePreset: 'book-700', settings: { bodyImages: false, align: { credit: 'right' } } }),
+};
+
+// ── iframe 로 앱 띄우기 ──
+async function openApp(state) {
+  localStorage.clear();
+  localStorage.setItem('cardnews.draft.v1', JSON.stringify(state));
+  frame.src = `../index.html?selftest=${Date.now()}`;
+  await new Promise((r) => { frame.onload = r; });
+  const win = frame.contentWindow;
+  const doc = win.document;
+  for (let i = 0; i < 100 && !doc.querySelector('.slide-card canvas'); i++) await sleep(50);
+  await win.document.fonts.ready;
+  await settle(win, 1500);
+  // 설정 서랍이 열려 있으면 닫기 (키가 없으면 자동으로 열림)
+  if (!doc.getElementById('settingsDrawer').hidden) doc.getElementById('settingsToggle').click();
+  await settle(win, 300);
+  win.confirm = () => true;
+  return win;
+}
+
+async function settle(win, ms = 300) {
+  await sleep(ms);
+  for (let i = 0; i < 3; i++) await new Promise((r) => win.requestAnimationFrame(r));
+}
+
+async function hashCanvas(canvas) {
+  const ctx = canvas.getContext('2d');
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  const hex = [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${canvas.width}x${canvas.height}:${hex}`;
+}
+
+async function hashCards(win) {
+  const out = {};
+  for (const card of win.document.querySelectorAll('.slide-card')) {
+    out[card.dataset.id] = await hashCanvas(card.querySelector('canvas'));
+  }
+  return out;
+}
+
+// ── 가짜 OpenAI 응답 ──
+function mockOpenAI(win) {
+  win.__calls = [];
+  const real = win.fetch.bind(win);
+  win.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (!u.includes('api.openai.com')) return real(url, opts);
+    win.__calls.push(u.split('/v1/')[1]);
+    if (u.includes('/responses')) {
+      const data = {
+        title: '테스트 타이틀', cta: '테스트 CTA',
+        slides: [
+          { layout: 'basic', text: '첫 번째 본문입니다.', rows: [], captions: [] },
+          { layout: 'basic', text: '두 번째 본문입니다.', rows: [], captions: [] },
+          { layout: 'schedule', text: '', rows: [{ label: '일시', value: '12월 1일' }], captions: ['안내'] },
+        ],
+        caption: '테스트 캡션', hashtags: ['#테스트', '해시'],
+      };
+      return new win.Response(JSON.stringify({
+        status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(data) }] }],
+        usage: { input_tokens: 1000, output_tokens: 500 },
+      }), { status: 200 });
+    }
+    const c = win.document.createElement('canvas');
+    c.width = 96; c.height = 64;
+    const x = c.getContext('2d');
+    x.fillStyle = '#4a6b8a'; x.fillRect(0, 0, 96, 64);
+    return new win.Response(JSON.stringify({
+      data: [{ b64_json: c.toDataURL('image/png').split(',')[1] }],
+      usage: { input_tokens: 300, input_tokens_details: { text_tokens: 300, image_tokens: 0 }, output_tokens: 1300 },
+    }), { status: 200 });
+  };
+}
+
+async function testPng(win, w, h, color) {
+  const c = win.document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.fillStyle = color; x.fillRect(0, 0, w, h);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  return new win.File([blob], 'test.png', { type: 'image/png' });
+}
+
+// 카드 글자 편집 시작 (글자 위치를 위에서 아래로 훑어서 찾음)
+async function startEditing(win, card) {
+  const cv = card.querySelector('canvas');
+  const ed = card.querySelector('.inline-edit');
+  card.scrollIntoView({ block: 'center' });
+  await settle(win, 100);
+  const r = cv.getBoundingClientRect();
+  for (let f = 0.3; f < 0.98 && ed.hidden; f += 0.01) {
+    cv.dispatchEvent(new win.MouseEvent('click', { clientX: r.left + r.width * 0.25, clientY: r.top + r.height * f, bubbles: true }));
+    await sleep(20);
+  }
+  return ed;
+}
+
+// ── 기능 점검 ──
+const CHECKS = [
+  ['카드 수와 형식', async (win, doc) => {
+    const ids = [...doc.querySelectorAll('#slides > *')].map((e) => e.dataset.id);
+    const labels = [...doc.querySelectorAll('.slide-card .layout-select')].filter((s) => !s.hidden).map((s) => s.value);
+    return `${ids.join(',')} | ${labels.join(',')}`;
+  }],
+  ['글자 수 (꾸밈 기호 제외)', async (win, doc) => doc.querySelector('[data-id="body-1"] .counter').textContent],
+  ['출처 칸 표시 범위', async (win, doc) => [...doc.querySelectorAll('.slide-card')]
+    .map((c) => `${c.dataset.id}:${c.querySelector('.credit-row').hidden ? '-' : 'o'}`).join(',')],
+  ['설정 열기·닫기 / 정렬 / 색', async (win, doc) => {
+    doc.getElementById('settingsToggle').click();
+    const open = !doc.getElementById('settingsDrawer').hidden;
+    doc.querySelector('#alignRows .seg[data-key="title"] button[data-align="right"]').click();
+    const active = doc.querySelector('#alignRows .seg[data-key="title"] .active').dataset.align;
+    const input = doc.querySelector('.color-item[data-key="bg"] input');
+    input.value = '#000000';
+    input.dispatchEvent(new win.Event('input', { bubbles: true }));
+    const auto = doc.querySelector('.color-item[data-key="text"] .color-hex').textContent;
+    doc.getElementById('resetColors').click();
+    doc.body.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true }));
+    const closed = doc.getElementById('settingsDrawer').hidden;
+    return `open=${open} align=${active} auto=${auto} closed=${closed}`;
+  }],
+  ['API 키 표시', async (win, doc) => {
+    const k = doc.getElementById('apiKey');
+    k.value = 'sk-selftest-dummy';
+    k.dispatchEvent(new win.Event('input'));
+    return doc.getElementById('keyState').textContent.trim();
+  }],
+  ['형광펜·굵게 버튼', async (win, doc) => {
+    const card = doc.querySelector('[data-id="body-4"]');
+    const ed = await startEditing(win, card);
+    if (ed.hidden) return 'FAIL: 편집이 열리지 않음';
+    const removeHidden = win.getComputedStyle(card.querySelector('[data-act="remove"]')).display === 'none';
+    const i = ed.value.indexOf('출처가');
+    ed.setSelectionRange(i, i + 3);
+    card.querySelector('.fmt-mark').dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    const j = ed.value.indexOf('기본형');
+    ed.setSelectionRange(j, j + 3);
+    card.querySelector('.fmt-bold').dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    const v = ed.value;
+    ed.blur();
+    await settle(win, 200);
+    return `${v} | 삭제버튼숨김=${removeHidden} | 편집종료=${ed.hidden}`;
+  }],
+  ['출처 입력 저장', async (win, doc) => {
+    const inp = doc.querySelector('[data-id="body-4"] .credit-input');
+    inp.value = '테스트 출처';
+    inp.dispatchEvent(new win.Event('input'));
+    await settle(win, 500);
+    return JSON.parse(win.localStorage.getItem('cardnews.draft.v1')).bodies[3].credit;
+  }],
+  ['사진 넣기·빼기·크기', async (win, doc) => {
+    const card = doc.querySelector('[data-id="body-1"]');
+    const dt = new win.DataTransfer();
+    dt.items.add(await testPng(win, 800, 600, '#2e7d32'));
+    const inp = card.querySelector('input[type="file"]');
+    inp.files = dt.files;
+    inp.dispatchEvent(new win.Event('change'));
+    await settle(win, 600);
+    const swapped = card.querySelector('[data-act="upload"]').hidden && !card.querySelector('[data-act="clear"]').hidden;
+    const usage = card.querySelector('.usage').textContent;
+    const base = doc.getElementById('toneLabel').textContent;
+    const zoom = card.querySelector('.zoom-row input');
+    zoom.value = 150;
+    zoom.dispatchEvent(new win.Event('input'));
+    await settle(win, 200);
+    const pct = card.querySelector('.zoom-row output').textContent;
+    card.querySelector('[data-act="clear"]').click();
+    await settle(win, 200);
+    const back = !card.querySelector('[data-act="upload"]').hidden;
+    return `swap=${swapped} usage=${usage} tone=${base} zoom=${pct} back=${back}`;
+  }],
+  ['순서 끌어서 바꾸기', async (win, doc) => {
+    const a = doc.querySelector('[data-id="body-1"]');
+    const b = doc.querySelector('[data-id="body-4"]');
+    a.scrollIntoView({ block: 'start' });
+    await settle(win, 100);
+    const h = a.querySelector('.drag-handle').getBoundingClientRect();
+    const t = b.getBoundingClientRect();
+    a.querySelector('.drag-handle').dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, clientX: h.left + 5, clientY: h.top + 5, button: 0 }));
+    win.dispatchEvent(new win.PointerEvent('pointermove', { clientX: h.left + 30, clientY: h.top + 30 }));
+    win.dispatchEvent(new win.PointerEvent('pointermove', { clientX: t.left + t.width / 2, clientY: t.top + t.height / 2 }));
+    win.dispatchEvent(new win.PointerEvent('pointerup', {}));
+    await settle(win, 200);
+    return [...doc.querySelectorAll('#slides > .slide-card')].map((e) => e.dataset.id).join(',');
+  }],
+  ['장 추가·삭제', async (win, doc) => {
+    const n0 = doc.querySelectorAll('.slide-card').length;
+    doc.querySelector('.add-slide').click();
+    await settle(win, 300);
+    const n1 = doc.querySelectorAll('.slide-card').length;
+    const last = [...doc.querySelectorAll('.slide-card')].filter((c) => c.dataset.id.startsWith('body-')).pop();
+    last.querySelector('[data-act="remove"]').click();
+    await settle(win, 300);
+    return `${n0}→${n1}→${doc.querySelectorAll('.slide-card').length}`;
+  }],
+  ['일정 공지 편집 창', async (win, doc) => {
+    const card = doc.querySelector('[data-id="body-3"]');
+    const ed = await startEditing(win, card);
+    const open = doc.getElementById('scheduleDialog').open;
+    const rows = doc.querySelectorAll('#scheduleEditor .sched-row').length;
+    doc.getElementById('scheduleDone').click();
+    await settle(win, 100);
+    return `open=${open} rows=${rows} closed=${!doc.getElementById('scheduleDialog').open} editor=${ed.hidden}`;
+  }],
+  ['이미지 생성 (가짜 응답)', async (win, doc) => {
+    mockOpenAI(win);
+    const label = doc.getElementById('generate').textContent;
+    doc.getElementById('generate').click();
+    for (let i = 0; i < 100 && !doc.getElementById('loader').hidden; i++) await sleep(50);
+    for (let i = 0; i < 100 && doc.getElementById('loader').hidden === false; i++) await sleep(50);
+    await settle(win, 600);
+    const after = doc.getElementById('generate').textContent;
+    const usage = [...doc.querySelectorAll('.slide-card .usage')].filter((u) => !u.hidden).length;
+    return `${label} → ${after} | 실사용표시=${usage} | 호출=${win.__calls.sort().join(',')}`;
+  }],
+  ['원문으로 구성 (가짜 응답)', async (win, doc) => {
+    doc.getElementById('composeOpen').click();
+    const src = doc.getElementById('composeSource');
+    src.value = '검사용 원문입니다. '.repeat(10);
+    src.dispatchEvent(new win.Event('input'));
+    doc.getElementById('composeRun').click();
+    for (let i = 0; i < 100 && doc.getElementById('composeDialog').open; i++) await sleep(50);
+    await settle(win, 600);
+    const ids = [...doc.querySelectorAll('.slide-card .layout-select')].filter((s) => !s.hidden).map((s) => s.value).join(',');
+    return `${ids} | 캡션=${!doc.getElementById('captionPanel').hidden} ${doc.getElementById('captionTags').value}`;
+  }],
+  ['ZIP 다운로드', async (win, doc) => {
+    let saved = null;
+    const origClick = win.HTMLAnchorElement.prototype.click;
+    const origCreate = win.URL.createObjectURL;
+    const blobs = new Map();
+    win.URL.createObjectURL = (b) => { const u = origCreate.call(win.URL, b); blobs.set(u, b); return u; };
+    win.HTMLAnchorElement.prototype.click = function click() { saved = { name: this.download, blob: blobs.get(this.href) }; };
+    doc.getElementById('downloadZip').click();
+    for (let i = 0; i < 100 && !saved; i++) await sleep(50);
+    win.HTMLAnchorElement.prototype.click = origClick;
+    win.URL.createObjectURL = origCreate;
+    if (!saved) return 'FAIL: 다운로드 없음';
+    const zip = await win.JSZip.loadAsync(saved.blob);
+    const files = Object.keys(zip.files).sort();
+    return `${saved.name.endsWith('.zip')} files=${files.length} caption=${files.includes('caption.txt')}`;
+  }],
+];
+
+// 결과 문자열에서 매번 바뀌는 값(날짜·시간 등)은 비교에서 제외
+const normalize = (s) => String(s).replace(/\d{8}/g, 'YYYYMMDD');
+
+async function run() {
+  const result = { hashes: {}, checks: {} };
+  try {
+    for (const [name, state] of Object.entries(SCENARIOS)) {
+      const win = await openApp(state);
+      result.hashes[name] = await hashCards(win);
+      log(`그림 ${name}: ${Object.keys(result.hashes[name]).length}장`);
+      if (name === 'base') {
+        for (const [label, fn] of CHECKS) {
+          let out;
+          try { out = await fn(win, win.document); } catch (e) { out = `FAIL: ${e.message}`; }
+          result.checks[label] = normalize(out);
+          log(`· ${label}: ${out}`);
+        }
+      }
+    }
+  } finally {
+    restoreStorage();
+    frame.src = 'about:blank';
+  }
+
+  const summary = document.getElementById('summary');
+  if (RECORD) {
+    window.__result = result;
+    summary.textContent = '기록 완료: window.__result 를 tests/golden.json 으로 저장';
+    return;
+  }
+  const golden = await (await fetch(`golden.json?t=${Date.now()}`)).json();
+  const diffs = [];
+  for (const [sc, cards] of Object.entries(golden.hashes)) {
+    for (const [id, h] of Object.entries(cards)) {
+      if (result.hashes[sc]?.[id] !== h) diffs.push(`그림 ${sc}/${id}: ${h} → ${result.hashes[sc]?.[id]}`);
+    }
+  }
+  for (const [k, v] of Object.entries(golden.checks)) {
+    if (result.checks[k] !== v) diffs.push(`기능 ${k}: "${v}" → "${result.checks[k]}"`);
+  }
+  const total = Object.values(golden.hashes).reduce((n, c) => n + Object.keys(c).length, 0) + Object.keys(golden.checks).length;
+  window.__result = result;
+  window.__diffs = diffs;
+  summary.textContent = diffs.length ? `실패 ${diffs.length} / ${total}` : `통과 ${total} / ${total}`;
+  summary.className = diffs.length ? 'fail' : 'pass';
+  diffs.forEach((d) => log(`✗ ${d}`));
+}
+
+run();
