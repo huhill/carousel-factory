@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202135739';
-import { fontStack } from './fonts.js?v=20261202135739';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202143510';
+import { fontStack } from './fonts.js?v=20261202143510';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -35,7 +35,7 @@ export function renderSlide(canvas, slide, opts) {
   imageFrame = null;
   textBoxes = [];
   hiddenField = opts.hideField ?? null;
-  markReveal = Number.isFinite(opts.markReveal) ? opts.markReveal : null;
+  markReveal = Number.isFinite(opts.markReveal) || typeof opts.markReveal === 'function' ? opts.markReveal : null;
   markCount = 0;
   C = { ...BRAND.colors, ...(opts.colors ?? {}) };
   align = { title: 'left', body: 'left', cta: 'center', credit: 'left', ...(opts.align ?? {}) };
@@ -48,7 +48,8 @@ export function renderSlide(canvas, slide, opts) {
 
 /**
  * 형광펜 칠하기 진행도 (릴스용). null 이면 다 칠한 상태(카드 그대로).
- * 숫자 t 면 그려지는 순서대로 k번째 형광펜이 (t - k) 만큼(0~1) 왼쪽부터 칠해짐
+ * 숫자 t 면 그려지는 순서대로 k번째 형광펜이 (t - k) 만큼(0~1) 왼쪽부터 칠해짐.
+ * 함수 f 면 k번째 형광펜이 f(k) 만큼(0~1) 칠해짐 (여러 개를 겹쳐 칠할 때)
  */
 let markReveal = null;
 let markCount = 0;
@@ -858,7 +859,8 @@ function drawLines(ctx, fit, x, top, lineH, align) {
       const next = line[k + 1];
       if (p.mark && (!next || !next.mark)) {
         const full = cx - runStart + padX * 2;
-        const frac = markReveal === null ? 1 : Math.min(1, Math.max(0, markReveal - markCount));
+        const frac = markReveal === null ? 1
+          : Math.min(1, Math.max(0, typeof markReveal === 'function' ? markReveal(markCount) : markReveal - markCount));
         markCount += 1;
         runs.push({ x: runStart - padX, w: full * frac });
         if (frac > 0) ctx.fillRect(runStart - padX, cy - barH / 2, full * frac, barH);
