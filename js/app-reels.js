@@ -6,10 +6,11 @@
 //  - 형광펜 칠하기: 장이 자리 잡으면 형광펜이 왼쪽부터 순서대로 칠해짐(켜기·끄기). 하나하나 이즈 인·아웃
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { renderSlide } from './render.js?v=20261202144800';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202144800';
-import { notify } from './app-ui.js?v=20261202144800';
-import { downloadBlob } from './app-export.js?v=20261202144800';
+import { drawStickers } from './stickers.js?v=20261202150027';
+import { renderSlide } from './render.js?v=20261202150027';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202150027';
+import { notify } from './app-ui.js?v=20261202150027';
+import { downloadBlob } from './app-export.js?v=20261202150027';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 const W = 1080;
@@ -108,13 +109,19 @@ function renderCards(full, marker) {
   const optsFor = cardOptions(full);
   return slides().map((slide) => {
     const final = document.createElement('canvas');
-    const { markCount } = renderSlide(final, slide, optsFor(slide));
+    // 스티커는 카드 위에 그대로 붙여 그림 (붙는 효과는 다음 단계)
+    const paint = (c, opts) => {
+      const r = renderSlide(c, slide, opts);
+      drawStickers(c.getContext('2d'), slide.slot.stickers, c.width, c.height);
+      return r;
+    };
+    const { markCount } = paint(final, optsFor(slide));
     const card = { final, marks: marker ? markCount : 0 };
     if (card.marks) {
       card.blank = document.createElement('canvas');
-      renderSlide(card.blank, slide, optsFor(slide, 0));
+      paint(card.blank, optsFor(slide, 0));
       const work = document.createElement('canvas');
-      card.redraw = (t) => { renderSlide(work, slide, optsFor(slide, t)); return work; };
+      card.redraw = (t) => { paint(work, optsFor(slide, t)); return work; };
     }
     return card;
   });

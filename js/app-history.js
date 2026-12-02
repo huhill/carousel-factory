@@ -1,13 +1,13 @@
 // 되돌리기 / 다시 하기
-//  - 작업 내용(글자, 장 구성·순서, 형식, 일정, 출처, 사진·AI 이미지와 위치, 캡션)만 기록. 설정·API 키·로고는 제외
+//  - 작업 내용(글자, 장 구성·순서, 형식, 일정, 출처, 사진·AI 이미지와 위치, 스티커, 캡션)만 기록. 설정·API 키·로고는 제외
 //  - 상태가 바뀌면 입력이 1초 멈추면 한 단계로 기록 → 타이핑·끌기는 묶여서 한 단계
 //  - 이미지는 다시 만들지 않고 메모리에 있는 것을 그대로 다시 씀 (비용 없음). 새로고침하면 기록은 사라짐
 
-import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261202144800';
-import { scheduleRender } from './app-cards.js?v=20261202144800';
-import { renderCaption } from './app-compose.js?v=20261202144800';
-import { updateActions } from './app-generate.js?v=20261202144800';
-import { notify } from './app-ui.js?v=20261202144800';
+import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261202150027';
+import { scheduleRender } from './app-cards.js?v=20261202150027';
+import { renderCaption } from './app-compose.js?v=20261202150027';
+import { updateActions } from './app-generate.js?v=20261202150027';
+import { notify } from './app-ui.js?v=20261202150027';
 
 const LIMIT = 30;
 const WAIT = 1000; // 입력이 이만큼 멈추면 한 단계로 기록
@@ -27,7 +27,9 @@ const imageKey = (img) => {
   return imageIds.get(img);
 };
 
-const slotPart = (s) => ({ image: s.image, source: s.source, focus: { ...s.focus } });
+const slotPart = (s) => ({
+  image: s.image, source: s.source, focus: { ...s.focus }, stickers: (s.stickers ?? []).map((st) => ({ ...st })),
+});
 
 function snapshot() {
   return {
@@ -37,6 +39,7 @@ function snapshot() {
     caption: state.caption,
     hashtags: state.hashtags,
     cover: { layout: state.cover.layout, credit: state.cover.credit, ...slotPart(state.cover) },
+    ctaStickers: (state.ctaSlot.stickers ?? []).map((st) => ({ ...st })),
     bodies: state.bodies.map((b) => ({
       id: b.id, text: b.text, layout: b.layout, credit: b.credit,
       schedule: b.schedule ? JSON.parse(JSON.stringify(b.schedule)) : b.schedule,
@@ -51,6 +54,7 @@ function applySlot(slot, part) {
   slot.image = part.image;
   slot.source = part.source;
   slot.focus = { ...part.focus };
+  slot.stickers = part.stickers.map((st) => ({ ...st }));
   slot.status = part.image ? 'done' : 'idle';
   slot.error = '';
 }
@@ -64,6 +68,7 @@ function restore(snap) {
   state.cover.layout = snap.cover.layout;
   state.cover.credit = snap.cover.credit;
   applySlot(state.cover, snap.cover);
+  state.ctaSlot.stickers = snap.ctaStickers.map((st) => ({ ...st }));
   const byId = new Map(state.bodies.map((b) => [b.id, b]));
   state.bodies = snap.bodies.map((sb) => {
     const b = byId.get(sb.id) ?? makeSlot(sb.id);

@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202144800';
-import { formatKrw, formatUsd } from './pricing.js?v=20261202144800';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202144800';
-import { loadGlyphs } from './fonts.js?v=20261202144800';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202150027';
+import { formatKrw, formatUsd } from './pricing.js?v=20261202150027';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202150027';
+import { loadGlyphs } from './fonts.js?v=20261202150027';
 import {
   touched,
   $,
@@ -23,13 +23,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261202144800';
-import { changed, notify } from './app-ui.js?v=20261202144800';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202144800';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261202144800';
-import { clearLogo, setLogo } from './app-logo.js?v=20261202144800';
-import { generate, updateActions } from './app-generate.js?v=20261202144800';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202144800';
+} from './app-state.js?v=20261202150027';
+import { changed, notify } from './app-ui.js?v=20261202150027';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202150027';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261202150027';
+import { clearLogo, setLogo } from './app-logo.js?v=20261202150027';
+import { drawStickers } from './stickers.js?v=20261202150027';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261202150027';
+import { generate, updateActions } from './app-generate.js?v=20261202150027';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202150027';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -86,6 +88,10 @@ export function createCard(slot) {
     <div class="slide-frame">
       <canvas></canvas>
       <textarea class="inline-edit" rows="1" spellcheck="false" hidden></textarea>
+      <div class="sticker-box" hidden>
+        <button type="button" class="sticker-del" title="스티커 삭제 (Delete)" aria-label="스티커 삭제">✕</button>
+        <span class="sticker-handle" title="끌어서 크기·회전" aria-hidden="true"></span>
+      </div>
       <div class="overlay" hidden>생성 중…</div>
       <div class="drop-hint" aria-hidden="true">여기에 사진을 놓으세요</div>
       <div class="adjust-hint" aria-hidden="true">사진을 끌어서 위치를 맞추세요</div>
@@ -116,6 +122,9 @@ export function createCard(slot) {
         </label>
         <button type="button" class="ghost icon danger-outline" data-act="clear">사진 빼기</button>
         <button type="button" class="ghost icon" data-act="adjust">위치 조정</button>
+        <label class="button-like ghost icon" data-act="sticker" title="누끼 PNG 등을 카드 위에 붙임">
+          스티커<input type="file" accept="image/*" multiple hidden>
+        </label>
         <button type="button" class="ghost icon" data-act="save">PNG 저장</button>
       </div>
     </div>`;
@@ -139,6 +148,8 @@ export function createCard(slot) {
     logoInput: root.querySelector('[data-act="logo"] input'),
     logoClear: root.querySelector('[data-act="logo-clear"]'),
     accountInput: root.querySelector('.account-input'),
+    stickerBox: root.querySelector('.sticker-box'),
+    stickerInput: root.querySelector('[data-act="sticker"] input'),
     clear: root.querySelector('[data-act="clear"]'),
     adjust: root.querySelector('[data-act="adjust"]'),
     adjusting: false,
@@ -154,6 +165,7 @@ export function createCard(slot) {
     baseBadge: root.querySelector('.base-badge'),
   };
   const slideOf = () => slides().find((s) => s.slot.id === slot.id);
+  initCardStickers(card, slot, () => renderCardSoon(slot.id));
 
   // 도구 막대 (본문 장만)
   card.layoutSel.addEventListener('change', () => {
@@ -477,6 +489,7 @@ export function drawCard(card, slide, width, height, fonts) {
     align: state.settings.align,
     colors: effectiveColors(),
   });
+  drawStickers(card.canvas.getContext('2d'), slide.slot.stickers, card.canvas.width, card.canvas.height);
   card.textBoxes = result.textBoxes ?? [];
   slide.slot.overflow = result.overflow;
   card.imageFrame = slide.slot.image && usesImage(slide) ? result.imageFrame : null;
@@ -540,6 +553,7 @@ export function updateCard(card, slide) {
     card.counter.classList.toggle('warn', len > Math.round(limit * 1.1));
   }
   positionEditor(card);
+  positionStickerBox(card, slot);
   card.overlay.hidden = slot.status !== 'loading';
   const holdable = canHoldImage(slide);
   const loading = slot.status === 'loading';

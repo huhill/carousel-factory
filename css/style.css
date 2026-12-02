@@ -396,3 +396,17 @@ button.reels-open { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 860px), (pointer: coarse) {
   #reelsOpen { display: none !important; }
 }
+
+/* 스티커 선택 상자 */
+.sticker-box {
+  position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); border-radius: 4px;
+  cursor: move; touch-action: none; z-index: 3;
+}
+.sticker-box .sticker-del {
+  position: absolute; top: -14px; right: -14px; width: 26px; height: 26px; padding: 0; border-radius: 50%;
+  background: var(--danger); color: #fff; border: 2px solid #fff; font-size: 12px; line-height: 1; cursor: pointer;
+}
+.sticker-box .sticker-handle {
+  position: absolute; right: -11px; bottom: -11px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--accent); border: 2px solid #fff; cursor: nwse-resize; touch-action: none;
+}
