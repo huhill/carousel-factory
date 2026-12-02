@@ -5,9 +5,20 @@
 export function imageShapeFor(kind, width, height, layout = 'basic') {
   // 기본형 본문 장은 상단 가로 영역에만 이미지가 들어감
   if (kind === 'body' && layout !== 'emphasis') return 'landscape';
+  // 상단 띠·반쪽 색면 썸네일은 사진이 가로로 넓은 영역에만 들어감
+  if (kind === 'cover' && (layout === 'band' || layout === 'split')) return 'landscape';
   // 썸네일과 텍스트 강조형은 화면 전체를 채움
   return height / width > 1.1 ? 'portrait' : 'square';
 }
+
+// 썸네일 형식별 구도 안내 (제목이 어디에 올라가는지)
+const COVER_HINTS = {
+  classic: 'Keep the lower third of the frame darker and calm so a headline can be overlaid there.',
+  center: 'The whole image will be evenly darkened with a large headline in the middle, so keep the center calm and uncluttered.',
+  band: 'Wide landscape composition. The headline sits in a separate color band above the image, so the full image stays visible.',
+  box: 'A text box will cover the center of the image, so place the main subject toward the edges and keep the center simple.',
+  split: 'Wide landscape composition. The headline sits on a separate color panel below the image, so the full image stays visible.',
+};
 
 const COMMON_RULES = [
   'Absolutely no text, letters, words, numbers, captions, logos, signage or watermarks anywhere in the image.',
@@ -47,7 +58,7 @@ export function buildImagePrompt({
       summary ? `What the series covers (Korean, for understanding only): "${summary}"` : '',
       'Read the headline and content, decide the single most fitting visual concept yourself, ' +
         'and depict it as one striking, concrete scene or visual metaphor.',
-      'Keep the lower third of the frame darker and calm so a headline can be overlaid there.',
+      COVER_HINTS[layout] ?? COVER_HINTS.classic,
       ...seriesLines,
       styleLine,
       ...COMMON_RULES,
