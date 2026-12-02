@@ -4,9 +4,9 @@
 //  - 같은 이미지는 한 번만 저장 (여러 세트가 같은 그림을 써도 한 벌)
 //  - 이 브라우저에만 남음. 브라우저의 사이트 데이터를 지우면 함께 사라짐
 
-import { loadImage } from './render.js?v=20261202180127';
-import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261202180127';
-import { restoreVoice, voiceData } from './app-voice.js?v=20261202180127';
+import { loadImage } from './render.js?v=20261203085628';
+import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261203085628';
+import { restoreVoice, voiceData } from './app-voice.js?v=20261203085628';
 
 const DB_NAME = new URLSearchParams(location.search).has('selftest') ? 'cardnews-selftest' : 'cardnews';
 const WORK_DELAY = 1500;
@@ -115,6 +115,8 @@ export async function captureWork() {
     voice: {
       voiceId: v.voiceId,
       styleId: v.styleId,
+      speed: v.speed,
+      trimPauses: v.trimPauses,
       scripts: v.scripts.map(([id, text]) => [slotById(id) ? slotKey(slotById(id)) : null, text]).filter(([k]) => k),
       audio,
     },
@@ -152,6 +154,8 @@ async function applyWork(work) {
     restoreVoice({
       voiceId: v.voiceId,
       styleId: v.styleId,
+      speed: v.speed,
+      trimPauses: v.trimPauses,
       scripts: (v.scripts ?? []).map(([key, text]) => [slotByKey(key)?.id, text]).filter(([id]) => id),
       audio,
     });

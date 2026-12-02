@@ -88,3 +88,30 @@ export function markOffsets(script, runTexts) {
     return idx[at];
   });
 }
+
+/**
+ * 긴 쉼 줄이기: 말 사이 0.3초 넘는 조용한 구간은 0.2초로, 앞뒤 무음은 0.05초로 줄임.
+ * 말소리는 건드리지 않음 (자르는 곳은 무음이라 이음새가 들리지 않음)
+ */
+export function shortenPauses(samples, rate, { maxPause = 0.2, minPause = 0.3, edge = 0.05 } = {}) {
+  const tl = speechTimeline(samples, rate);
+  const keep = [];
+  const sec = (t) => Math.max(0, Math.min(samples.length, Math.round(t * rate)));
+  let cursor = sec(Math.max(0, tl.start - edge));
+  for (const p of tl.pauses) {
+    if (p.to - p.from < minPause) continue;
+    const half = maxPause / 2;
+    keep.push([cursor, sec(p.from + half)]);
+    cursor = sec(p.to - half);
+  }
+  keep.push([cursor, sec(Math.min(samples.length / rate, tl.end + edge))]);
+  const total = keep.reduce((n, [a, b]) => n + Math.max(0, b - a), 0);
+  const out = new Float32Array(total);
+  let o = 0;
+  for (const [a, b] of keep) {
+    if (b <= a) continue;
+    out.set(samples.subarray(a, b), o);
+    o += b - a;
+  }
+  return out;
+}

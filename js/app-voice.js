@@ -3,13 +3,14 @@
 //  - 만든 음성은 메모리에 보관. 대본·목소리·말투가 그대로면 다시 만들지 않음 (비용 절약)
 //  - 읽은 문장을 원문과 비교해서 많이 다르면 '확인 필요' 표시
 
-import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261202180127';
-import { plainText } from './render.js?v=20261202180127';
-import { $, slides, state, touched } from './app-state.js?v=20261202180127';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202180127';
-import { notify } from './app-ui.js?v=20261202180127';
-import { updateActions } from './app-generate.js?v=20261202180127';
-import { sameness, speak } from './providers/openai-voice.js?v=20261202180127';
+import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261203085628';
+import { plainText } from './render.js?v=20261203085628';
+import { $, slides, state, touched } from './app-state.js?v=20261203085628';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261203085628';
+import { notify } from './app-ui.js?v=20261203085628';
+import { updateActions } from './app-generate.js?v=20261203085628';
+import { sameness, speak } from './providers/openai-voice.js?v=20261203085628';
+import { shortenPauses } from './voice-align.js?v=20261203085628';
 
 const MATCH_OK = 0.9; // 이보다 덜 같으면 확인 필요
 let changed = () => {}; // 릴스 미리보기·예상 길이 다시 계산
@@ -17,6 +18,8 @@ let changed = () => {}; // 릴스 미리보기·예상 길이 다시 계산
 const voice = {
   voiceId: VOICES[0],
   styleId: VOICE_STYLES[0].id, // 말투 선택지 id
+  speed: 1,                    // 말 빠르기 (API 공식 속도 옵션, 바꾸면 다시 만들어야 함)
+  trimPauses: true,            // 긴 쉼 줄이기 (만든 음성에 바로 적용, 무료)
   scripts: new Map(), // slotId → 직접 고친 대본
   audio: new Map(),   // slotId → { key, samples, rate, transcript, score, usd }
   busy: false,
@@ -41,7 +44,7 @@ const scriptOf = (slide) => voice.scripts.get(slide.slot.id) ?? defaultScript(sl
 export const voiceScript = (slide) => scriptOf(slide);
 /** 지금 고른 말투 문장 */
 const styleText = () => (VOICE_STYLES.find((s) => s.id === voice.styleId) ?? VOICE_STYLES[0]).text;
-const keyOf = (slide) => `${voice.voiceId}|${styleText()}|${scriptOf(slide)}`;
+const keyOf = (slide) => `${voice.voiceId}|${styleText()}|${scriptOf(slide)}${voice.speed !== 1 ? `|x${voice.speed}` : ''}`;
 
 function statusOf(slide) {
   const text = scriptOf(slide);
@@ -81,6 +84,8 @@ export const voiceEnabled = () => $('reelsVoice').checked;
 export const voiceData = () => ({
   voiceId: voice.voiceId,
   styleId: voice.styleId,
+  speed: voice.speed,
+  trimPauses: voice.trimPauses,
   scripts: [...voice.scripts],
   audio: [...voice.audio],
 });
@@ -90,6 +95,10 @@ export function restoreVoice(data) {
   if (!data) return;
   if (data.voiceId) voice.voiceId = data.voiceId;
   if (data.styleId) voice.styleId = data.styleId;
+  if (data.speed) voice.speed = data.speed;
+  if (typeof data.trimPauses === 'boolean') voice.trimPauses = data.trimPauses;
+  if ($('voiceSpeed').options.length) $('voiceSpeed').value = String(voice.speed);
+  $('voiceTrim').checked = voice.trimPauses;
   voice.scripts = new Map(data.scripts ?? []);
   voice.audio = new Map(data.audio ?? []);
   if ($('voiceVoice').options.length) $('voiceVoice').value = voice.voiceId;
@@ -99,11 +108,19 @@ export function restoreVoice(data) {
 /** 음성이 아직 없거나 대본이 바뀐 장 수 */
 export const missingVoices = () => needsVoice().length;
 
+// 긴 쉼을 줄인 음성은 한 번만 계산해서 기억
+const trimCache = new WeakMap();
+function trimmed(samples, rate) {
+  if (!trimCache.has(samples)) trimCache.set(samples, shortenPauses(samples, rate));
+  return trimCache.get(samples);
+}
+
 /** 장마다 { samples, rate } 또는 null (대본이 빈 장) */
 export function voiceTracks() {
   return slides().map((sl) => {
     const s = statusOf(sl);
-    return s.a ? { samples: s.a.samples, rate: s.a.rate } : null;
+    if (!s.a) return null;
+    return { samples: voice.trimPauses ? trimmed(s.a.samples, s.a.rate) : s.a.samples, rate: s.a.rate };
   });
 }
 
@@ -240,7 +257,7 @@ async function makeVoices(list = needsVoice()) {
       const text = scriptOf(sl);
       if (!text) continue;
       const res = await speak({
-        apiKey: state.apiKey, model: VOICE_MODEL.id, text, voice: voice.voiceId, style: styleText(),
+        apiKey: state.apiKey, model: VOICE_MODEL.id, text, voice: voice.voiceId, style: styleText(), speed: voice.speed,
       });
       if (!res.samples.length) throw new Error('받은 음성이 비어 있습니다.');
       const usd = usdFromUsage(res.usage);
@@ -276,6 +293,21 @@ export function initVoice(onChange) {
     renderVoicePanel();
   });
   $('voiceSample').addEventListener('click', playSample);
+  $('voiceSpeed').innerHTML = [[1, '보통'], [1.1, '조금 빠르게 (1.1배)'], [1.2, '빠르게 (1.2배)'], [1.3, '아주 빠르게 (1.3배)']]
+    .map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  $('voiceSpeed').value = String(voice.speed);
+  $('voiceSpeed').addEventListener('change', () => {
+    voice.speed = Number($('voiceSpeed').value) || 1;
+    touched();
+    renderVoicePanel();
+    changed();
+  });
+  $('voiceTrim').checked = voice.trimPauses;
+  $('voiceTrim').addEventListener('change', () => {
+    voice.trimPauses = $('voiceTrim').checked;
+    touched();
+    changed();
+  });
   loadSampleList();
   $('voiceVoice').value = voice.voiceId;
   $('reelsVoice').addEventListener('change', () => { renderVoicePanel(); onChange(); });
