@@ -218,7 +218,7 @@ const CHECKS = [
     const card = doc.querySelector('[data-id="body-1"]');
     const dt = new win.DataTransfer();
     dt.items.add(await testPng(win, 800, 600, '#2e7d32'));
-    const inp = card.querySelector('input[type="file"]');
+    const inp = card.querySelector('[data-act="upload"] input');
     inp.files = dt.files;
     inp.dispatchEvent(new win.Event('change'));
     await settle(win, 600);
@@ -312,6 +312,33 @@ const CHECKS = [
     const mobileHidden = win.matchMedia('(max-width: 860px), (pointer: coarse)').matches
       ? win.getComputedStyle(doc.getElementById('reelsOpen')).display === 'none' : 'desktop';
     return `opened=${opened} ${summary} | ${saved.name.replace(/\d{8}/, 'YYYYMMDD')} ${saved.blob.type} ${ftyp} ${saved.blob.size > 50000} | mobile=${mobileHidden}`;
+  }],
+  ['CTA 로고 넣기·빼기', async (win, doc) => {
+    const card = doc.querySelector('[data-id="cta"]');
+    const others = [...doc.querySelectorAll('.logo-row')].filter((r) => !r.hidden).length;
+    const before = card.querySelector('canvas').toDataURL();
+    const dt = new win.DataTransfer();
+    dt.items.add(await testPng(win, 900, 500, '#1565c0'));
+    const inp = card.querySelector('[data-act="logo"] input');
+    inp.files = dt.files;
+    inp.dispatchEvent(new win.Event('change'));
+    await settle(win, 600);
+    const saved = win.localStorage.getItem('cardnews.logo') ?? '';
+    const img = new win.Image();
+    img.src = saved;
+    await img.decode();
+    const c = doc.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const x = c.getContext('2d');
+    x.drawImage(img, 0, 0);
+    const corner = x.getImageData(2, 2, 1, 1).data[3];
+    const center = x.getImageData(img.width / 2, img.height / 2, 1, 1).data[3];
+    const drawn = card.querySelector('canvas').toDataURL() !== before;
+    card.querySelector('[data-act="logo-clear"]').click();
+    await settle(win, 300);
+    const cleared = !win.localStorage.getItem('cardnews.logo') && card.querySelector('[data-act="logo-clear"]').hidden;
+    return `rows=${others} size=${img.width}x${img.height} 모서리투명=${corner === 0} 가운데=${center} 카드반영=${drawn} 빼기=${cleared}`;
   }],
   ['ZIP 다운로드', async (win, doc) => {
     let saved = null;

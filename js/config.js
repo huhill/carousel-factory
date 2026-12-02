@@ -1,11 +1,10 @@
 // ─────────────────────────────────────────────
 // 브랜드 · 사이즈 · 이미지 생성 설정
-// 브랜드가 바뀌면 이 파일과 assets/logo.svg 만 수정하면 됩니다.
+// 브랜드가 바뀌면 이 파일만 수정하면 됩니다. (CTA 로고는 화면에서 직접 넣음)
 // ─────────────────────────────────────────────
 
 export const BRAND = {
   name: 'BRAND',
-  logo: 'assets/logo.svg', // 마지막 장(CTA)에 고정으로 들어가는 로고
   titleFont: 'pretendard', // 기본 제목 폰트 (아래 FONTS 의 id)
   bodyFont: 'pretendard',  // 기본 본문 폰트
   defaultCta: '더 많은 소식은\n프로필 링크에서 확인하세요',
