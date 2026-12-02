@@ -3,13 +3,13 @@
 //  - 만든 음성은 메모리에 보관. 대본·목소리·말투가 그대로면 다시 만들지 않음 (비용 절약)
 //  - 읽은 문장을 원문과 비교해서 많이 다르면 '확인 필요' 표시
 
-import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261202160913';
-import { plainText } from './render.js?v=20261202160913';
-import { $, slides, state } from './app-state.js?v=20261202160913';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202160913';
-import { notify } from './app-ui.js?v=20261202160913';
-import { updateActions } from './app-generate.js?v=20261202160913';
-import { sameness, speak } from './providers/openai-voice.js?v=20261202160913';
+import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261202161317';
+import { plainText } from './render.js?v=20261202161317';
+import { $, slides, state } from './app-state.js?v=20261202161317';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202161317';
+import { notify } from './app-ui.js?v=20261202161317';
+import { updateActions } from './app-generate.js?v=20261202161317';
+import { sameness, speak } from './providers/openai-voice.js?v=20261202161317';
 
 const MATCH_OK = 0.9; // 이보다 덜 같으면 확인 필요
 let changed = () => {}; // 릴스 미리보기·예상 길이 다시 계산
@@ -135,6 +135,16 @@ function playSample() {
   sampleAudio.play().catch(() => notify('샘플을 재생할 수 없습니다.', 'error'));
 }
 
+function renderVoiceTags() {
+  const l = VOICE_LABELS[voice.voiceId];
+  $('voiceTags').replaceChildren(...(l?.tags ?? []).map((t) => {
+    const s = document.createElement('span');
+    s.className = 'voice-tag';
+    s.textContent = t;
+    return s;
+  }));
+}
+
 function renderSampleButton() {
   const has = samples.has(sampleName());
   const btn = $('voiceSample');
@@ -148,6 +158,7 @@ export function renderVoicePanel() {
   $('voicePanel').hidden = !on;
   if (!on) return;
   renderSampleButton();
+  renderVoiceTags();
   const list = slides();
   const wrap = $('voiceList');
   wrap.replaceChildren(...list.map((sl) => {
@@ -234,7 +245,11 @@ async function makeVoices(list = needsVoice()) {
 
 export function initVoice(onChange) {
   changed = onChange;
-  $('voiceVoice').innerHTML = VOICES.map((v) => `<option value="${v}">${v}${VOICE_LABELS[v] ? ` · ${VOICE_LABELS[v]}` : ''}</option>`).join('');
+  // 목록에는 이름 + [꼬리표], 고른 목소리는 아래에 작은 꼬리표로 한 번 더 보여줌
+  $('voiceVoice').innerHTML = VOICES.map((v) => {
+    const l = VOICE_LABELS[v];
+    return `<option value="${v}">${l ? `${l.name}  ${l.tags.map((t) => `[${t}]`).join('')}` : v}</option>`;
+  }).join('');
   $('voiceStyleSel').innerHTML = VOICE_STYLES.map((s) => `<option value="${s.id}">${s.label}</option>`).join('')
     + '<option value="custom">직접 입력…</option>';
   $('voiceStyleSel').value = voice.styleId;

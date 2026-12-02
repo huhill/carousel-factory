@@ -201,9 +201,18 @@ export const VOICE_MODEL = {
   charsPerSec: 6.5, // 한국어 낭독 속도 어림 (공백 포함 글자/초)
 };
 export const VOICES = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'];
-// 목소리 설명 (직접 들어보고 채움). 비어 있으면 이름만 표시
+// 목소리 이름(국립국어원 외래어 표기)과 짧은 꼬리표. 성별·높낮이는 샘플 음높이 측정 기준
 export const VOICE_LABELS = {
-  marin: '', cedar: '', alloy: '', ash: '', ballad: '', coral: '', echo: '', sage: '', shimmer: '', verse: '',
+  marin: { name: '마린', tags: ['여성', '부드러움', '중간톤'] },
+  cedar: { name: '시더', tags: ['남성', '안정적', '중간톤'] },
+  alloy: { name: '앨로이', tags: ['중성적', '담백함', '균형'] },
+  ash: { name: '애시', tags: ['남성', '또렷함', '낮은톤'] },
+  ballad: { name: '발라드', tags: ['중성적', '감성적', '부드러움'] },
+  coral: { name: '코럴', tags: ['여성', '따뜻함', '밝음'] },
+  echo: { name: '에코', tags: ['남성', '차분함', '낮은톤'] },
+  sage: { name: '세이지', tags: ['여성', '맑음', '높은톤'] },
+  shimmer: { name: '시머', tags: ['여성', '차분함', '낮은톤'] },
+  verse: { name: '버스', tags: ['남성', '표현력', '높은톤'] },
 };
 // 말투 선택지 (id 는 샘플 파일 이름에 쓰임)
 export const VOICE_STYLES = [

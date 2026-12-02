@@ -6,9 +6,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261202160913">
+  <link rel="stylesheet" href="css/style.css?v=20261202161317">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261202160913"></script>
+  <script type="module" src="js/app.js?v=20261202161317"></script>
 </head>
 <body>
   <header class="topbar">
@@ -191,7 +191,7 @@
         <label class="check"><input type="checkbox" id="reelsVoice"> 음성(TTS) 넣기 · OpenAI 비용 발생</label>
         <div class="voice-panel" id="voicePanel" hidden>
           <div class="voice-opts">
-            <label class="field"><span>목소리</span><select id="voiceVoice"></select></label>
+            <label class="field"><span>목소리</span><select id="voiceVoice"></select><span class="voice-tags" id="voiceTags"></span></label>
             <label class="field"><span>말투</span><select id="voiceStyleSel"></select></label>
           </div>
           <input id="voiceStyle" class="voice-custom" maxlength="120" spellcheck="false" placeholder="원하는 말투를 적어주세요 (예: 속삭이듯 조용하게)" hidden>
