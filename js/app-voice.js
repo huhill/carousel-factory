@@ -3,21 +3,20 @@
 //  - 만든 음성은 메모리에 보관. 대본·목소리·말투가 그대로면 다시 만들지 않음 (비용 절약)
 //  - 읽은 문장을 원문과 비교해서 많이 다르면 '확인 필요' 표시
 
-import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261202161418';
-import { plainText } from './render.js?v=20261202161418';
-import { $, slides, state } from './app-state.js?v=20261202161418';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202161418';
-import { notify } from './app-ui.js?v=20261202161418';
-import { updateActions } from './app-generate.js?v=20261202161418';
-import { sameness, speak } from './providers/openai-voice.js?v=20261202161418';
+import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261202161449';
+import { plainText } from './render.js?v=20261202161449';
+import { $, slides, state } from './app-state.js?v=20261202161449';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202161449';
+import { notify } from './app-ui.js?v=20261202161449';
+import { updateActions } from './app-generate.js?v=20261202161449';
+import { sameness, speak } from './providers/openai-voice.js?v=20261202161449';
 
 const MATCH_OK = 0.9; // 이보다 덜 같으면 확인 필요
 let changed = () => {}; // 릴스 미리보기·예상 길이 다시 계산
 
 const voice = {
   voiceId: VOICES[0],
-  styleId: VOICE_STYLES[0].id, // 말투 선택지 id 또는 'custom'
-  custom: '',                  // 직접 입력한 말투
+  styleId: VOICE_STYLES[0].id, // 말투 선택지 id
   scripts: new Map(), // slotId → 직접 고친 대본
   audio: new Map(),   // slotId → { key, samples, rate, transcript, score, usd }
   busy: false,
@@ -39,9 +38,7 @@ export function defaultScript(slide) {
 
 const scriptOf = (slide) => voice.scripts.get(slide.slot.id) ?? defaultScript(slide);
 /** 지금 고른 말투 문장 */
-const styleText = () => (voice.styleId === 'custom'
-  ? voice.custom.trim() || VOICE_STYLES[0].text
-  : (VOICE_STYLES.find((s) => s.id === voice.styleId) ?? VOICE_STYLES[0]).text);
+const styleText = () => (VOICE_STYLES.find((s) => s.id === voice.styleId) ?? VOICE_STYLES[0]).text;
 const keyOf = (slide) => `${voice.voiceId}|${styleText()}|${scriptOf(slide)}`;
 
 function statusOf(slide) {
@@ -150,7 +147,6 @@ function renderSampleButton() {
   const btn = $('voiceSample');
   btn.hidden = !samples.size;
   btn.disabled = !has;
-  btn.title = voice.styleId === 'custom' ? '직접 입력한 말투는 샘플이 없어요. 대본 한 장으로 들어보세요.' : '';
 }
 
 export function renderVoicePanel() {
@@ -247,25 +243,16 @@ export function initVoice(onChange) {
   changed = onChange;
   // 목록에는 이름만, 고른 목소리의 꼬리표는 아래에 작게 표시
   $('voiceVoice').innerHTML = VOICES.map((v) => `<option value="${v}">${VOICE_LABELS[v]?.name ?? v}</option>`).join('');
-  $('voiceStyleSel').innerHTML = VOICE_STYLES.map((s) => `<option value="${s.id}">${s.label}</option>`).join('')
-    + '<option value="custom">직접 입력…</option>';
+  $('voiceStyleSel').innerHTML = VOICE_STYLES.map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
   $('voiceStyleSel').value = voice.styleId;
   $('voiceStyleSel').addEventListener('change', () => {
     voice.styleId = $('voiceStyleSel').value;
-    $('voiceStyle').hidden = voice.styleId !== 'custom';
-    if (voice.styleId === 'custom') $('voiceStyle').focus();
     renderVoicePanel();
   });
   $('voiceSample').addEventListener('click', playSample);
   loadSampleList();
   $('voiceVoice').value = voice.voiceId;
-  $('voiceStyle').value = voice.custom;
-  $('voiceStyle').hidden = true;
   $('reelsVoice').addEventListener('change', () => { renderVoicePanel(); onChange(); });
   $('voiceVoice').addEventListener('change', () => { voice.voiceId = $('voiceVoice').value; renderVoicePanel(); });
-  $('voiceStyle').addEventListener('change', () => {
-    voice.custom = $('voiceStyle').value.trim();
-    renderVoicePanel();
-  });
   $('voiceMake').addEventListener('click', () => makeVoices());
 }
