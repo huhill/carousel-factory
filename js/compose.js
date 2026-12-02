@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261202162058';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261202171120';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -26,8 +26,10 @@ export const TONES = [
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['title', 'slides', 'cta', 'caption', 'hashtags'],
+  required: ['insufficient', 'missing', 'title', 'slides', 'cta', 'caption', 'hashtags'],
   properties: {
+    insufficient: { type: 'boolean', description: '원문에 카드뉴스를 만들 구체 정보가 부족하면 true' },
+    missing: { type: 'string', description: 'insufficient 일 때 더 필요한 정보를 한 문장으로. 아니면 빈 문자열' },
     title: { type: 'string', description: '썸네일 타이틀. 2줄 이내, 줄을 나눌 곳에 \\n' },
     slides: {
       type: 'array',
@@ -69,6 +71,12 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule })
     : `정확히 ${slideCount}장`;
   const instructions = [
     '너는 한국어 인스타그램 카드뉴스 에디터다. 사용자가 준 원문만 근거로 카드뉴스 원고를 만든다.',
+    '',
+    '[정보가 부족할 때]',
+    '- 원문이 주제나 요청 한 줄뿐이거나, 카드 본문을 채울 구체적인 사실(내용, 사례, 날짜, 인물, 수치 등)이 거의 없으면 insufficient 를 true 로 하고,',
+    '  missing 에 어떤 정보가 더 필요한지 한 문장으로 적는다. 이때 title·cta·caption 은 빈 문자열, slides·hashtags 는 빈 배열로 둔다.',
+    '- "정보가 부족하다" 같은 안내를 title·본문·CTA 안에 쓰지 않는다.',
+    '- 정보가 충분하면 insufficient 는 false, missing 은 빈 문자열.',
     '',
     '[구성]',
     '- title: 썸네일 타이틀. 스크롤을 멈추게 하는 핵심 한 문장. 공백 포함 24자 이내, 2줄 이내(줄 나눔은 \\n).',
@@ -121,6 +129,8 @@ export function normalizeComposition(data) {
     .filter(Boolean)
     .map((h) => (h.startsWith('#') ? h : `#${h}`));
   return {
+    insufficient: Boolean(data.insufficient),
+    missing: (data.missing ?? '').trim(),
     title: (data.title ?? '').trim(),
     slides,
     cta: (data.cta ?? '').trim(),
