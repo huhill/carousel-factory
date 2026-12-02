@@ -61,6 +61,11 @@ const SCENARIOS = {
   cover_split: draft({ coverLayout: 'split', coverCredit: '김영사', settings: { colors: { coverPanel: '#E83000' } } }),
 };
 
+// 검사용 저장소(IndexedDB)는 매번 비움 (실제 작업 보관본과는 이름이 다름)
+function resetTestDb() {
+  try { indexedDB.deleteDatabase('cardnews-selftest'); } catch { /* 없음 */ }
+}
+
 // ── iframe 로 앱 띄우기 ──
 async function openApp(state) {
   // 실제 마우스 포인터가 검사 화면 위에 있으면 :hover 스타일이 섞이므로 포인터 입력을 막음
@@ -68,6 +73,7 @@ async function openApp(state) {
   frame.style.pointerEvents = 'none';
   localStorage.clear();
   localStorage.setItem('cardnews.draft.v1', JSON.stringify(state));
+  resetTestDb();
   frame.src = `../index.html?selftest=${Date.now()}`;
   await new Promise((r) => { frame.onload = r; });
   const win = frame.contentWindow;
@@ -498,6 +504,38 @@ const CHECKS = [
     const files = Object.keys(zip.files).sort();
     return `${saved.name.endsWith('.zip')} files=${files.length} caption=${files.includes('caption.txt')}`;
   }],
+  ['작업 보관·세트 보관함 (새로고침 포함, 마지막)', async (win) => {
+    let doc = win.document;
+    const firstBody = () => [...doc.querySelectorAll('#slides > .slide-card[data-id^="body-"]')][0];
+    const dt = new win.DataTransfer();
+    dt.items.add(await testPng(win, 600, 400, '#6a1b9a'));
+    const inp = firstBody().querySelector('[data-act="upload"] input');
+    inp.files = dt.files;
+    inp.dispatchEvent(new win.Event('change'));
+    await settle(win, 2600); // 자동 보관(1.5초) 기다림
+    win.location.reload();
+    await new Promise((r) => { frame.onload = r; });
+    doc = win.document;
+    for (let i = 0; i < 100 && !doc.querySelector('.slide-card canvas'); i++) await sleep(50);
+    await settle(win, 1500);
+    win.confirm = () => true;
+    win.prompt = () => '테스트 세트';
+    const kept = !firstBody().querySelector('[data-act="clear"]').hidden;
+    doc.getElementById('libraryOpen').click();
+    await settle(win, 400);
+    doc.getElementById('librarySave').click();
+    for (let i = 0; i < 60 && !doc.querySelectorAll('.set-item').length; i++) await sleep(50);
+    const n1 = doc.querySelectorAll('.set-item').length;
+    const cur = doc.getElementById('libraryCurrent').textContent;
+    doc.querySelector('.set-item [data-act="copy"]').click();
+    for (let i = 0; i < 60 && doc.querySelectorAll('.set-item').length < 2; i++) await sleep(50);
+    const n2 = doc.querySelectorAll('.set-item').length;
+    doc.querySelectorAll('.set-item')[0].querySelector('[data-act="delete"]').click();
+    for (let i = 0; i < 60 && doc.querySelectorAll('.set-item').length > 1; i++) await sleep(50);
+    const n3 = doc.querySelectorAll('.set-item').length;
+    doc.getElementById('libraryDialog').close();
+    return `새로고침후사진=${kept} 저장=${n1} ${cur} 복제=${n2} 삭제후=${n3}`;
+  }],
 ];
 
 // ── 화면 스타일 지문: 상태별로 모든 요소의 실제 적용 스타일을 모아 해시 (CSS 정리 전후 비교용) ──
@@ -574,6 +612,7 @@ async function run() {
       if (name === 'base') {
         result.styles = await styleStates(win);
         log(`스타일: ${JSON.stringify(result.styles)}`);
+        resetTestDb();
         win.location.reload();
         await new Promise((r) => { frame.onload = r; });
         for (let i = 0; i < 100 && !win.document.querySelector('.slide-card canvas'); i++) await sleep(50);

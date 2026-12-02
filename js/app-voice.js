@@ -3,13 +3,13 @@
 //  - 만든 음성은 메모리에 보관. 대본·목소리·말투가 그대로면 다시 만들지 않음 (비용 절약)
 //  - 읽은 문장을 원문과 비교해서 많이 다르면 '확인 필요' 표시
 
-import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261202171120';
-import { plainText } from './render.js?v=20261202171120';
-import { $, slides, state } from './app-state.js?v=20261202171120';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202171120';
-import { notify } from './app-ui.js?v=20261202171120';
-import { updateActions } from './app-generate.js?v=20261202171120';
-import { sameness, speak } from './providers/openai-voice.js?v=20261202171120';
+import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261202172249';
+import { plainText } from './render.js?v=20261202172249';
+import { $, slides, state, touched } from './app-state.js?v=20261202172249';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202172249';
+import { notify } from './app-ui.js?v=20261202172249';
+import { updateActions } from './app-generate.js?v=20261202172249';
+import { sameness, speak } from './providers/openai-voice.js?v=20261202172249';
 
 const MATCH_OK = 0.9; // 이보다 덜 같으면 확인 필요
 let changed = () => {}; // 릴스 미리보기·예상 길이 다시 계산
@@ -72,6 +72,27 @@ function usdFromUsage(u) {
 // ── 릴스에서 쓰는 부분 ─────────────────────────
 
 export const voiceEnabled = () => $('reelsVoice').checked;
+
+// ── 저장(보관함)용 ─────────────────────────────
+
+/** 목소리·말투·직접 고친 대본·만든 음성 (slotId 기준) */
+export const voiceData = () => ({
+  voiceId: voice.voiceId,
+  styleId: voice.styleId,
+  scripts: [...voice.scripts],
+  audio: [...voice.audio],
+});
+
+/** 저장해 둔 음성 정보 되살리기 */
+export function restoreVoice(data) {
+  if (!data) return;
+  if (data.voiceId) voice.voiceId = data.voiceId;
+  if (data.styleId) voice.styleId = data.styleId;
+  voice.scripts = new Map(data.scripts ?? []);
+  voice.audio = new Map(data.audio ?? []);
+  if ($('voiceVoice').options.length) $('voiceVoice').value = voice.voiceId;
+  if ($('voiceStyleSel').options.length) $('voiceStyleSel').value = voice.styleId;
+}
 
 /** 음성이 아직 없거나 대본이 바뀐 장 수 */
 export const missingVoices = () => needsVoice().length;
@@ -188,6 +209,7 @@ export function renderVoicePanel() {
       const v = ta.value.trim();
       if (v === defaultScript(sl)) voice.scripts.delete(sl.slot.id);
       else voice.scripts.set(sl.slot.id, v);
+      touched();
       renderVoicePanel();
       changed();
     });
@@ -225,6 +247,7 @@ async function makeVoices(list = needsVoice()) {
         key: keyOf(sl), samples: res.samples, rate: res.rate, transcript: res.transcript,
         score: res.transcript ? sameness(text, res.transcript) : 1, usd,
       });
+      touched();
       renderVoicePanel();
     }
   } catch (e) {
@@ -247,12 +270,13 @@ export function initVoice(onChange) {
   $('voiceStyleSel').value = voice.styleId;
   $('voiceStyleSel').addEventListener('change', () => {
     voice.styleId = $('voiceStyleSel').value;
+    touched();
     renderVoicePanel();
   });
   $('voiceSample').addEventListener('click', playSample);
   loadSampleList();
   $('voiceVoice').value = voice.voiceId;
   $('reelsVoice').addEventListener('change', () => { renderVoicePanel(); onChange(); });
-  $('voiceVoice').addEventListener('change', () => { voice.voiceId = $('voiceVoice').value; renderVoicePanel(); });
+  $('voiceVoice').addEventListener('change', () => { voice.voiceId = $('voiceVoice').value; touched(); renderVoicePanel(); });
   $('voiceMake').addEventListener('click', () => makeVoices());
 }

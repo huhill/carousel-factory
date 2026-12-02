@@ -8,9 +8,9 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261202171120';
-import { contrastText } from './render.js?v=20261202171120';
-import { fontById } from './fonts.js?v=20261202171120';
+} from './config.js?v=20261202172249';
+import { contrastText } from './render.js?v=20261202172249';
+import { fontById } from './fonts.js?v=20261202172249';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -105,25 +105,28 @@ export let saveTimer;
 export const touchListeners = new Set();
 export const touched = () => touchListeners.forEach((fn) => fn());
 
+/** 저장용 작성 내용 (글·형식·설정). 이미지 같은 큰 자료는 app-storage 가 따로 보관 */
+export function draftData() {
+  return {
+    title: state.title,
+    cta: state.cta,
+    ctaAccount: state.ctaAccount,
+    bodies: state.bodies.map((b) => ({ text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit })),
+    sizePreset: state.sizePreset,
+    customW: state.customW,
+    customH: state.customH,
+    settings: state.settings,
+    caption: state.caption,
+    hashtags: state.hashtags,
+    coverLayout: state.cover.layout,
+    coverCredit: state.cover.credit,
+  };
+}
+
 export function saveDraft() {
   touched();
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    store.set(DRAFT_KEY, JSON.stringify({
-      title: state.title,
-      cta: state.cta,
-      ctaAccount: state.ctaAccount,
-      bodies: state.bodies.map((b) => ({ text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit })),
-      sizePreset: state.sizePreset,
-      customW: state.customW,
-      customH: state.customH,
-      settings: state.settings,
-      caption: state.caption,
-      hashtags: state.hashtags,
-      coverLayout: state.cover.layout,
-      coverCredit: state.cover.credit,
-    }));
-  }, 300);
+  saveTimer = setTimeout(() => store.set(DRAFT_KEY, JSON.stringify(draftData())), 300);
 }
 
 // ── 사이즈 / 슬라이드 목록 ─────────────────────
