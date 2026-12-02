@@ -126,6 +126,12 @@ export const SLIDE_LAYOUTS = [
 ];
 
 // 썸네일 형식. 썸네일 카드 위쪽 드롭다운에서 고릅니다.
+// 마지막 장(CTA) 형식
+export const CTA_LAYOUTS = [
+  { id: 'logo', label: '로고형' },      // 문구 + 로고·계정 이름
+  { id: 'book', label: '도서소개' },    // 위: 도서 입체표지·표1 (직접 넣음), 아래: 문구
+];
+
 export const COVER_LAYOUTS = [
   { id: 'classic', label: '기본형' },        // 사진 전체 + 하단 어둡게 + 아래쪽 제목
   { id: 'center', label: '중앙 큰 제목' },   // 사진 전체에 고른 덮개 + 가운데 큰 제목

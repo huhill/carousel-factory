@@ -8,9 +8,9 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261202172249';
-import { contrastText } from './render.js?v=20261202172249';
-import { fontById } from './fonts.js?v=20261202172249';
+} from './config.js?v=20261202173244';
+import { contrastText } from './render.js?v=20261202173244';
+import { fontById } from './fonts.js?v=20261202173244';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -52,6 +52,7 @@ export const state = {
   title: '',
   cta: BRAND.defaultCta,
   ctaAccount: '',
+  ctaLayout: 'logo',
   bodies: [],
   cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, credit: '' },
   ctaSlot: makeSlot('cta'),
@@ -76,6 +77,7 @@ export function loadDraft() {
     state.title = draft.title ?? '';
     state.cta = draft.cta ?? state.cta;
     state.ctaAccount = draft.ctaAccount ?? '';
+    state.ctaLayout = draft.ctaLayout === 'book' ? 'book' : 'logo';
     // 예전 저장 형식(문자열 배열)도 읽을 수 있게
     state.bodies = (draft.bodies ?? []).map((b) => (typeof b === 'string' ? makeBody(b) : makeBody(b.text ?? '', b.layout, b.schedule, b.credit ?? '')));
     state.sizePreset = draft.sizePreset ?? state.sizePreset;
@@ -111,6 +113,7 @@ export function draftData() {
     title: state.title,
     cta: state.cta,
     ctaAccount: state.ctaAccount,
+    ctaLayout: state.ctaLayout,
     bodies: state.bodies.map((b) => ({ text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit })),
     sizePreset: state.sizePreset,
     customW: state.customW,
@@ -152,18 +155,24 @@ export function slides() {
       kind: 'body', slot: b, label: `#${i + 2} ${layoutById(b.layout).label}`, layout: b.layout,
       text: b.text, credit: b.credit, schedule: b.schedule, image: b.image, focus: b.focus, index: i + 2, total,
     })),
-    { kind: 'cta', slot: state.ctaSlot, label: `#${total} CTA`, text: state.cta, account: state.ctaAccount },
+    {
+      kind: 'cta', slot: state.ctaSlot, label: `#${total} CTA`, layout: state.ctaLayout, text: state.cta, account: state.ctaAccount,
+      image: state.ctaSlot.image, focus: state.ctaSlot.focus,
+    },
   ];
 }
 
-/** 이 장에 이미지를 넣을 수 있는지 (일정 공지·CTA 는 불가) */
+/** 이 장에 이미지를 넣을 수 있는지 (일정 공지·로고형 CTA 는 불가, 도서소개 CTA 는 직접 넣은 사진만) */
 export const canHoldImage = (slide) =>
-  slide.kind === 'cover' || (slide.kind === 'body' && !layoutById(slide.layout).noImage);
+  slide.kind === 'cover' || (slide.kind === 'body' && !layoutById(slide.layout).noImage)
+  || (slide.kind === 'cta' && slide.layout === 'book');
 
 /** 이 장을 그릴 때 이미지를 쓰는지. 직접 넣은 사진은 '본문 장에도 이미지 넣기'와 관계없이 사용 */
 export const usesImage = (slide) =>
   canHoldImage(slide)
-  && (slide.kind === 'cover' || state.settings.bodyImages || slide.slot.source === 'upload');
+  && (slide.kind === 'cta'
+    ? slide.slot.source === 'upload' // 도서 표지는 AI로 만들지 않음
+    : slide.kind === 'cover' || state.settings.bodyImages || slide.slot.source === 'upload');
 
 export const isUploaded = (slide) => slide.slot.source === 'upload' && Boolean(slide.slot.image);
 
@@ -205,7 +214,7 @@ export function currentFonts() {
  * @returns {{slot:object, slide:object, kind:'photo'|'ai', manual:boolean} | null}
  */
 export function toneBase() {
-  const list = slides().filter((sl) => canHoldImage(sl) && sl.slot.image);
+  const list = slides().filter((sl) => canHoldImage(sl) && sl.kind !== 'cta' && sl.slot.image);
   const pick = (sl, manual) => sl && { slot: sl.slot, slide: sl, kind: sl.slot.source === 'upload' ? 'photo' : 'ai', manual };
   const manual = list.find((sl) => sl.slot.id === state.baseSlotId);
   if (manual) return pick(manual, true);

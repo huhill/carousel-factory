@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202172249';
-import { fontStack } from './fonts.js?v=20261202172249';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202173244';
+import { fontStack } from './fonts.js?v=20261202173244';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -114,6 +114,7 @@ function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
     return drawEmphasis(ctx, width, height, s, fonts, { ...slide, useImage: bodyImages });
   }
   if (slide.kind === 'body') return drawBody(ctx, width, height, s, fonts, { ...slide, useImage: bodyImages });
+  if (slide.layout === 'book') return drawCtaBook(ctx, width, height, s, fonts, slide);
   return drawCta(ctx, width, height, s, fonts, { ...slide, logo });
 }
 
@@ -558,6 +559,88 @@ function drawSegments(ctx, font, segs, x, y, size, style) {
   }
 }
 
+/**
+ * 도서소개 CTA: 위에는 도서 입체표지·표1(직접 넣은 사진, 잘리지 않게 통째로), 아래에는 문구.
+ * 문구는 로고형 CTA에서 문구만 있을 때 자리보다 350px(1080 기준) 아래에 놓임
+ */
+function drawCtaBook(ctx, W, H, s, fonts, { text, image, focus, account = '' }) {
+  ctx.fillStyle = C.ctaBg;
+  ctx.fillRect(0, 0, W, H);
+  const font = fonts.title;
+  const m = 96 * s;
+  const fit = fitText(ctx, text.trim() || PLACEHOLDERS.cta, {
+    font, weight: font.weights.bold, maxWidth: W - m * 2, maxLines: 3, size: 60 * s, minSize: 36 * s, tracking: -0.02, lineHeight: 1.4,
+  });
+  const lineH = fit.size * 1.4;
+  const textH = fit.lines.length * lineH;
+  const top = Math.min((H - textH) / 2 + 350 * s, H - m * 0.8 - textH);
+
+  // 표지 자리
+  const areaTop = 72 * s;
+  const areaBottom = top - 56 * s;
+  const area = { x: m, y: areaTop, w: W - m * 2, h: Math.max(80 * s, areaBottom - areaTop) };
+  if (image) {
+    const zoom = focus?.zoom ?? 1;
+    const scale = Math.min(area.w / image.naturalWidth, area.h / image.naturalHeight) * zoom;
+    const iw = image.naturalWidth * scale;
+    const ih = image.naturalHeight * scale;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, top - 24 * s);
+    ctx.clip();
+    ctx.shadowColor = 'rgba(0,0,0,0.28)';
+    ctx.shadowBlur = 36 * s;
+    ctx.shadowOffsetY = 14 * s;
+    ctx.drawImage(image, area.x + (area.w - iw) / 2, area.y + (area.h - ih) / 2, iw, ih);
+    ctx.restore();
+  } else {
+    ctx.save();
+    ctx.strokeStyle = contrastText(C.ctaBg) === '#FFFFFF' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.25)';
+    ctx.lineWidth = 3 * s;
+    ctx.setLineDash([14 * s, 10 * s]);
+    ctx.strokeRect(area.x, area.y, area.w, area.h);
+    ctx.setLineDash([]);
+    ctx.fillStyle = ctx.strokeStyle;
+    setFont(ctx, fonts.body, fonts.body.weights.body, 30 * s, 0);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('도서 입체표지 · 표1 사진을 넣어주세요', W / 2, area.y + area.h / 2);
+    ctx.restore();
+  }
+
+  const showCta = addTextBox({
+    field: 'cta', x: m, y: top, w: W - m * 2, h: textH,
+    size: fit.size, lineH, weight: font.weights.bold, family: fontStack(font), color: C.ctaText,
+    align: align.cta, tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.cta,
+  });
+  ctx.fillStyle = C.ctaText;
+  ctx.textBaseline = 'middle';
+  if (showCta) drawLines(ctx, fit, alignX(align.cta, m, W - m * 2), top, lineH, align.cta);
+  if (account.trim()) drawAccount(ctx, W, s, fonts, account.trim(), m, top + textH + 20 * s);
+  return { overflow: fit.overflow };
+}
+
+/** 계정 이름 (형광펜 띠). y 는 위쪽 끝 */
+function drawAccount(ctx, W, s, fonts, acct, m, y) {
+  const bf = fonts.body;
+  const acctSize = 40 * s;
+  let size = acctSize;
+  setFont(ctx, bf, bf.weights.body, size, 0);
+  let w = ctx.measureText(acct).width;
+  if (w > W - m * 2) {
+    size *= (W - m * 2) / w;
+    setFont(ctx, bf, bf.weights.body, size, 0);
+    w = ctx.measureText(acct).width;
+  }
+  const acctFit = {
+    style: { font: bf, weight: bf.weights.body, boldWeight: bf.weights.body, size, tracking: 0 },
+    lines: [[{ text: acct, w, mark: true }]],
+  };
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = C.ctaText;
+  drawLines(ctx, acctFit, alignX(align.cta, m, W - m * 2), y + (acctSize * 1.2 - size * 1.2) / 2, size * 1.2, align.cta);
+}
+
 function drawCta(ctx, W, H, s, fonts, { text, logo, account = '' }) {
   ctx.fillStyle = C.ctaBg;
   ctx.fillRect(0, 0, W, H);
@@ -608,22 +691,7 @@ function drawCta(ctx, W, H, s, fonts, { text, logo, account = '' }) {
   if (logo) ctx.drawImage(logo, alignLeft(align.cta, m, W - m * 2, logoW), top + textH + gap, logoW, logoH);
   if (acct) {
     // 본문 형광펜과 같은 띠를 깔아 그림 (릴스에서는 형광펜 칠하기 효과도 같이 적용)
-    const bf = fonts.body;
-    let size = acctSize;
-    setFont(ctx, bf, bf.weights.body, size, 0);
-    let w = ctx.measureText(acct).width;
-    if (w > W - m * 2) {
-      size *= (W - m * 2) / w;
-      setFont(ctx, bf, bf.weights.body, size, 0);
-      w = ctx.measureText(acct).width;
-    }
-    const acctFit = {
-      style: { font: bf, weight: bf.weights.body, boldWeight: bf.weights.body, size, tracking: 0 },
-      lines: [[{ text: acct, w, mark: true }]],
-    };
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = C.ctaText;
-    drawLines(ctx, acctFit, alignX(align.cta, m, W - m * 2), top + textH + gap + logoH + acctGap + (acctSize * 1.2 - size * 1.2) / 2, size * 1.2, align.cta);
+    drawAccount(ctx, W, s, fonts, acct, m, top + textH + gap + logoH + acctGap);
   } else if (!logo) {
     setFont(ctx, font, font.weights.heavy, 44 * s, 0.02);
     ctx.textAlign = align.cta;

@@ -1,13 +1,13 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_MODEL } from './config.js?v=20261202172249';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202172249';
-import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261202172249';
-import { requestStructured } from './providers/openai-text.js?v=20261202172249';
-import { $, makeBody, saveDraft, slides, state } from './app-state.js?v=20261202172249';
-import { changed, notify } from './app-ui.js?v=20261202172249';
-import { toggleSettings } from './app-settings.js?v=20261202172249';
-import { updateActions } from './app-generate.js?v=20261202172249';
+import { MAX_BODY_COUNT, TEXT_MODEL } from './config.js?v=20261202173244';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202173244';
+import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261202173244';
+import { requestStructured } from './providers/openai-text.js?v=20261202173244';
+import { $, makeBody, saveDraft, slides, state } from './app-state.js?v=20261202173244';
+import { changed, notify } from './app-ui.js?v=20261202173244';
+import { toggleSettings } from './app-settings.js?v=20261202173244';
+import { updateActions } from './app-generate.js?v=20261202173244';
 
 // ── 시작 ───────────────────────────────────────
 

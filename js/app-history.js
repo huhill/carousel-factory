@@ -3,11 +3,11 @@
 //  - 상태가 바뀌면 입력이 1초 멈추면 한 단계로 기록 → 타이핑·끌기는 묶여서 한 단계
 //  - 이미지는 다시 만들지 않고 메모리에 있는 것을 그대로 다시 씀 (비용 없음). 새로고침하면 기록은 사라짐
 
-import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261202172249';
-import { scheduleRender } from './app-cards.js?v=20261202172249';
-import { renderCaption } from './app-compose.js?v=20261202172249';
-import { updateActions } from './app-generate.js?v=20261202172249';
-import { notify } from './app-ui.js?v=20261202172249';
+import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261202173244';
+import { scheduleRender } from './app-cards.js?v=20261202173244';
+import { renderCaption } from './app-compose.js?v=20261202173244';
+import { updateActions } from './app-generate.js?v=20261202173244';
+import { notify } from './app-ui.js?v=20261202173244';
 
 const LIMIT = 30;
 const WAIT = 1000; // 입력이 이만큼 멈추면 한 단계로 기록
@@ -39,7 +39,7 @@ function snapshot() {
     caption: state.caption,
     hashtags: state.hashtags,
     cover: { layout: state.cover.layout, credit: state.cover.credit, ...slotPart(state.cover) },
-    ctaStickers: (state.ctaSlot.stickers ?? []).map((st) => ({ ...st })),
+    ctaSlot: { layout: state.ctaLayout, ...slotPart(state.ctaSlot) },
     bodies: state.bodies.map((b) => ({
       id: b.id, text: b.text, layout: b.layout, credit: b.credit,
       schedule: b.schedule ? JSON.parse(JSON.stringify(b.schedule)) : b.schedule,
@@ -68,7 +68,8 @@ function restore(snap) {
   state.cover.layout = snap.cover.layout;
   state.cover.credit = snap.cover.credit;
   applySlot(state.cover, snap.cover);
-  state.ctaSlot.stickers = snap.ctaStickers.map((st) => ({ ...st }));
+  state.ctaLayout = snap.ctaSlot.layout;
+  applySlot(state.ctaSlot, snap.ctaSlot);
   const byId = new Map(state.bodies.map((b) => [b.id, b]));
   state.bodies = snap.bodies.map((sb) => {
     const b = byId.get(sb.id) ?? makeSlot(sb.id);

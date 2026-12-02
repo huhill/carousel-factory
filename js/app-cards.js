@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202172249';
-import { formatKrw, formatUsd } from './pricing.js?v=20261202172249';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202172249';
-import { loadGlyphs } from './fonts.js?v=20261202172249';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261202173244';
+import { formatKrw, formatUsd } from './pricing.js?v=20261202173244';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202173244';
+import { loadGlyphs } from './fonts.js?v=20261202173244';
 import {
   touched,
   $,
@@ -23,15 +23,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261202172249';
-import { changed, notify } from './app-ui.js?v=20261202172249';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202172249';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261202172249';
-import { clearLogo, setLogo } from './app-logo.js?v=20261202172249';
-import { drawStickers } from './stickers.js?v=20261202172249';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261202172249';
-import { generate, updateActions } from './app-generate.js?v=20261202172249';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202172249';
+} from './app-state.js?v=20261202173244';
+import { changed, notify } from './app-ui.js?v=20261202173244';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202173244';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261202173244';
+import { clearLogo, setLogo } from './app-logo.js?v=20261202173244';
+import { drawStickers } from './stickers.js?v=20261202173244';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261202173244';
+import { generate, updateActions } from './app-generate.js?v=20261202173244';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202173244';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -72,7 +72,7 @@ export function createCard(slot) {
       </span>
       <span class="base-badge" hidden>톤 기준</span>
       <select class="layout-select" aria-label="형식" hidden>
-        ${(slot.id === 'cover' ? COVER_LAYOUTS : SLIDE_LAYOUTS).map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
+        ${(slot.id === 'cover' ? COVER_LAYOUTS : slot.id === 'cta' ? CTA_LAYOUTS : SLIDE_LAYOUTS).map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
       </select>
       <span class="counter" hidden></span>
       <span class="format-tools" aria-label="선택한 글자 꾸미기">
@@ -179,6 +179,9 @@ export function createCard(slot) {
   card.layoutSel.addEventListener('change', () => {
     if (slot.id === 'cover') {
       slot.layout = card.layoutSel.value;
+      changed();
+    } else if (slot.id === 'cta') {
+      state.ctaLayout = card.layoutSel.value;
       changed();
     } else {
       setBodyLayout(slot, card.layoutSel.value);
@@ -542,14 +545,17 @@ export function updateCard(card, slide) {
   const isBody = slide.kind === 'body';
   const isCover = slide.kind === 'cover';
   card.label.textContent = isBody ? `#${slide.index}` : isCover ? '#1' : slide.label;
-  card.layoutSel.hidden = !isBody && !isCover;
-  if ((isBody || isCover) && document.activeElement !== card.layoutSel) card.layoutSel.value = slide.layout;
+  const isCta = slide.kind === 'cta';
+  card.layoutSel.hidden = !isBody && !isCover && !isCta;
+  if ((isBody || isCover || isCta) && document.activeElement !== card.layoutSel) card.layoutSel.value = slide.layout;
   card.remove.hidden = !isBody;
   card.handle.classList.toggle('draggable', isBody && state.bodies.length > 1);
   if (isBody) card.remove.disabled = state.bodies.length <= 1;
   const creditable = isCover || (isBody && CREDIT_LAYOUTS.includes(slide.layout));
   card.creditRow.hidden = !creditable;
   card.logoRow.hidden = slide.kind !== 'cta';
+  // 도서소개 CTA 는 로고 대신 표지 사진 → 로고 버튼 숨김 (계정 이름은 그대로)
+  card.logoRow.classList.toggle('book', slide.layout === 'book');
   if (slide.kind === 'cta' && document.activeElement !== card.accountInput) card.accountInput.value = state.ctaAccount ?? '';
   card.logoClear.hidden = !state.logo;
   if (creditable && document.activeElement !== card.creditInput) card.creditInput.value = slot.credit ?? '';
@@ -565,7 +571,7 @@ export function updateCard(card, slide) {
   card.overlay.hidden = slot.status !== 'loading';
   const holdable = canHoldImage(slide);
   const loading = slot.status === 'loading';
-  card.regen.hidden = !usesImage(slide);
+  card.regen.hidden = !usesImage(slide) || slide.kind === 'cta';
   card.regen.disabled = loading;
   card.regen.textContent = isUploaded(slide) ? 'AI로 바꾸기' : slot.image ? '다시 생성' : '이미지 생성';
   const uploaded = isUploaded(slide);
