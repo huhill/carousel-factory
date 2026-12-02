@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261201182814';
-import { fontStack } from './fonts.js?v=20261201182814';
+import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261202092819';
+import { fontStack } from './fonts.js?v=20261202092819';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -144,7 +144,7 @@ function drawCover(ctx, W, H, s, fonts, { title, image, focus }) {
   });
   ctx.globalAlpha = empty ? 0.5 : 1;
   ctx.fillStyle = C.coverText;
-  if (showTitle) drawLines(ctx, fit.lines, alignX(align.title, m, W - m * 2), top, lineH, align.title);
+  if (showTitle) drawLines(ctx, fit, alignX(align.title, m, W - m * 2), top, lineH, align.title);
   ctx.globalAlpha = 1;
   return { overflow: fit.overflow };
 }
@@ -206,7 +206,7 @@ function drawBody(ctx, W, H, s, fonts, { text, image, focus, index, total, useIm
   });
   ctx.globalAlpha = empty ? 0.35 : 1;
   ctx.fillStyle = C.text;
-  if (showText) drawLines(ctx, fit.lines, alignX(align.body, m, W - m * 2), y, lineH, align.body);
+  if (showText) drawLines(ctx, fit, alignX(align.body, m, W - m * 2), y, lineH, align.body);
   ctx.globalAlpha = 1;
   return { overflow: overflow || fit.overflow };
 }
@@ -264,7 +264,7 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, image, focus, index, total, u
   });
   ctx.globalAlpha = empty ? 0.45 : 1;
   ctx.fillStyle = '#FFFFFF';
-  if (showText) drawLines(ctx, fit.lines, alignX(align.body, m, W - m * 2), y, lineH, align.body);
+  if (showText) drawLines(ctx, fit, alignX(align.body, m, W - m * 2), y, lineH, align.body);
   ctx.globalAlpha = 1;
   return { overflow: overflow || fit.overflow };
 }
@@ -447,7 +447,7 @@ function drawCta(ctx, W, H, s, fonts, { text, logo }) {
     align: align.cta, tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.cta,
   });
   ctx.fillStyle = C.ctaText;
-  if (showCta) drawLines(ctx, fit.lines, alignX(align.cta, m, W - m * 2), top, lineH, align.cta);
+  if (showCta) drawLines(ctx, fit, alignX(align.cta, m, W - m * 2), top, lineH, align.cta);
 
   if (logo) ctx.drawImage(logo, alignLeft(align.cta, m, W - m * 2, logoW), top + textH + gap, logoW, logoH);
   else {
@@ -465,7 +465,7 @@ function setFont(ctx, font, weight, size, tracking) {
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${(tracking * size).toFixed(2)}px`;
 }
 
-/** 어절(띄어쓰기) 단위로 줄바꿈하고, 한 어절이 너무 길면 글자 단위로 자릅니다. */
+/** 꾸밈 없는 단순 줄바꿈 (일정 공지 캡션용). 어절 단위, 긴 어절은 글자 단위로 자름 */
 function wrapLines(ctx, text, maxWidth) {
   const lines = [];
   for (const para of text.replace(/\r/g, '').split('\n')) {
@@ -494,25 +494,192 @@ function wrapLines(ctx, text, maxWidth) {
   return lines;
 }
 
+// ── 꾸밈 글자: **굵게**, ==형광펜== ─────────────
+
+/** "**굵게**", "==형광펜==" 표시를 읽어 조각으로 나눔 (표시가 닫히지 않으면 끝까지 적용) */
+function parseRich(text) {
+  const runs = [];
+  let bold = false;
+  let mark = false;
+  let buf = '';
+  for (let i = 0; i < text.length;) {
+    const two = text.slice(i, i + 2);
+    if (two === '**' || two === '==') {
+      if (buf) runs.push({ text: buf, bold, mark });
+      buf = '';
+      if (two === '**') bold = !bold;
+      else mark = !mark;
+      i += 2;
+      continue;
+    }
+    buf += text[i];
+    i += 1;
+  }
+  if (buf) runs.push({ text: buf, bold, mark });
+  return runs;
+}
+
+/** 꾸밈 표시를 뺀 순수 글자 (글자 수 세기 등) */
+export const plainText = (text) => text.replace(/\*\*|==/g, '');
+
+/**
+ * 어절(띄어쓰기) 단위로 줄바꿈. 한 어절이 너무 길면 글자 단위로 자름.
+ * 줄 = [{ text, bold, mark, w }] 조각 배열
+ */
+function wrapRich(ctx, text, maxWidth, style) {
+  const measure = (piece) => {
+    setFont(ctx, style.font, piece.bold ? style.boldWeight : style.weight, style.size, style.tracking);
+    return ctx.measureText(piece.text).width;
+  };
+  const piece = (text, from) => {
+    const p = { text, bold: from.bold, mark: from.mark };
+    p.w = measure(p);
+    return p;
+  };
+
+  // 줄바꿈(\n) 기준으로 문단 나누기 (꾸밈 상태는 이어짐)
+  const paragraphs = [[]];
+  for (const run of parseRich(text.replace(/\r/g, ''))) {
+    run.text.split('\n').forEach((part, i) => {
+      if (i > 0) paragraphs.push([]);
+      if (part) paragraphs[paragraphs.length - 1].push({ ...run, text: part });
+    });
+  }
+
+  const lines = [];
+  for (const runs of paragraphs) {
+    // 띄어쓰기로 어절 묶음 만들기: 어절 안에서도 꾸밈이 바뀔 수 있어 조각 배열로 둠
+    const groups = [];
+    let group = null;
+    let space = null;
+    for (const run of runs) {
+      for (const token of run.text.split(/(\s+)/)) {
+        if (!token) continue;
+        if (/^\s+$/.test(token)) {
+          if (group) { groups.push(group); group = null; }
+          space = piece(' ', run);
+        } else {
+          if (!group) group = { space: groups.length || lines.length ? space : null, pieces: [], w: 0 };
+          const p = piece(token, run);
+          group.pieces.push(p);
+          group.w += p.w;
+        }
+      }
+    }
+    if (group) groups.push(group);
+
+    let line = [];
+    let lineW = 0;
+    for (const g of groups) {
+      const sp = line.length && g.space ? g.space : null;
+      const addW = (sp ? sp.w : 0) + g.w;
+      if (lineW + addW <= maxWidth) {
+        if (sp) line.push(sp);
+        line.push(...g.pieces);
+        lineW += addW;
+        continue;
+      }
+      if (line.length) lines.push(line);
+      line = [];
+      lineW = 0;
+      if (g.w <= maxWidth) {
+        line = [...g.pieces];
+        lineW = g.w;
+        continue;
+      }
+      // 한 어절이 줄보다 길면 글자 단위로 자르기
+      for (const p of g.pieces) {
+        for (const ch of p.text) {
+          const c = piece(ch, p);
+          if (line.length && lineW + c.w > maxWidth) {
+            lines.push(line);
+            line = [];
+            lineW = 0;
+          }
+          line.push(c);
+          lineW += c.w;
+        }
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
 /** 지정 줄 수·높이 안에 들어갈 때까지 글자 크기를 줄입니다. */
 function fitText(ctx, text, { font, weight, maxWidth, maxHeight = Infinity, maxLines, size, minSize, tracking, lineHeight }) {
   const step = Math.max(1, size * 0.03);
+  const boldWeight = Math.max(weight, font.weights.heavy);
   let current = size;
-  let lines;
   for (;;) {
-    setFont(ctx, font, weight, current, tracking);
-    lines = wrapLines(ctx, text, maxWidth);
+    const style = { font, weight, boldWeight, size: current, tracking };
+    const lines = wrapRich(ctx, text, maxWidth, style);
     const fits = lines.length <= maxLines && lines.length * current * lineHeight <= maxHeight;
     if (fits || current <= minSize) {
-      return { lines, size: current, overflow: !fits };
+      return { lines, size: current, overflow: !fits, style };
     }
     current = Math.max(minSize, current - step);
   }
 }
 
-function drawLines(ctx, lines, x, top, lineH, align) {
-  ctx.textAlign = align;
-  lines.forEach((line, i) => ctx.fillText(line, x, top + lineH * i + lineH / 2));
+/**
+ * 줄을 정렬에 맞춰 그림. 형광펜 조각은 강조 색 띠를 먼저 깔고,
+ * 그 위 글자 색은 띠 색과의 대비를 계산해 검정/흰색 중 잘 보이는 쪽으로 자동 선택.
+ */
+function drawLines(ctx, fit, x, top, lineH, align) {
+  const { style } = fit;
+  const baseColor = ctx.fillStyle;
+  const markText = contrastText(C.mark);
+  const padX = style.size * 0.14;
+  const barH = style.size * 1.22;
+  ctx.textAlign = 'left';
+  fit.lines.forEach((line, i) => {
+    const total = line.reduce((sum, p) => sum + p.w, 0);
+    const startX = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
+    const cy = top + lineH * i + lineH / 2;
+
+    // 1) 형광펜 띠 (이어진 조각은 한 덩어리로)
+    ctx.fillStyle = C.mark;
+    let cx = startX;
+    let runStart = null;
+    line.forEach((p, k) => {
+      if (p.mark && runStart === null) runStart = cx;
+      cx += p.w;
+      const next = line[k + 1];
+      if (p.mark && (!next || !next.mark)) {
+        ctx.fillRect(runStart - padX, cy - barH / 2, cx - runStart + padX * 2, barH);
+        runStart = null;
+      }
+    });
+
+    // 2) 글자
+    cx = startX;
+    for (const p of line) {
+      setFont(ctx, style.font, p.bold ? style.boldWeight : style.weight, style.size, style.tracking);
+      ctx.fillStyle = p.mark ? markText : baseColor;
+      ctx.fillText(p.text, cx, cy);
+      cx += p.w;
+    }
+  });
+  ctx.fillStyle = baseColor;
+}
+
+// ── 대비 ──────────────────────────────────────
+
+function luminance(hex) {
+  const c = hex.replace('#', '');
+  const [r, g, b] = [0, 2, 4]
+    .map((i) => parseInt(c.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** 배경색 위에서 더 잘 읽히는 글자색 (검정 또는 흰색, WCAG 대비 기준) */
+export function contrastText(bgHex, dark = '#1D1D1F', light = '#FFFFFF') {
+  if (!/^#[0-9a-f]{6}$/i.test(bgHex ?? '')) return dark;
+  const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const bg = luminance(bgHex);
+  return ratio(bg, luminance(dark)) >= ratio(bg, luminance(light)) ? dark : light;
 }
 
 // ── 이미지 ─────────────────────────────────────

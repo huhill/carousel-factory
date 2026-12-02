@@ -1,18 +1,18 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
   IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS, TEXT_MODEL,
-} from './config.js?v=20261201182814';
+} from './config.js?v=20261202092819';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage,
-} from './pricing.js?v=20261201182814';
-import { getProvider } from './providers/index.js?v=20261201182814';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261201182814';
-import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, loadImage, renderSlide } from './render.js?v=20261201182814';
-import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261201182814';
-import { requestStructured } from './providers/openai-text.js?v=20261201182814';
-import { extractPalette } from './palette.js?v=20261201182814';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261201182814';
+} from './pricing.js?v=20261202092819';
+import { getProvider } from './providers/index.js?v=20261202092819';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261202092819';
+import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, contrastText, loadImage, plainText, renderSlide } from './render.js?v=20261202092819';
+import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261202092819';
+import { requestStructured } from './providers/openai-text.js?v=20261202092819';
+import { extractPalette } from './palette.js?v=20261202092819';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261202092819';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -319,7 +319,24 @@ function initFontPickers() {
 
 // ── 브랜드 컬러 ────────────────────────────────
 
-const brandColor = (key) => state.settings.colors[key] ?? BRAND.colors[key];
+/** 배경을 바꿨는데 짝이 되는 글자색은 그대로면, 글자색을 대비에 맞춰 자동으로 */
+const AUTO_TEXT = { text: 'bg', ctaText: 'ctaBg' };
+const isAutoColor = (key) => key in AUTO_TEXT
+  && !(key in state.settings.colors) && AUTO_TEXT[key] in state.settings.colors;
+
+function effectiveColors() {
+  const colors = { ...BRAND.colors, ...state.settings.colors };
+  for (const key of Object.keys(AUTO_TEXT)) {
+    if (isAutoColor(key)) colors[key] = contrastText(colors[AUTO_TEXT[key]]);
+  }
+  // 페이지 번호 '/ 07' 같은 보조 글자도 배경이 어두우면 밝은 회색으로
+  if ('bg' in state.settings.colors && !('sub' in state.settings.colors)) {
+    colors.sub = contrastText(colors.bg) === '#FFFFFF' ? '#A9AEB8' : BRAND.colors.sub;
+  }
+  return colors;
+}
+
+const brandColor = (key) => effectiveColors()[key];
 
 function initBrandColors() {
   const box = $('brandColors');
@@ -352,9 +369,11 @@ function syncBrandColors() {
   for (const item of $('brandColors').querySelectorAll('.color-item')) {
     const value = brandColor(item.dataset.key).toUpperCase();
     item.querySelector('input[type="color"]').value = value.toLowerCase();
-    item.querySelector('.color-hex').textContent = value;
+    item.querySelector('.color-hex').textContent = isAutoColor(item.dataset.key) ? `${value} · 자동` : value;
   }
   $('resetColors').hidden = !Object.keys(state.settings.colors).length;
+  document.documentElement.style.setProperty('--mark', brandColor('mark'));
+  document.documentElement.style.setProperty('--mark-text', contrastText(brandColor('mark')));
 }
 
 function updateAlignButtons() {
@@ -629,6 +648,10 @@ function createCard(slot) {
         ${SLIDE_LAYOUTS.map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
       </select>
       <span class="counter" hidden></span>
+      <span class="format-tools" aria-label="선택한 글자 꾸미기">
+        <button type="button" class="ghost icon tool fmt-mark" data-fmt="==" title="형광펜 (Ctrl+Shift+H)">형광펜</button>
+        <button type="button" class="ghost icon tool fmt-bold" data-fmt="**" title="굵게 (Ctrl+B)">B</button>
+      </span>
       <span class="tools-spacer"></span>
       <button type="button" class="ghost icon tool" data-act="remove" title="이 장 삭제" aria-label="이 장 삭제">✕</button>
     </div>
@@ -729,13 +752,65 @@ function createCard(slot) {
     setText(card.editing, card.editor.value);
     changed();
   });
-  card.editor.addEventListener('blur', stopEdit);
+  card.editor.addEventListener('blur', (e) => {
+    // 꾸밈 버튼(형광펜·굵게)을 누르느라 포커스가 옮겨간 경우엔 편집을 유지
+    if (e.relatedTarget?.closest?.('[data-fmt]') && root.contains(e.relatedTarget)) return;
+    stopEdit();
+  });
   card.editor.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
       e.preventDefault();
       card.editor.blur();
     }
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); applyFormat('**'); }
+    if (mod && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); applyFormat('=='); }
   });
+
+  // 선택한 글자를 ==형광펜== / **굵게** 로 감싸거나, 이미 감싸져 있으면 풀기
+  const applyFormat = (marker) => {
+    const ed = card.editor;
+    if (!card.editing) return;
+    let v = ed.value;
+    let a = ed.selectionStart;
+    let b = ed.selectionEnd;
+    if (a === b) {
+      // 선택이 없으면 커서가 있는 어절 전체
+      while (a > 0 && !/\s/.test(v[a - 1])) a -= 1;
+      while (b < v.length && !/\s/.test(v[b])) b += 1;
+      if (a === b) return;
+    }
+    const sel = v.slice(a, b);
+    const n = marker.length;
+    if (v.slice(a - n, a) === marker && v.slice(b, b + n) === marker) {
+      v = v.slice(0, a - n) + sel + v.slice(b + n);
+      a -= n;
+      b -= n;
+    } else if (sel.length >= n * 2 && sel.startsWith(marker) && sel.endsWith(marker)) {
+      const inner = sel.slice(n, -n);
+      v = v.slice(0, a) + inner + v.slice(b);
+      b = a + inner.length;
+    } else {
+      v = v.slice(0, a) + marker + sel + marker + v.slice(b);
+      a += n;
+      b += n;
+    }
+    ed.value = v;
+    ed.focus({ preventScroll: true });
+    ed.setSelectionRange(a, b);
+    ed.dispatchEvent(new Event('input'));
+  };
+  for (const btn of root.querySelectorAll('[data-fmt]')) {
+    // 누르는 순간 바로 적용 (클릭 시점엔 포커스 이동으로 편집이 이미 끝났을 수 있어서)
+    // textarea 는 포커스를 잃어도 선택 범위를 기억하므로 그대로 감싸고 다시 포커스
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      applyFormat(btn.dataset.fmt);
+    });
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+    // 키보드(Tab → Enter)로 누른 경우
+    btn.addEventListener('click', (e) => { if (e.detail === 0) applyFormat(btn.dataset.fmt); });
+  }
 
   card.fileInput.addEventListener('change', () => {
     const file = card.fileInput.files?.[0];
@@ -935,7 +1010,7 @@ function drawCard(card, slide, width, height, fonts) {
   const result = renderSlide(card.canvas, slide, {
     width, height, logo: state.logo, bodyImages: usesImage(slide), fonts, hideField: card.editing,
     align: state.settings.align,
-    colors: state.settings.colors,
+    colors: effectiveColors(),
   });
   card.textBoxes = result.textBoxes ?? [];
   slide.slot.overflow = result.overflow;
@@ -987,7 +1062,7 @@ function updateCard(card, slide) {
   const limit = isBody ? layoutById(slide.layout).limit : null;
   card.counter.hidden = !limit;
   if (limit) {
-    const len = [...slide.text].length;
+    const len = [...plainText(slide.text)].length;
     card.counter.textContent = `${len} / ${limit}`;
     card.counter.classList.toggle('warn', len > Math.round(limit * 1.1));
   }
@@ -1304,9 +1379,9 @@ async function generateOne(provider, slide, width, height) {
   const prompt = buildImagePrompt({
     kind: slide.kind,
     layout: slide.layout,
-    title: state.title,
-    text: slide.kind === 'body' ? slot.text : '',
-    bodies: state.bodies.map((b) => b.text),
+    title: plainText(state.title),
+    text: slide.kind === 'body' ? plainText(slot.text) : '',
+    bodies: state.bodies.map((b) => plainText(b.text)),
     style: BRAND.imageStyle,
     palette,
     withReference,

@@ -17,6 +17,7 @@ export const BRAND = {
     coverText: '#FFFFFF', // 썸네일 타이틀
     ctaBg: '#1D1D1F',     // CTA 장 배경
     ctaText: '#FFFFFF',   // CTA 문구
+    mark: '#FFE45C',      // ==형광펜== 강조 색 (글자색은 대비에 따라 자동)
   },
   // 설정의 '브랜드 컬러'에서 바꿀 수 있는 항목 (순서대로 표시)
   editableColors: [
@@ -26,6 +27,7 @@ export const BRAND = {
     { key: 'coverText', label: '썸네일 제목' },
     { key: 'ctaBg', label: 'CTA 배경' },
     { key: 'ctaText', label: 'CTA 글자' },
+    { key: 'mark', label: '형광펜', hint: '==강조== 표시 색 · 글자색은 자동' },
   ],
   // 모든 AI 이미지에 공통으로 붙는 스타일 지시문 (영문 권장)
   imageStyle:
