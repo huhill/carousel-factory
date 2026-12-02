@@ -7,10 +7,10 @@ import {
   SCHEDULE_DEFAULTS,
   SIZE_LIMIT,
   SIZE_PRESETS,
-  SLIDE_LAYOUTS,
-} from './config.js?v=20261202102337';
-import { contrastText } from './render.js?v=20261202102337';
-import { fontById } from './fonts.js?v=20261202102337';
+  SLIDE_LAYOUTS, COVER_LAYOUTS,
+} from './config.js?v=20261202103850';
+import { contrastText } from './render.js?v=20261202103850';
+import { fontById } from './fonts.js?v=20261202103850';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -52,7 +52,7 @@ export const state = {
   title: '',
   cta: BRAND.defaultCta,
   bodies: [],
-  cover: makeSlot('cover'),
+  cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, credit: '' },
   ctaSlot: makeSlot('cta'),
   sizePreset: SIZE_PRESETS[0].id,
   customW: 1080,
@@ -89,6 +89,8 @@ export function loadDraft() {
       .map(([k, v]) => [k, ALIGNS.includes(savedAlign[k]) ? savedAlign[k] : v]));
     state.caption = draft.caption ?? '';
     state.hashtags = draft.hashtags ?? '';
+    state.cover.layout = COVER_LAYOUTS.some((l) => l.id === draft.coverLayout) ? draft.coverLayout : COVER_LAYOUTS[0].id;
+    state.cover.credit = draft.coverCredit ?? '';
   }
   if (!state.bodies.length) {
     state.bodies = Array.from({ length: DEFAULT_BODY_COUNT }, () => makeBody());
@@ -110,6 +112,8 @@ export function saveDraft() {
       settings: state.settings,
       caption: state.caption,
       hashtags: state.hashtags,
+      coverLayout: state.cover.layout,
+      coverCredit: state.cover.credit,
     }));
   }, 300);
 }
@@ -129,7 +133,10 @@ export function currentSize() {
 export function slides() {
   const total = state.bodies.length + 2;
   return [
-    { kind: 'cover', slot: state.cover, label: '#1 썸네일', title: state.title, image: state.cover.image, focus: state.cover.focus },
+    {
+      kind: 'cover', slot: state.cover, label: '#1 썸네일', layout: state.cover.layout, credit: state.cover.credit,
+      title: state.title, image: state.cover.image, focus: state.cover.focus,
+    },
     ...state.bodies.map((b, i) => ({
       kind: 'body', slot: b, label: `#${i + 2} ${layoutById(b.layout).label}`, layout: b.layout,
       text: b.text, credit: b.credit, schedule: b.schedule, image: b.image, focus: b.focus, index: i + 2, total,

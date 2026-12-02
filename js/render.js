@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202102337';
-import { fontStack } from './fonts.js?v=20261202102337';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202103850';
+import { fontStack } from './fonts.js?v=20261202103850';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -95,7 +95,7 @@ function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
   ctx.textBaseline = 'middle';
   const s = Math.min(width, height) / 1080;
 
-  if (slide.kind === 'cover') return drawCover(ctx, width, height, s, fonts, slide);
+  if (slide.kind === 'cover') return drawCoverLayout(ctx, width, height, s, fonts, slide);
   if (slide.kind === 'body' && slide.layout === 'schedule') {
     return drawSchedule(ctx, width, height, s, fonts, slide);
   }
@@ -108,7 +108,7 @@ function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
 
 // ── 슬라이드 ──────────────────────────────────
 
-function drawCover(ctx, W, H, s, fonts, { title, image, focus }) {
+function drawCover(ctx, W, H, s, fonts, { title, credit, image, focus }) {
   if (image) drawImageCover(ctx, image, 0, 0, W, H, focus, true);
   else drawPlaceholder(ctx, 0, 0, W, H, s, fonts.body);
 
@@ -146,6 +146,132 @@ function drawCover(ctx, W, H, s, fonts, { title, image, focus }) {
   ctx.fillStyle = C.coverText;
   if (showTitle) drawLines(ctx, fit, alignX(align.title, m, W - m * 2), top, lineH, align.title);
   ctx.globalAlpha = 1;
+  drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m });
+  return { overflow: fit.overflow };
+}
+
+/** 썸네일 형식에 맞는 그리기 함수로 보냄 */
+function drawCoverLayout(ctx, W, H, s, fonts, slide) {
+  if (slide.layout === 'center') return drawCoverCenter(ctx, W, H, s, fonts, slide);
+  if (slide.layout === 'band') return drawCoverBand(ctx, W, H, s, fonts, slide);
+  if (slide.layout === 'box') return drawCoverBox(ctx, W, H, s, fonts, slide);
+  if (slide.layout === 'split') return drawCoverSplit(ctx, W, H, s, fonts, slide);
+  return drawCover(ctx, W, H, s, fonts, slide);
+}
+
+/** 썸네일 제목 크기 맞추기 (네 가지 새 형식 공통) */
+function fitCoverTitle(ctx, fonts, title, { maxWidth, maxHeight = Infinity, maxLines, size, minSize, lineHeight }) {
+  const font = fonts.title;
+  return fitText(ctx, title.trim() ? title : PLACEHOLDERS.title, {
+    font, weight: font.weights.heavy, maxWidth, maxHeight, maxLines, size, minSize, tracking: -0.03, lineHeight,
+  });
+}
+
+/** 강조 막대 + 제목 글자 (편집 영역 등록 포함). top = 첫 줄 위 끝 */
+function paintCoverTitle(ctx, fonts, fit, { title, m, w, top, lineH, color, s, bg = null }) {
+  const font = fonts.title;
+  const empty = !title.trim();
+  // 강조 막대가 바탕(띠·박스·색면)과 비슷한 색이면 묻히므로 제목 글자색으로 대신 그림
+  ctx.fillStyle = bg && contrastRatio(C.accent, bg) < 1.8 ? color : C.accent;
+  ctx.fillRect(alignLeft(align.title, m, w, 72 * s), top - 44 * s, 72 * s, 10 * s);
+  const show = addTextBox({
+    field: 'title', x: m, y: top, w, h: fit.lines.length * lineH,
+    size: fit.size, lineH, weight: font.weights.heavy, family: fontStack(font), color,
+    align: align.title, tracking: -0.03, anchor: 'top', placeholder: PLACEHOLDERS.title,
+  });
+  ctx.globalAlpha = empty ? 0.5 : 1;
+  ctx.fillStyle = color;
+  if (show) drawLines(ctx, fit, alignX(align.title, m, w), top, lineH, align.title);
+  ctx.globalAlpha = 1;
+}
+
+/** 사진(없으면 자리 표시)을 영역에 채움 */
+function paintCoverImage(ctx, s, fonts, image, focus, x, y, w, h) {
+  if (image) drawImageCover(ctx, image, x, y, w, h, focus, true);
+  else drawPlaceholder(ctx, x, y, w, h, s, fonts.body);
+}
+
+/** 중앙 큰 제목: 사진 전체 + 고른 어두운 덮개 + 가운데 큰 제목 */
+function drawCoverCenter(ctx, W, H, s, fonts, { title, credit, image, focus }) {
+  paintCoverImage(ctx, s, fonts, image, focus, 0, 0, W, H);
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.fillRect(0, 0, W, H);
+  const m = 96 * s;
+  const fit = fitCoverTitle(ctx, fonts, title, {
+    maxWidth: W - m * 2, maxHeight: H * 0.6, maxLines: 4, size: 112 * s, minSize: 60 * s, lineHeight: 1.24,
+  });
+  const lineH = fit.size * 1.24;
+  const blockH = fit.lines.length * lineH;
+  const top = (H - (blockH + 44 * s)) / 2 + 44 * s;
+  paintCoverTitle(ctx, fonts, fit, { title, m, w: W - m * 2, top, lineH, color: C.coverText, s });
+  drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m });
+  return { overflow: fit.overflow };
+}
+
+/** 상단 띠: 위쪽 색 띠 안에 제목 + 아래 사진 */
+function drawCoverBand(ctx, W, H, s, fonts, { title, credit, image, focus }) {
+  const m = 80 * s;
+  const fit = fitCoverTitle(ctx, fonts, title, {
+    maxWidth: W - m * 2, maxHeight: H * 0.4, maxLines: 3, size: 88 * s, minSize: 52 * s, lineHeight: 1.26,
+  });
+  const lineH = fit.size * 1.26;
+  const blockH = fit.lines.length * lineH;
+  const bandH = Math.round(Math.max(H * 0.32, blockH + 44 * s + m * 1.6));
+  paintCoverImage(ctx, s, fonts, image, focus, 0, bandH, W, H - bandH);
+  ctx.fillStyle = C.coverPanel;
+  ctx.fillRect(0, 0, W, bandH);
+  const top = (bandH - (blockH + 44 * s)) / 2 + 44 * s;
+  paintCoverTitle(ctx, fonts, fit, { title, m, w: W - m * 2, top, lineH, color: contrastText(C.coverPanel), s, bg: C.coverPanel });
+  drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m });
+  return { overflow: fit.overflow };
+}
+
+/** 박스: 사진 전체 위에 색 박스(안쪽 테두리)를 띄우고 그 안에 제목 */
+function drawCoverBox(ctx, W, H, s, fonts, { title, credit, image, focus }) {
+  paintCoverImage(ctx, s, fonts, image, focus, 0, 0, W, H);
+  const bm = 96 * s;
+  const pad = 64 * s;
+  const boxW = W - bm * 2;
+  const fit = fitCoverTitle(ctx, fonts, title, {
+    maxWidth: boxW - pad * 2, maxHeight: H * 0.55, maxLines: 4, size: 84 * s, minSize: 48 * s, lineHeight: 1.28,
+  });
+  const lineH = fit.size * 1.28;
+  const blockH = fit.lines.length * lineH;
+  const boxH = blockH + 44 * s + pad * 2;
+  const boxY = (H - boxH) / 2;
+  const ink = contrastText(C.coverPanel);
+  ctx.fillStyle = C.coverPanel;
+  ctx.fillRect(bm, boxY, boxW, boxH);
+  ctx.save();
+  ctx.globalAlpha = 0.28;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 3 * s;
+  const inset = 16 * s;
+  ctx.strokeRect(bm + inset, boxY + inset, boxW - inset * 2, boxH - inset * 2);
+  ctx.restore();
+  paintCoverTitle(ctx, fonts, fit, {
+    title, m: bm + pad, w: boxW - pad * 2, top: boxY + pad + 44 * s, lineH, color: ink, s, bg: C.coverPanel,
+  });
+  drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m: 80 * s });
+  return { overflow: fit.overflow };
+}
+
+/** 반쪽 색면: 위 사진 + 아래 색 면 위에 제목 */
+function drawCoverSplit(ctx, W, H, s, fonts, { title, credit, image, focus }) {
+  const imgH = Math.round(H * (H / W > 1.1 ? 0.55 : 0.5));
+  paintCoverImage(ctx, s, fonts, image, focus, 0, 0, W, imgH);
+  ctx.fillStyle = C.coverPanel;
+  ctx.fillRect(0, imgH, W, H - imgH);
+  const m = 88 * s;
+  const fit = fitCoverTitle(ctx, fonts, title, {
+    maxWidth: W - m * 2, maxHeight: H - imgH - m * 2 - 44 * s, maxLines: 3, size: 88 * s, minSize: 50 * s, lineHeight: 1.26,
+  });
+  const lineH = fit.size * 1.26;
+  const blockH = fit.lines.length * lineH;
+  const top = imgH + (H - imgH - (blockH + 44 * s)) / 2 + 44 * s;
+  paintCoverTitle(ctx, fonts, fit, { title, m, w: W - m * 2, top, lineH, color: contrastText(C.coverPanel), s, bg: C.coverPanel });
+  // 출처: 기본형 본문처럼 사진 아래 끝 바로 위
+  drawCredit(ctx, W, s, credit, { bottom: imgH - CREDIT_STYLE.aboveImageBottom * s, m });
   return { overflow: fit.overflow };
 }
 
@@ -733,6 +859,13 @@ function luminance(hex) {
     .map((i) => parseInt(c.slice(i, i + 2), 16) / 255)
     .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** 두 색의 대비 비율 (1 = 같음, 21 = 검정·흰색) */
+export function contrastRatio(a, b) {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
 /** 배경색 위에서 더 잘 읽히는 글자색 (검정 또는 흰색, WCAG 대비 기준) */

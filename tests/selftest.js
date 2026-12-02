@@ -53,6 +53,12 @@ const SCENARIOS = {
     },
   }),
   book700_noimages: draft({ sizePreset: 'book-700', settings: { bodyImages: false, align: { credit: 'right' } } }),
+  // 썸네일 형식 5종 (출처 포함)
+  cover_classic_credit: draft({ coverLayout: 'classic', coverCredit: '김영사' }),
+  cover_center: draft({ coverLayout: 'center', coverCredit: '김영사', settings: { align: { title: 'center', credit: 'center' } } }),
+  cover_band: draft({ coverLayout: 'band', coverCredit: '김영사' }),
+  cover_box: draft({ coverLayout: 'box', coverCredit: '김영사', sizePreset: 'ig-square', settings: { colors: { coverPanel: '#1D1D1F' } } }),
+  cover_split: draft({ coverLayout: 'split', coverCredit: '김영사', settings: { colors: { coverPanel: '#E83000' } } }),
 };
 
 // ── iframe 로 앱 띄우기 ──

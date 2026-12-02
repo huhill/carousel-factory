@@ -18,6 +18,7 @@ export const BRAND = {
     ctaBg: '#1D1D1F',     // CTA 장 배경
     ctaText: '#FFFFFF',   // CTA 문구
     mark: '#FFE45C',      // ==형광펜== 강조 색 (글자색은 대비에 따라 자동)
+    coverPanel: '#F6F2EB', // 썸네일 띠·박스·반쪽 색면 (위 글자색은 대비에 따라 자동)
   },
   // 설정의 '브랜드 컬러'에서 바꿀 수 있는 항목 (순서대로 표시)
   editableColors: [
@@ -28,6 +29,7 @@ export const BRAND = {
     { key: 'ctaBg', label: 'CTA 배경' },
     { key: 'ctaText', label: 'CTA 글자' },
     { key: 'mark', label: '형광펜', hint: '==강조== 표시 색 · 글자색은 자동' },
+    { key: 'coverPanel', label: '썸네일 면', hint: '썸네일 띠·박스·반쪽 색면 · 글자색은 자동' },
   ],
   // 모든 AI 이미지에 공통으로 붙는 스타일 지시문 (영문 권장)
   imageStyle:
@@ -122,6 +124,15 @@ export const SLIDE_LAYOUTS = [
   { id: 'basic', label: '기본형', limit: 100, hint: '위 이미지 + 아래 텍스트 3줄' },
   { id: 'emphasis', label: '텍스트 강조형', limit: 200, hint: '흐린 배경 이미지 위에 흰 글씨' },
   { id: 'schedule', label: '일정 공지', limit: null, hint: '항목·일정 표 + 캡션 · AI 이미지 없음', noImage: true },
+];
+
+// 썸네일 형식. 썸네일 카드 위쪽 드롭다운에서 고릅니다.
+export const COVER_LAYOUTS = [
+  { id: 'classic', label: '기본형' },        // 사진 전체 + 하단 어둡게 + 아래쪽 제목
+  { id: 'center', label: '중앙 큰 제목' },   // 사진 전체에 고른 덮개 + 가운데 큰 제목
+  { id: 'band', label: '상단 띠' },          // 위쪽 색 띠 안에 제목 + 아래 사진
+  { id: 'box', label: '박스' },              // 사진 위에 띄운 색 박스 안에 제목
+  { id: 'split', label: '반쪽 색면' },       // 위 사진 + 아래 색 면 위 제목
 ];
 
 // 일정 공지 기본값

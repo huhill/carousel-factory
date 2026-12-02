@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202102337';
-import { formatKrw, formatUsd } from './pricing.js?v=20261202102337';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202102337';
-import { loadGlyphs } from './fonts.js?v=20261202102337';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202103850';
+import { formatKrw, formatUsd } from './pricing.js?v=20261202103850';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202103850';
+import { loadGlyphs } from './fonts.js?v=20261202103850';
 import {
   $,
   canHoldImage,
@@ -22,12 +22,12 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261202102337';
-import { changed, notify } from './app-ui.js?v=20261202102337';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202102337';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261202102337';
-import { generate, updateActions } from './app-generate.js?v=20261202102337';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202102337';
+} from './app-state.js?v=20261202103850';
+import { changed, notify } from './app-ui.js?v=20261202103850';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202103850';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261202103850';
+import { generate, updateActions } from './app-generate.js?v=20261202103850';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202103850';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -68,7 +68,7 @@ export function createCard(slot) {
       </span>
       <span class="base-badge" hidden>톤 기준</span>
       <select class="layout-select" aria-label="형식" hidden>
-        ${SLIDE_LAYOUTS.map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
+        ${(slot.id === 'cover' ? COVER_LAYOUTS : SLIDE_LAYOUTS).map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
       </select>
       <span class="counter" hidden></span>
       <span class="format-tools" aria-label="선택한 글자 꾸미기">
@@ -142,7 +142,14 @@ export function createCard(slot) {
   const slideOf = () => slides().find((s) => s.slot.id === slot.id);
 
   // 도구 막대 (본문 장만)
-  card.layoutSel.addEventListener('change', () => setBodyLayout(slot, card.layoutSel.value));
+  card.layoutSel.addEventListener('change', () => {
+    if (slot.id === 'cover') {
+      slot.layout = card.layoutSel.value;
+      changed();
+    } else {
+      setBodyLayout(slot, card.layoutSel.value);
+    }
+  });
   card.remove.addEventListener('click', () => removeBody(slot));
   card.creditInput.addEventListener('input', () => {
     slot.credit = card.creditInput.value;
@@ -479,7 +486,7 @@ export async function prepareFonts() {
   const results = await Promise.all([
     loadGlyphs(title, [title.weights.heavy, title.weights.bold], titleText),
     loadGlyphs(body, [body.weights.body, body.weights.bold, body.weights.heavy, 400], bodyText),
-    loadGlyphs(CREDIT_FONT, [700], `ⓒ©${state.bodies.map((b) => b.credit ?? '').join('')}`),
+    loadGlyphs(CREDIT_FONT, [700], `ⓒ©${state.cover.credit ?? ''}${state.bodies.map((b) => b.credit ?? '').join('')}`),
   ]);
   return results.some(Boolean);
 }
@@ -487,13 +494,14 @@ export async function prepareFonts() {
 export function updateCard(card, slide) {
   const { slot } = slide;
   const isBody = slide.kind === 'body';
-  card.label.textContent = isBody ? `#${slide.index}` : slide.label;
-  card.layoutSel.hidden = !isBody;
-  if (isBody && document.activeElement !== card.layoutSel) card.layoutSel.value = slide.layout;
+  const isCover = slide.kind === 'cover';
+  card.label.textContent = isBody ? `#${slide.index}` : isCover ? '#1' : slide.label;
+  card.layoutSel.hidden = !isBody && !isCover;
+  if ((isBody || isCover) && document.activeElement !== card.layoutSel) card.layoutSel.value = slide.layout;
   card.remove.hidden = !isBody;
   card.handle.classList.toggle('draggable', isBody && state.bodies.length > 1);
   if (isBody) card.remove.disabled = state.bodies.length <= 1;
-  const creditable = isBody && CREDIT_LAYOUTS.includes(slide.layout);
+  const creditable = isCover || (isBody && CREDIT_LAYOUTS.includes(slide.layout));
   card.creditRow.hidden = !creditable;
   if (creditable && document.activeElement !== card.creditInput) card.creditInput.value = slot.credit ?? '';
   const limit = isBody ? layoutById(slide.layout).limit : null;
