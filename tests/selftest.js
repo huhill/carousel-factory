@@ -340,6 +340,32 @@ const CHECKS = [
     const cleared = !win.localStorage.getItem('cardnews.logo') && card.querySelector('[data-act="logo-clear"]').hidden;
     return `rows=${others} size=${img.width}x${img.height} 모서리투명=${corner === 0} 가운데=${center} 카드반영=${drawn} 빼기=${cleared}`;
   }],
+  ['되돌리기·다시 하기', async (win, doc) => {
+    const undoBtn = doc.getElementById('undoBtn');
+    const redoBtn = doc.getElementById('redoBtn');
+    const bodies = () => [...doc.querySelectorAll('#slides > .slide-card[data-id^="body-"]')];
+    await settle(win, 700);
+    const id = bodies()[0].dataset.id;
+    const credit = () => doc.querySelector(`[data-id="${id}"] .credit-input`).value;
+    const before = credit();
+    const inp = doc.querySelector(`[data-id="${id}"] .credit-input`);
+    inp.value = '되돌리기 테스트';
+    inp.dispatchEvent(new win.Event('input'));
+    await settle(win, 700);
+    const n0 = bodies().length;
+    bodies().at(-1).querySelector('[data-act="remove"]').click();
+    await settle(win, 700);
+    const n1 = bodies().length;
+    undoBtn.click();
+    await settle(win, 300);
+    const n2 = bodies().length;
+    undoBtn.click();
+    await settle(win, 300);
+    const back = credit() === before;
+    redoBtn.click();
+    await settle(win, 300);
+    return `장 ${n0}→${n1}→${n2} 출처되돌림=${back} 다시=${credit()} redo남음=${!redoBtn.disabled}`;
+  }],
   ['ZIP 다운로드', async (win, doc) => {
     let saved = null;
     const origClick = win.HTMLAnchorElement.prototype.click;
