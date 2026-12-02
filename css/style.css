@@ -399,7 +399,7 @@ button.fmt-btn svg { width: 14px; height: 14px; }
 .reels-options .field { margin: 0; }
 .reels-mode.warn { color: var(--warn); font-weight: 700; }
 .voice-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
-.voice-opts { display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px; }
+.voice-opts { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .voice-opts .field { margin: 0; }
 .voice-list { display: flex; flex-direction: column; gap: 8px; }
 .voice-row textarea { width: 100%; box-sizing: border-box; font-size: 13px; resize: none; overflow: hidden; }
