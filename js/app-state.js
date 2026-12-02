@@ -8,9 +8,9 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261202144505';
-import { contrastText } from './render.js?v=20261202144505';
-import { fontById } from './fonts.js?v=20261202144505';
+} from './config.js?v=20261202144800';
+import { contrastText } from './render.js?v=20261202144800';
+import { fontById } from './fonts.js?v=20261202144800';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';

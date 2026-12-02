@@ -1,16 +1,16 @@
 // 되돌리기 / 다시 하기
 //  - 작업 내용(글자, 장 구성·순서, 형식, 일정, 출처, 사진·AI 이미지와 위치, 캡션)만 기록. 설정·API 키·로고는 제외
-//  - 상태가 바뀌면 잠깐(0.5초) 기다렸다가 한 단계로 기록 → 타이핑·끌기는 묶여서 한 단계
+//  - 상태가 바뀌면 입력이 1초 멈추면 한 단계로 기록 → 타이핑·끌기는 묶여서 한 단계
 //  - 이미지는 다시 만들지 않고 메모리에 있는 것을 그대로 다시 씀 (비용 없음). 새로고침하면 기록은 사라짐
 
-import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261202144505';
-import { scheduleRender } from './app-cards.js?v=20261202144505';
-import { renderCaption } from './app-compose.js?v=20261202144505';
-import { updateActions } from './app-generate.js?v=20261202144505';
-import { notify } from './app-ui.js?v=20261202144505';
+import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261202144800';
+import { scheduleRender } from './app-cards.js?v=20261202144800';
+import { renderCaption } from './app-compose.js?v=20261202144800';
+import { updateActions } from './app-generate.js?v=20261202144800';
+import { notify } from './app-ui.js?v=20261202144800';
 
 const LIMIT = 30;
-const WAIT = 500;
+const WAIT = 1000; // 입력이 이만큼 멈추면 한 단계로 기록
 
 const undoStack = [];
 const redoStack = [];
