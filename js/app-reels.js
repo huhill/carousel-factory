@@ -6,10 +6,10 @@
 //  - 형광펜 칠하기: 장이 자리 잡으면 형광펜이 왼쪽부터 순서대로 칠해짐(켜기·끄기)
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { renderSlide } from './render.js?v=20261202135345';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202135345';
-import { notify } from './app-ui.js?v=20261202135345';
-import { downloadBlob } from './app-export.js?v=20261202135345';
+import { renderSlide } from './render.js?v=20261202135739';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202135739';
+import { notify } from './app-ui.js?v=20261202135739';
+import { downloadBlob } from './app-export.js?v=20261202135739';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 const W = 1080;
