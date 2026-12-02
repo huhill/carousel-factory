@@ -4,12 +4,14 @@
 //    (릴스 화면 위·아래의 계정명·캡션 영역에 글자가 가려지지 않도록 여백을 둠)
 //  - 장 넘김: 페이드 / 밀기 / 없음, 카드 천천히 확대(켜기·끄기)
 //  - 형광펜 칠하기: 장이 자리 잡으면 형광펜이 왼쪽부터 순서대로 칠해짐(켜기·끄기). 하나하나 이즈 인·아웃
+//  - 스티커: 장이 자리 잡으면 스티커가 0.2초 간격으로 하나씩 붙고(착·뿅·툭·페이드), 그다음 형광펜이 칠해짐
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { renderSlide } from './render.js?v=20261202144800';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202144800';
-import { notify } from './app-ui.js?v=20261202144800';
-import { downloadBlob } from './app-export.js?v=20261202144800';
+import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261202150422';
+import { renderSlide } from './render.js?v=20261202150422';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202150422';
+import { notify } from './app-ui.js?v=20261202150422';
+import { downloadBlob } from './app-export.js?v=20261202150422';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 const W = 1080;
@@ -21,6 +23,7 @@ const ZOOM = 0.035;        // 한 장 동안 커지는 비율
 const MARK_TIME = 0.6;     // 형광펜 하나 칠하는 시간(초)
 const MARK_DELAY = 0.25;   // 장이 자리 잡은 뒤 칠하기 시작까지(초)
 const MARK_STAGGER = 0.25; // 다음 형광펜이 출발하는 간격(초). 앞 것이 다 칠해지기 전에 겹쳐 출발
+const STICKER_STAGGER = 0.2; // 스티커가 하나씩 붙는 간격(초)
 const MARK_TAIL = 0.4;     // 다 칠한 뒤 넘어가기 전까지 보여주는 시간(초)
 // 릴스 화면에서 인스타 UI가 덮는 대략적인 영역 (1080×1920 기준, 미리보기에만 표시)
 const UI_TOP = 220;
@@ -44,7 +47,7 @@ export function initReels() {
   $('reelsClose').addEventListener('click', () => { if (!running) $('reelsDialog').close(); });
   $('reelsRun').addEventListener('click', runReels);
   $('reelsCancel').addEventListener('click', () => { cancelled = true; });
-  for (const id of ['reelsDuration', 'reelsTransition', 'reelsZoom', 'reelsMarker']) {
+  for (const id of ['reelsDuration', 'reelsTransition', 'reelsZoom', 'reelsMarker', 'reelsStickerFx']) {
     $(id).addEventListener('change', () => { updateReelsSummary(); drawPreview(); });
   }
 }
@@ -69,6 +72,7 @@ function options() {
     transition: $('reelsTransition').value,
     zoom: $('reelsZoom').checked,
     marker: $('reelsMarker').checked,
+    stickerFx: $('reelsStickerFx').checked,
   };
 }
 
@@ -104,20 +108,51 @@ function cardOptions(full) {
  * 카드들을 그림. 장마다 다 칠한 모습(final)과, 형광펜이 있으면 칠하기 전 모습(blank)도 만들어 둠.
  * 칠하는 도중의 모습은 영상 만들 때 그때그때 그림 (redraw)
  */
-function renderCards(full, marker) {
+function renderCards(full, marker, stickerFx) {
   const optsFor = cardOptions(full);
   return slides().map((slide) => {
+    // 스티커는 카드 그림에 넣지 않고 따로 위에 그림 (붙는 효과를 주기 위해)
     const final = document.createElement('canvas');
     const { markCount } = renderSlide(final, slide, optsFor(slide));
-    const card = { final, marks: marker ? markCount : 0 };
+    const stickers = (slide.slot.stickers ?? []).map((st) => ({ ...st }));
+    // 효과가 있는 스티커만 차례 번호를 받음
+    let k = 0;
+    const order = stickers.map((st) => (stickerFx && st.effect !== 'none' ? k++ : -1));
+    const card = { final, marks: marker ? markCount : 0, stickers, order, animCount: k };
     if (card.marks) {
       card.blank = document.createElement('canvas');
       renderSlide(card.blank, slide, optsFor(slide, 0));
       const work = document.createElement('canvas');
       card.redraw = (t) => { renderSlide(work, slide, optsFor(slide, t)); return work; };
     }
+    // 흐린 배경용: 카드 + 스티커가 다 붙은 모습
+    card.backdropSource = document.createElement('canvas');
+    card.backdropSource.width = final.width;
+    card.backdropSource.height = final.height;
+    const bx = card.backdropSource.getContext('2d');
+    bx.drawImage(final, 0, 0);
+    drawStickers(bx, stickers, final.width, final.height);
     return card;
   });
+}
+
+/** 장 시작부터 스티커가 붙기 시작하는 시점(초) */
+const stickerStart = (scene, i) => (i > 0 && scene.transition !== 'none' ? TRANSITION : 0) + MARK_DELAY;
+
+/** 스티커가 다 붙는 데 걸리는 시간(초) */
+const stickerSpan = (card) => (card.animCount ? STICKER_STAGGER * (card.animCount - 1) + STICKER_TIME : 0);
+
+/** local 초 시점의 스티커 모양 계산 함수 (없으면 null = 다 붙은 모양) */
+function stickerAnimAt(scene, i, local) {
+  const card = scene.cards[i];
+  if (!card.animCount) return null;
+  const t = local - stickerStart(scene, i);
+  if (t >= stickerSpan(card)) return null;
+  return (j) => {
+    const k = card.order[j];
+    if (k < 0) return null;
+    return stickerAnim(card.stickers[j].effect, (t - k * STICKER_STAGGER) / STICKER_TIME);
+  };
 }
 
 /** 장 시작 후 local 초 시점에 보여줄 카드 그림 (형광펜 칠하기 반영) */
@@ -132,13 +167,17 @@ function cardAt(scene, i, local) {
 }
 
 /** 장 시작부터 형광펜을 칠하기 시작하는 시점(초) */
-const markStart = (scene, i) => (i > 0 && scene.transition !== 'none' ? TRANSITION : 0) + MARK_DELAY;
+//  (스티커가 있으면 스티커가 다 붙은 뒤에 칠함)
+const markStart = (scene, i) => stickerStart(scene, i) + stickerSpan(scene.cards[i]);
 
 /** 장마다 보여줄 시간: 기본은 고른 시간, 형광펜이 다 칠해지기에 모자라면 그 장만 늘림 */
 function cardLength(scene, i) {
-  const { marks } = scene.cards[i];
-  if (!marks) return scene.duration;
-  const need = markStart(scene, i) + MARK_STAGGER * (marks - 1) + MARK_TIME + MARK_TAIL;
+  const card = scene.cards[i];
+  const { marks } = card;
+  if (!marks && !card.animCount) return scene.duration;
+  const need = marks
+    ? markStart(scene, i) + MARK_STAGGER * (marks - 1) + MARK_TIME + MARK_TAIL
+    : stickerStart(scene, i) + stickerSpan(card) + MARK_TAIL;
   return Math.max(scene.duration, Math.ceil(need * 10) / 10);
 }
 
@@ -163,7 +202,17 @@ function makeBackdrop(card) {
 const easeMark = (p) => (p < 0.5 ? 16 * p ** 5 : 1 - (-2 * p + 2) ** 5 / 2);
 const ease = (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 
-function drawCard(ctx, scene, card, { offsetX = 0, zoom = 1, alpha = 1 }) {
+/** 카드 그림 위에 스티커 레이어를 같은 위치·크기로 겹쳐 그림 */
+function drawLayer(ctx, layer, card, x, y, w, h) {
+  if (!layer?.stickers.length) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(w / card.width, h / card.height);
+  drawStickers(ctx, layer.stickers, card.width, card.height, layer.anim);
+  ctx.restore();
+}
+
+function drawCard(ctx, scene, card, { offsetX = 0, zoom = 1, alpha = 1, layer = null }) {
   ctx.save();
   ctx.globalAlpha = alpha;
   if (scene.full) {
@@ -171,6 +220,7 @@ function drawCard(ctx, scene, card, { offsetX = 0, zoom = 1, alpha = 1 }) {
     const w = W * zoom;
     const h = H * zoom;
     ctx.drawImage(card, (W - w) / 2 + offsetX, (H - h) / 2, w, h);
+    drawLayer(ctx, layer, card, (W - w) / 2 + offsetX, (H - h) / 2, w, h);
     ctx.restore();
     return;
   }
@@ -188,6 +238,7 @@ function drawCard(ctx, scene, card, { offsetX = 0, zoom = 1, alpha = 1 }) {
   ctx.shadowColor = 'transparent';
   ctx.clip();
   ctx.drawImage(card, x, y, w, h);
+  drawLayer(ctx, layer, card, x, y, w, h);
   ctx.restore();
 }
 
@@ -206,13 +257,14 @@ function drawFrame(ctx, scene, t) {
   while (i > 0 && t < starts[i]) i -= 1;
   const local = t - starts[i];
   const z = (l, k) => (zoom ? 1 + ZOOM * Math.min(1, Math.max(0, l / lens[k])) : 1);
+  const layerAt = (k, l) => ({ stickers: cards[k].stickers, anim: stickerAnimAt(scene, k, l) });
   const inTransition = i > 0 && transition !== 'none' && local < TRANSITION;
 
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
   if (!inTransition) {
     drawBack(ctx, scene, i);
-    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local, i) });
+    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local, i), layer: layerAt(i, local) });
     return;
   }
   const p = ease(local / TRANSITION);
@@ -221,19 +273,19 @@ function drawFrame(ctx, scene, t) {
   drawBack(ctx, scene, i, p);
   if (transition === 'fade') {
     // 꽉 채우기는 앞 장을 그대로 두고 새 장을 겹쳐 올림 (가운데 놓기는 카드끼리 교차)
-    drawCard(ctx, scene, cards[i - 1].final, { zoom: z(prevLocal, i - 1), alpha: scene.full ? 1 : 1 - p });
-    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local, i), alpha: p });
+    drawCard(ctx, scene, cards[i - 1].final, { zoom: z(prevLocal, i - 1), alpha: scene.full ? 1 : 1 - p, layer: layerAt(i - 1, prevLocal) });
+    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local, i), alpha: p, layer: layerAt(i, local) });
   } else {
-    drawCard(ctx, scene, cards[i - 1].final, { zoom: z(prevLocal, i - 1), offsetX: -W * p });
-    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local, i), offsetX: W * (1 - p) });
+    drawCard(ctx, scene, cards[i - 1].final, { zoom: z(prevLocal, i - 1), offsetX: -W * p, layer: layerAt(i - 1, prevLocal) });
+    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local, i), offsetX: W * (1 - p), layer: layerAt(i, local) });
   }
 }
 
 function buildScene() {
   const opts = options();
   const full = isFullScreen();
-  const cards = renderCards(full, opts.marker);
-  const scene = { ...opts, full, cards, backdrops: full ? [] : cards.map((c) => makeBackdrop(c.final)) };
+  const cards = renderCards(full, opts.marker, opts.stickerFx);
+  const scene = { ...opts, full, cards, backdrops: full ? [] : cards.map((c) => makeBackdrop(c.backdropSource)) };
   scene.lens = cards.map((_, i) => cardLength(scene, i));
   scene.starts = scene.lens.map((_, i) => scene.lens.slice(0, i).reduce((a, b) => a + b, 0));
   scene.total = scene.lens.reduce((a, b) => a + b, 0);

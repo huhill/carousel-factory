@@ -8,9 +8,9 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261202144800';
-import { contrastText } from './render.js?v=20261202144800';
-import { fontById } from './fonts.js?v=20261202144800';
+} from './config.js?v=20261202150422';
+import { contrastText } from './render.js?v=20261202150422';
+import { fontById } from './fonts.js?v=20261202150422';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -27,7 +27,7 @@ export let uid = 0;
 export const DEFAULT_ALIGN = { title: 'left', body: 'left', cta: 'center', credit: 'left' };
 export const ALIGNS = ['left', 'center', 'right'];
 export const makeSlot = (id) => ({
-  id, image: null, source: null, focus: { x: 0.5, y: 0.5, zoom: 1 }, status: 'idle', error: '', overflow: false, lastUsage: null,
+  id, image: null, source: null, stickers: [], focus: { x: 0.5, y: 0.5, zoom: 1 }, status: 'idle', error: '', overflow: false, lastUsage: null,
 });
 export const CENTER = () => ({ x: 0.5, y: 0.5, zoom: 1 });
 export const UPSCALE_WARN = 1.6; // 원본 1픽셀이 이보다 크게 늘어나면 화질 경고

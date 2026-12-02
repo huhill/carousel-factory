@@ -366,6 +366,50 @@ const CHECKS = [
     await settle(win, 300);
     return `장 ${n0}→${n1}→${n2} 출처되돌림=${back} 다시=${credit()} redo남음=${!redoBtn.disabled}`;
   }],
+  ['스티커 붙이기·이동·크기·삭제', async (win, doc) => {
+    const card = [...doc.querySelectorAll('#slides > .slide-card[data-id^="body-"]')][0];
+    const canvas = card.querySelector('canvas');
+    const before = canvas.toDataURL();
+    const dt = new win.DataTransfer();
+    dt.items.add(await testPng(win, 400, 300, '#c62828'));
+    const inp = card.querySelector('[data-act="sticker"] input');
+    inp.files = dt.files;
+    inp.dispatchEvent(new win.Event('change'));
+    await settle(win, 600);
+    const box = card.querySelector('.sticker-box');
+    const shown = !box.hidden;
+    const drawn = canvas.toDataURL() !== before;
+    const ptr = (el, type, x, y) => el.dispatchEvent(new win.PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse', button: 0, clientX: x, clientY: y,
+    }));
+    const r0 = box.getBoundingClientRect();
+    const cx = r0.left + r0.width / 2;
+    const cy = r0.top + r0.height / 2;
+    ptr(box, 'pointerdown', cx, cy);
+    ptr(win, 'pointermove', cx + 30, cy + 20);
+    ptr(win, 'pointerup', cx + 30, cy + 20);
+    await settle(win, 200);
+    const r1 = box.getBoundingClientRect();
+    const movedOk = Math.round(r1.left - r0.left) === 30 && Math.round(r1.top - r0.top) === 20;
+    const handle = box.querySelector('.sticker-handle').getBoundingClientRect();
+    const hx = handle.left + handle.width / 2;
+    const hy = handle.top + handle.height / 2;
+    ptr(box.querySelector('.sticker-handle'), 'pointerdown', hx, hy);
+    ptr(win, 'pointermove', hx + (hx - (r1.left + r1.width / 2)), hy + (hy - (r1.top + r1.height / 2)));
+    ptr(win, 'pointerup', 0, 0);
+    await settle(win, 200);
+    const r2 = box.getBoundingClientRect();
+    const bigger = r2.width > r1.width * 1.8;
+    await settle(win, 1300);
+    box.querySelector('.sticker-del').click();
+    await settle(win, 300);
+    const removed = box.hidden && canvas.toDataURL() === before;
+    await settle(win, 1300);
+    doc.getElementById('undoBtn').click();
+    await settle(win, 300);
+    const undone = canvas.toDataURL() !== before;
+    return `붙음=${shown && drawn} 이동=${movedOk} 커짐=${bigger} 삭제=${removed} 되돌리기=${undone}`;
+  }],
   ['ZIP 다운로드', async (win, doc) => {
     let saved = null;
     const origClick = win.HTMLAnchorElement.prototype.click;
