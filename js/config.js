@@ -46,6 +46,17 @@ export const BRAND = {
 // ─────────────────────────────────────────────
 const gf = (q) => `https://fonts.googleapis.com/css2?family=${q}&display=swap`;
 
+// 출처 표기 전용 폰트 (ⓒ 글자가 확실히 들어 있는 폰트로 고정, 설정에서 바꿀 수 없음)
+export const CREDIT_FONT = {
+  id: 'credit', label: 'Noto Sans KR Bold', family: 'Noto Sans KR', fallback: 'sans-serif',
+  css: gf('Noto+Sans+KR:wght@700'), weights: { heavy: 700, bold: 700, body: 700 },
+};
+export const CREDIT_STYLE = {
+  size: 20,              // 글자 크기 (1080px 기준, 다른 사이즈는 비율대로)
+  aboveImageBottom: 9,   // 기본형: 사진 아래 끝에서 이만큼 위 (4:5 기준 높이 720px)
+  aboveSlideBottom: 30,  // 텍스트 강조형·사진 없는 기본형: 맨 아래에서 이만큼 위 (4:5 기준 1320px)
+};
+
 export const FONTS = [
   // 고딕
   { id: 'pretendard', label: 'Pretendard', group: '고딕', family: 'Pretendard', fallback: 'sans-serif',

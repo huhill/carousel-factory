@@ -1,18 +1,18 @@
 import {
   BRAND, SIZE_PRESETS, SIZE_LIMIT, SLIDE_LAYOUTS, SCHEDULE_DEFAULTS, DEFAULT_BODY_COUNT, MAX_BODY_COUNT,
-  IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS, TEXT_MODEL,
-} from './config.js?v=20261202093407';
+  IMAGE_DEFAULTS, FONTS, MODEL_OPTIONS, TEXT_MODEL, CREDIT_FONT,
+} from './config.js?v=20261202094327';
 import {
   addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, qualityOptionsFor,
   recordUsage,
-} from './pricing.js?v=20261202093407';
-import { getProvider } from './providers/index.js?v=20261202093407';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261202093407';
-import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, contrastText, loadImage, plainText, renderSlide } from './render.js?v=20261202093407';
-import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261202093407';
-import { requestStructured } from './providers/openai-text.js?v=20261202093407';
-import { extractPalette } from './palette.js?v=20261202093407';
-import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261202093407';
+} from './pricing.js?v=20261202094327';
+import { getProvider } from './providers/index.js?v=20261202094327';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261202094327';
+import { PLACEHOLDERS, ZOOM_MAX, ZOOM_MIN, contrastText, loadImage, plainText, renderSlide } from './render.js?v=20261202094327';
+import { TONES, buildComposeRequest, normalizeComposition } from './compose.js?v=20261202094327';
+import { requestStructured } from './providers/openai-text.js?v=20261202094327';
+import { extractPalette } from './palette.js?v=20261202094327';
+import { fontById, fontStack, loadGlyphs } from './fonts.js?v=20261202094327';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'cardnews.draft.v1';
@@ -26,7 +26,7 @@ const store = {
 };
 
 let uid = 0;
-const DEFAULT_ALIGN = { title: 'left', body: 'left', cta: 'center' };
+const DEFAULT_ALIGN = { title: 'left', body: 'left', cta: 'center', credit: 'left' };
 const ALIGNS = ['left', 'center', 'right'];
 const makeSlot = (id) => ({
   id, image: null, source: null, focus: { x: 0.5, y: 0.5, zoom: 1 }, status: 'idle', error: '', overflow: false, lastUsage: null,
@@ -42,9 +42,11 @@ const normalizeSchedule = (sc) => ({
   captions: sc?.captions ?? '',
   rows: (sc?.rows ?? []).map((r) => ({ label: r.label ?? '', value: r.value ?? '' })),
 });
-const makeBody = (text = '', layout = SLIDE_LAYOUTS[0].id, schedule = null) => ({
-  ...makeSlot(`body-${++uid}`), text, layout: layoutById(layout).id, schedule: normalizeSchedule(schedule),
+const makeBody = (text = '', layout = SLIDE_LAYOUTS[0].id, schedule = null, credit = '') => ({
+  ...makeSlot(`body-${++uid}`), text, layout: layoutById(layout).id, schedule: normalizeSchedule(schedule), credit,
 });
+/** 출처 표기를 넣을 수 있는 형식 */
+const CREDIT_LAYOUTS = ['basic', 'emphasis'];
 const MAX_SCHEDULE_ROWS = 10;
 const COLOR_SWATCHES = ['#D9583B', '#E83000', '#028BCC', '#1D1D1F'];
 
@@ -75,7 +77,7 @@ function loadDraft() {
     state.title = draft.title ?? '';
     state.cta = draft.cta ?? state.cta;
     // 예전 저장 형식(문자열 배열)도 읽을 수 있게
-    state.bodies = (draft.bodies ?? []).map((b) => (typeof b === 'string' ? makeBody(b) : makeBody(b.text ?? '', b.layout, b.schedule)));
+    state.bodies = (draft.bodies ?? []).map((b) => (typeof b === 'string' ? makeBody(b) : makeBody(b.text ?? '', b.layout, b.schedule, b.credit ?? '')));
     state.sizePreset = draft.sizePreset ?? state.sizePreset;
     state.customW = draft.customW ?? state.customW;
     state.customH = draft.customH ?? state.customH;
@@ -103,7 +105,7 @@ function saveDraft() {
     store.set(DRAFT_KEY, JSON.stringify({
       title: state.title,
       cta: state.cta,
-      bodies: state.bodies.map((b) => ({ text: b.text, layout: b.layout, schedule: b.schedule })),
+      bodies: state.bodies.map((b) => ({ text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit })),
       sizePreset: state.sizePreset,
       customW: state.customW,
       customH: state.customH,
@@ -132,7 +134,7 @@ function slides() {
     { kind: 'cover', slot: state.cover, label: '#1 썸네일', title: state.title, image: state.cover.image, focus: state.cover.focus },
     ...state.bodies.map((b, i) => ({
       kind: 'body', slot: b, label: `#${i + 2} ${layoutById(b.layout).label}`, layout: b.layout,
-      text: b.text, schedule: b.schedule, image: b.image, focus: b.focus, index: i + 2, total,
+      text: b.text, credit: b.credit, schedule: b.schedule, image: b.image, focus: b.focus, index: i + 2, total,
     })),
     { kind: 'cta', slot: state.ctaSlot, label: `#${total} CTA`, text: state.cta },
   ];
@@ -667,6 +669,10 @@ function createCard(slot) {
     <div class="slide-meta">
       <span class="msg" hidden></span>
       <span class="usage" hidden></span>
+      <label class="credit-row" hidden>
+        <span>출처</span>
+        <input class="credit-input" maxlength="60" spellcheck="false" placeholder="비워두면 표시 안 함 · ⓒ는 자동">
+      </label>
       <label class="zoom-row" hidden>
         <span>크기</span>
         <input type="range" min="${Math.round(ZOOM_MIN * 100)}" max="${Math.round(ZOOM_MAX * 100)}" step="5" value="100" aria-label="사진 크기">
@@ -689,6 +695,8 @@ function createCard(slot) {
     label: root.querySelector('.label'),
     msg: root.querySelector('.msg'),
     usage: root.querySelector('.usage'),
+    creditRow: root.querySelector('.credit-row'),
+    creditInput: root.querySelector('.credit-input'),
     zoomRow: root.querySelector('.zoom-row'),
     zoomInput: root.querySelector('.zoom-row input'),
     zoomOut: root.querySelector('.zoom-row output'),
@@ -714,6 +722,10 @@ function createCard(slot) {
   // 도구 막대 (본문 장만)
   card.layoutSel.addEventListener('change', () => setBodyLayout(slot, card.layoutSel.value));
   card.remove.addEventListener('click', () => removeBody(slot));
+  card.creditInput.addEventListener('input', () => {
+    slot.credit = card.creditInput.value;
+    changed();
+  });
   enableReorder(card, slot);
 
   // 카드 위에서 바로 글자 수정
@@ -1048,6 +1060,7 @@ async function prepareFonts() {
   const results = await Promise.all([
     loadGlyphs(title, [title.weights.heavy, title.weights.bold], titleText),
     loadGlyphs(body, [body.weights.body, body.weights.bold, body.weights.heavy, 400], bodyText),
+    loadGlyphs(CREDIT_FONT, [700], `ⓒ©${state.bodies.map((b) => b.credit ?? '').join('')}`),
   ]);
   return results.some(Boolean);
 }
@@ -1061,6 +1074,9 @@ function updateCard(card, slide) {
   card.remove.hidden = !isBody;
   card.handle.classList.toggle('draggable', isBody && state.bodies.length > 1);
   if (isBody) card.remove.disabled = state.bodies.length <= 1;
+  const creditable = isBody && CREDIT_LAYOUTS.includes(slide.layout);
+  card.creditRow.hidden = !creditable;
+  if (creditable && document.activeElement !== card.creditInput) card.creditInput.value = slot.credit ?? '';
   const limit = isBody ? layoutById(slide.layout).limit : null;
   card.counter.hidden = !limit;
   if (limit) {

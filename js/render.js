@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, EMPHASIS_STYLE } from './config.js?v=20261202093407';
-import { fontStack } from './fonts.js?v=20261202093407';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202094327';
+import { fontStack } from './fonts.js?v=20261202094327';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -36,7 +36,7 @@ export function renderSlide(canvas, slide, opts) {
   textBoxes = [];
   hiddenField = opts.hideField ?? null;
   C = { ...BRAND.colors, ...(opts.colors ?? {}) };
-  align = { title: 'left', body: 'left', cta: 'center', ...(opts.align ?? {}) };
+  align = { title: 'left', body: 'left', cta: 'center', credit: 'left', ...(opts.align ?? {}) };
   const result = drawSlide(canvas, slide, opts);
   // imageFrame: 이미지가 그려진 영역 (끌어서 위치 맞추기용)
   // textBoxes : 글자가 그려진 영역과 글꼴 정보 (카드 위에서 바로 수정하기용)
@@ -53,7 +53,7 @@ let textBoxes = [];
 let hiddenField = null;
 
 /** 이번 렌더의 정렬 설정 { title, body, cta }: 'left' | 'center' | 'right' */
-let align = { title: 'left', body: 'left', cta: 'center' };
+let align = { title: 'left', body: 'left', cta: 'center', credit: 'left' };
 
 /** 정렬에 맞는 글자 기준 x (왼쪽 여백 m, 폭 w 영역 안) */
 const alignX = (a, m, w) => (a === 'center' ? m + w / 2 : a === 'right' ? m + w : m);
@@ -149,7 +149,7 @@ function drawCover(ctx, W, H, s, fonts, { title, image, focus }) {
   return { overflow: fit.overflow };
 }
 
-function drawBody(ctx, W, H, s, fonts, { text, image, focus, index, total, useImage }) {
+function drawBody(ctx, W, H, s, fonts, { text, credit, image, focus, index, total, useImage }) {
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
   const font = fonts.body;
@@ -208,11 +208,14 @@ function drawBody(ctx, W, H, s, fonts, { text, image, focus, index, total, useIm
   ctx.fillStyle = C.text;
   if (showText) drawLines(ctx, fit, alignX(align.body, m, W - m * 2), y, lineH, align.body);
   ctx.globalAlpha = 1;
+  drawCredit(ctx, W, s, credit, {
+    bottom: useImage ? areaTop - CREDIT_STYLE.aboveImageBottom * s : H - CREDIT_STYLE.aboveSlideBottom * s, m,
+  });
   return { overflow: overflow || fit.overflow };
 }
 
 /** 텍스트 강조형: 흐리게 처리한 배경 이미지 + 검은색 80% 덮개 + 흰 글씨 (권장 200자) */
-function drawEmphasis(ctx, W, H, s, fonts, { text, image, focus, index, total, useImage }) {
+function drawEmphasis(ctx, W, H, s, fonts, { text, credit, image, focus, index, total, useImage }) {
   const font = fonts.body;
   if (!useImage) {
     ctx.fillStyle = C.text;
@@ -266,6 +269,7 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, image, focus, index, total, u
   ctx.fillStyle = '#FFFFFF';
   if (showText) drawLines(ctx, fit, alignX(align.body, m, W - m * 2), y, lineH, align.body);
   ctx.globalAlpha = 1;
+  drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m });
   return { overflow: overflow || fit.overflow };
 }
 
@@ -492,6 +496,60 @@ function wrapLines(ctx, text, maxWidth) {
     lines.push(line);
   }
   return lines;
+}
+
+// ── 출처 표기 ────────────────────────────────
+
+/** 출처 문구: 비어 있으면 null, 있으면 앞에 ⓒ (이미 ⓒ/© 로 시작하면 그대로) */
+export function creditLabel(raw) {
+  const text = (raw ?? '').trim();
+  if (!text) return null;
+  return /^[ⓒ©]/.test(text) ? text : `ⓒ${text}`;
+}
+
+/**
+ * 출처를 정해진 높이(글자 아래 끝 = bottom)에 그림. 폰트는 Noto Sans KR Bold 고정.
+ * 글자색은 그 자리에 이미 그려진 픽셀(사진·배경)의 평균 밝기를 읽어 검정/흰색 자동.
+ */
+function drawCredit(ctx, W, s, raw, { bottom, m }) {
+  const label = creditLabel(raw);
+  if (!label) return;
+  const maxW = W - m * 2;
+  let size = CREDIT_STYLE.size * s;
+  const setCreditFont = () => {
+    ctx.font = `700 ${size}px ${fontStack(CREDIT_FONT)}`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  };
+  setCreditFont();
+  // 너무 길면 한 줄에 들어가게 줄임
+  while (ctx.measureText(label).width > maxW && size > 10 * s) {
+    size -= 1;
+    setCreditFont();
+  }
+  const w = ctx.measureText(label).width;
+  const x = alignLeft(align.credit, m, maxW, w);
+  const top = bottom - size * 1.25;
+
+  let color = '#FFFFFF';
+  try {
+    const sx = Math.max(0, Math.floor(x));
+    const sy = Math.max(0, Math.floor(top));
+    const data = ctx.getImageData(sx, sy, Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(bottom - top))).data;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    const n = data.length / 4;
+    for (let i = 0; i < data.length; i += 4) { r += data[i]; g += data[i + 1]; b += data[i + 2]; }
+    const hex = `#${[r, g, b].map((v) => Math.round(v / n).toString(16).padStart(2, '0')).join('')}`;
+    color = contrastText(hex);
+  } catch { /* 픽셀을 읽을 수 없으면 흰색 */ }
+
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'bottom';
+  ctx.fillStyle = color;
+  ctx.fillText(label, x, bottom);
+  ctx.restore();
 }
 
 // ── 꾸밈 글자: **굵게**, ==형광펜== ─────────────
