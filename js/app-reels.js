@@ -3,12 +3,13 @@
 //  - 그 외 사이즈(4:5, 1:1 …)는 카드를 화면 가운데에 놓고, 뒤에는 같은 카드를 흐리게 깔아 채움
 //    (릴스 화면 위·아래의 계정명·캡션 영역에 글자가 가려지지 않도록 여백을 둠)
 //  - 장 넘김: 페이드 / 밀기 / 없음, 카드 천천히 확대(켜기·끄기)
+//  - 형광펜 칠하기: 장이 자리 잡으면 형광펜이 왼쪽부터 순서대로 칠해짐(켜기·끄기)
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { renderSlide } from './render.js?v=20261202123655';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202123655';
-import { notify } from './app-ui.js?v=20261202123655';
-import { downloadBlob } from './app-export.js?v=20261202123655';
+import { renderSlide } from './render.js?v=20261202135345';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202135345';
+import { notify } from './app-ui.js?v=20261202135345';
+import { downloadBlob } from './app-export.js?v=20261202135345';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 const W = 1080;
@@ -17,6 +18,8 @@ const FIT_W = 0.92;        // 카드를 가운데 놓을 때 최대 폭 (화면 
 const FPS = 30;
 const TRANSITION = 0.45;   // 장 넘김 시간(초)
 const ZOOM = 0.035;        // 한 장 동안 커지는 비율
+const MARK_TIME = 0.6;     // 형광펜 하나 칠하는 시간(초)
+const MARK_DELAY = 0.25;   // 장이 자리 잡은 뒤 칠하기 시작까지(초)
 // 릴스 화면에서 인스타 UI가 덮는 대략적인 영역 (1080×1920 기준, 미리보기에만 표시)
 const UI_TOP = 220;
 const UI_BOTTOM = 380;
@@ -39,7 +42,7 @@ export function initReels() {
   $('reelsClose').addEventListener('click', () => { if (!running) $('reelsDialog').close(); });
   $('reelsRun').addEventListener('click', runReels);
   $('reelsCancel').addEventListener('click', () => { cancelled = true; });
-  for (const id of ['reelsDuration', 'reelsTransition', 'reelsZoom']) {
+  for (const id of ['reelsDuration', 'reelsTransition', 'reelsZoom', 'reelsMarker']) {
     $(id).addEventListener('change', () => { updateReelsSummary(); drawPreview(); });
   }
 }
@@ -63,6 +66,7 @@ function options() {
     duration: Number($('reelsDuration').value) || 3,
     transition: $('reelsTransition').value,
     zoom: $('reelsZoom').checked,
+    marker: $('reelsMarker').checked,
   };
 }
 
@@ -79,21 +83,49 @@ function updateReelsSummary() {
 
 // ── 장면 준비 ──────────────────────────────────
 
-/** 카드들을 그림. 꽉 채우기면 1080×1920, 아니면 폭 1080 기준으로 지금 비율 그대로 */
-function renderCards(full) {
+/** 카드 한 장 그리기 옵션. 꽉 채우기면 1080×1920, 아니면 폭 1080 기준으로 지금 비율 그대로 */
+function cardOptions(full) {
   const fonts = currentFonts();
   const colors = effectiveColors();
   const size = currentSize();
-  const width = W;
   const height = full ? H : Math.round((W * size.height) / size.width);
-  return slides().map((slide) => {
-    const c = document.createElement('canvas');
-    renderSlide(c, slide, {
-      width, height, logo: state.logo, bodyImages: usesImage(slide), fonts,
-      align: state.settings.align, colors,
-    });
-    return c;
+  return (slide, markReveal) => ({
+    width: W, height, logo: state.logo, bodyImages: usesImage(slide), fonts,
+    align: state.settings.align, colors, markReveal,
   });
+}
+
+/**
+ * 카드들을 그림. 장마다 다 칠한 모습(final)과, 형광펜이 있으면 칠하기 전 모습(blank)도 만들어 둠.
+ * 칠하는 도중의 모습은 영상 만들 때 그때그때 그림 (redraw)
+ */
+function renderCards(full, marker) {
+  const optsFor = cardOptions(full);
+  return slides().map((slide) => {
+    const final = document.createElement('canvas');
+    const { markCount } = renderSlide(final, slide, optsFor(slide));
+    const card = { final, marks: marker ? markCount : 0 };
+    if (card.marks) {
+      card.blank = document.createElement('canvas');
+      renderSlide(card.blank, slide, optsFor(slide, 0));
+      const work = document.createElement('canvas');
+      card.redraw = (t) => { renderSlide(work, slide, optsFor(slide, t)); return work; };
+    }
+    return card;
+  });
+}
+
+/** 장 시작 후 local 초 시점에 보여줄 카드 그림 (형광펜 칠하기 반영) */
+function cardAt(scene, i, local) {
+  const card = scene.cards[i];
+  if (!card.marks) return card.final;
+  const start = (i > 0 && scene.transition !== 'none' ? TRANSITION : 0) + MARK_DELAY;
+  // 형광펜이 많으면 장 안에 다 칠해지도록 하나당 시간을 줄임
+  const per = Math.min(MARK_TIME, Math.max(0.15, (scene.duration - start - 0.4) / card.marks));
+  const t = (local - start) / per;
+  if (t <= 0) return card.blank;
+  if (t >= card.marks) return card.final;
+  return card.redraw(t);
 }
 
 /** 카드를 크게 키워 흐리게 깐 배경 */
@@ -164,7 +196,7 @@ function drawFrame(ctx, scene, t) {
   ctx.fillRect(0, 0, W, H);
   if (!inTransition) {
     drawBack(ctx, scene, i);
-    drawCard(ctx, scene, cards[i], { zoom: z(local) });
+    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local) });
     return;
   }
   const p = ease(local / TRANSITION);
@@ -173,23 +205,24 @@ function drawFrame(ctx, scene, t) {
   drawBack(ctx, scene, i, p);
   if (transition === 'fade') {
     // 꽉 채우기는 앞 장을 그대로 두고 새 장을 겹쳐 올림 (가운데 놓기는 카드끼리 교차)
-    drawCard(ctx, scene, cards[i - 1], { zoom: z(prevLocal), alpha: scene.full ? 1 : 1 - p });
-    drawCard(ctx, scene, cards[i], { zoom: z(local), alpha: p });
+    drawCard(ctx, scene, cards[i - 1].final, { zoom: z(prevLocal), alpha: scene.full ? 1 : 1 - p });
+    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local), alpha: p });
   } else {
-    drawCard(ctx, scene, cards[i - 1], { zoom: z(prevLocal), offsetX: -W * p });
-    drawCard(ctx, scene, cards[i], { zoom: z(local), offsetX: W * (1 - p) });
+    drawCard(ctx, scene, cards[i - 1].final, { zoom: z(prevLocal), offsetX: -W * p });
+    drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local), offsetX: W * (1 - p) });
   }
 }
 
 function buildScene() {
   const opts = options();
   const full = isFullScreen();
-  const cards = renderCards(full);
-  const scene = { ...opts, full, cards, backdrops: full ? [] : cards.map(makeBackdrop) };
+  const cards = renderCards(full, opts.marker);
+  const scene = { ...opts, full, cards, backdrops: full ? [] : cards.map((c) => makeBackdrop(c.final)) };
   if (!full) {
-    const fit = Math.min((W * FIT_W) / cards[0].width, SAFE_H / cards[0].height);
-    scene.cardW = cards[0].width * fit;
-    scene.cardH = cards[0].height * fit;
+    const { width, height } = cards[0].final;
+    const fit = Math.min((W * FIT_W) / width, SAFE_H / height);
+    scene.cardW = width * fit;
+    scene.cardH = height * fit;
   }
   return scene;
 }
@@ -201,7 +234,7 @@ function drawPreview() {
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   const scene = buildScene();
-  drawFrame(ctx, scene, Math.min(scene.duration * 0.5, 1));
+  drawFrame(ctx, scene, scene.duration - 0.1); // 첫 장 끝무렵 (형광펜까지 다 칠해진 모습)
   ctx.save();
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
   ctx.fillRect(0, 0, W, UI_TOP);
