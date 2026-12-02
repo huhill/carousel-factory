@@ -1,0 +1,593 @@
+// 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
+
+import { BRAND, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202100559';
+import { formatKrw, formatUsd } from './pricing.js?v=20261202100559';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202100559';
+import { loadGlyphs } from './fonts.js?v=20261202100559';
+import {
+  $,
+  canHoldImage,
+  CENTER,
+  clamp01,
+  CREDIT_LAYOUTS,
+  currentFonts,
+  currentSize,
+  effectiveColors,
+  hasContent,
+  isTouchDevice,
+  isUploaded,
+  layoutById,
+  slides,
+  state,
+  toneBase,
+  UPSCALE_WARN,
+  usesImage,
+} from './app-state.js?v=20261202100559';
+import { changed, notify } from './app-ui.js?v=20261202100559';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202100559';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261202100559';
+import { generate, updateActions } from './app-generate.js?v=20261202100559';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202100559';
+
+// ── 미리보기 ───────────────────────────────────
+
+export const cards = new Map(); // slot.id → { root, canvas, overlay, msg, regen, label }
+
+export function syncCards() {
+  const list = slides();
+  const container = $('slides');
+  const wanted = list.map((s) => s.slot.id);
+  wanted.splice(wanted.length - 1, 0, 'add');
+  const current = [...container.children].map((el) => el.dataset.id);
+  if (wanted.join() !== current.join()) {
+    container.innerHTML = '';
+    for (const id of wanted) {
+      if (id === 'add') { container.appendChild(getAddTile()); continue; }
+      let card = cards.get(id);
+      if (!card) {
+        card = createCard(list.find((sl) => sl.slot.id === id).slot);
+        cards.set(id, card);
+      }
+      container.appendChild(card.root);
+    }
+    for (const id of cards.keys()) if (!wanted.includes(id)) cards.delete(id);
+  }
+  getAddTile();
+  return list;
+}
+
+export function createCard(slot) {
+  const root = document.createElement('article');
+  root.className = 'slide-card';
+  root.dataset.id = slot.id;
+  root.innerHTML = `
+    <div class="card-tools">
+      <span class="drag-handle" title="끌어서 순서 바꾸기" aria-label="끌어서 순서 바꾸기">
+        <svg viewBox="0 0 12 16" width="10" height="14" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.4"/><circle cx="9" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="9" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="9" cy="13" r="1.4"/></g></svg>
+        <span class="label"></span>
+      </span>
+      <span class="base-badge" hidden>톤 기준</span>
+      <select class="layout-select" aria-label="형식" hidden>
+        ${SLIDE_LAYOUTS.map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
+      </select>
+      <span class="counter" hidden></span>
+      <span class="format-tools" aria-label="선택한 글자 꾸미기">
+        <button type="button" class="ghost icon tool fmt-btn fmt-mark" data-fmt="==" title="형광펜 (Ctrl+Shift+H)" aria-label="형광펜">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.5v5a3.5 3.5 0 0 0 7 0v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect class="fmt-bar" x="2" y="12.2" width="12" height="2.6" rx="1.2"/></svg>
+        </button>
+        <button type="button" class="ghost icon tool fmt-btn fmt-bold" data-fmt="**" title="굵게 (Ctrl+B)" aria-label="굵게">B</button>
+      </span>
+      <span class="tools-spacer"></span>
+      <button type="button" class="ghost icon tool" data-act="remove" title="이 장 삭제" aria-label="이 장 삭제">✕</button>
+    </div>
+    <div class="slide-frame">
+      <canvas></canvas>
+      <textarea class="inline-edit" rows="1" spellcheck="false" hidden></textarea>
+      <div class="overlay" hidden>생성 중…</div>
+      <div class="drop-hint" aria-hidden="true">여기에 사진을 놓으세요</div>
+      <div class="adjust-hint" aria-hidden="true">사진을 끌어서 위치를 맞추세요</div>
+    </div>
+    <div class="slide-meta">
+      <span class="msg" hidden></span>
+      <span class="usage" hidden></span>
+      <label class="credit-row" hidden>
+        <span>출처</span>
+        <input class="credit-input" maxlength="60" spellcheck="false" placeholder="비워두면 표시 안 함 · ⓒ는 자동">
+      </label>
+      <label class="zoom-row" hidden>
+        <span>크기</span>
+        <input type="range" min="${Math.round(ZOOM_MIN * 100)}" max="${Math.round(ZOOM_MAX * 100)}" step="5" value="100" aria-label="사진 크기">
+        <output>100%</output>
+      </label>
+      <div class="row">
+        <button type="button" class="ghost icon" data-act="regen">다시 생성</button>
+        <label class="button-like ghost icon" data-act="upload">
+          사진 선택<input type="file" accept="image/*" hidden>
+        </label>
+        <button type="button" class="ghost icon danger-outline" data-act="clear">사진 빼기</button>
+        <button type="button" class="ghost icon" data-act="adjust">위치 조정</button>
+        <button type="button" class="ghost icon" data-act="save">PNG 저장</button>
+      </div>
+    </div>`;
+  const card = {
+    root,
+    canvas: root.querySelector('canvas'),
+    overlay: root.querySelector('.overlay'),
+    label: root.querySelector('.label'),
+    msg: root.querySelector('.msg'),
+    usage: root.querySelector('.usage'),
+    creditRow: root.querySelector('.credit-row'),
+    creditInput: root.querySelector('.credit-input'),
+    zoomRow: root.querySelector('.zoom-row'),
+    zoomInput: root.querySelector('.zoom-row input'),
+    zoomOut: root.querySelector('.zoom-row output'),
+    regen: root.querySelector('[data-act="regen"]'),
+    upload: root.querySelector('[data-act="upload"]'),
+    fileInput: root.querySelector('input[type="file"]'),
+    clear: root.querySelector('[data-act="clear"]'),
+    adjust: root.querySelector('[data-act="adjust"]'),
+    adjusting: false,
+    imageFrame: null,
+    textBoxes: [],
+    editing: null,
+    editor: root.querySelector('.inline-edit'),
+    layoutSel: root.querySelector('.layout-select'),
+    counter: root.querySelector('.counter'),
+    handle: root.querySelector('.drag-handle'),
+    remove: root.querySelector('[data-act="remove"]'),
+    save: root.querySelector('[data-act="save"]'),
+    baseBadge: root.querySelector('.base-badge'),
+  };
+  const slideOf = () => slides().find((s) => s.slot.id === slot.id);
+
+  // 도구 막대 (본문 장만)
+  card.layoutSel.addEventListener('change', () => setBodyLayout(slot, card.layoutSel.value));
+  card.remove.addEventListener('click', () => removeBody(slot));
+  card.creditInput.addEventListener('input', () => {
+    slot.credit = card.creditInput.value;
+    changed();
+  });
+  enableReorder(card, slot);
+
+  // 카드 위에서 바로 글자 수정
+  const getText = (field) => (field === 'title' ? state.title : field === 'cta' ? state.cta : slot.text);
+  const setText = (field, value) => {
+    if (field === 'title') state.title = value;
+    else if (field === 'cta') state.cta = value;
+    else slot.text = value;
+  };
+  const startEdit = (field) => {
+    if (card.editing === field) return;
+    card.editing = field;
+    card.editor.value = getText(field);
+    card.editor.hidden = false;
+    root.classList.add('editing');
+    renderCardSoon(slot.id);
+    requestAnimationFrame(() => {
+      positionEditor(card);
+      card.editor.focus({ preventScroll: true });
+      const end = card.editor.value.length;
+      card.editor.setSelectionRange(end, end);
+      if (isTouchDevice()) {
+        // 화면 키보드가 올라온 뒤 입력칸이 가려지지 않게
+        setTimeout(() => card.editor.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
+      }
+    });
+  };
+  const stopEdit = () => {
+    if (!card.editing) return;
+    card.editing = null;
+    card.editor.hidden = true;
+    root.classList.remove('editing');
+    scheduleRender();
+  };
+  card.startEdit = startEdit;
+  card.editor.addEventListener('input', () => {
+    if (!card.editing) return;
+    setText(card.editing, card.editor.value);
+    changed();
+  });
+  card.editor.addEventListener('blur', (e) => {
+    // 꾸밈 버튼(형광펜·굵게)을 누르느라 포커스가 옮겨간 경우엔 편집을 유지
+    if (e.relatedTarget?.closest?.('[data-fmt]') && root.contains(e.relatedTarget)) return;
+    stopEdit();
+  });
+  card.editor.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+      e.preventDefault();
+      card.editor.blur();
+    }
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); applyFormat('**'); }
+    if (mod && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); applyFormat('=='); }
+  });
+
+  // 선택한 글자를 ==형광펜== / **굵게** 로 감싸거나, 이미 감싸져 있으면 풀기
+  const applyFormat = (marker) => {
+    const ed = card.editor;
+    if (!card.editing) return;
+    let v = ed.value;
+    let a = ed.selectionStart;
+    let b = ed.selectionEnd;
+    if (a === b) {
+      // 선택이 없으면 커서가 있는 어절 전체
+      while (a > 0 && !/\s/.test(v[a - 1])) a -= 1;
+      while (b < v.length && !/\s/.test(v[b])) b += 1;
+      if (a === b) return;
+    }
+    const sel = v.slice(a, b);
+    const n = marker.length;
+    if (v.slice(a - n, a) === marker && v.slice(b, b + n) === marker) {
+      v = v.slice(0, a - n) + sel + v.slice(b + n);
+      a -= n;
+      b -= n;
+    } else if (sel.length >= n * 2 && sel.startsWith(marker) && sel.endsWith(marker)) {
+      const inner = sel.slice(n, -n);
+      v = v.slice(0, a) + inner + v.slice(b);
+      b = a + inner.length;
+    } else {
+      v = v.slice(0, a) + marker + sel + marker + v.slice(b);
+      a += n;
+      b += n;
+    }
+    ed.value = v;
+    ed.focus({ preventScroll: true });
+    ed.setSelectionRange(a, b);
+    ed.dispatchEvent(new Event('input'));
+  };
+  for (const btn of root.querySelectorAll('[data-fmt]')) {
+    // 누르는 순간 바로 적용 (클릭 시점엔 포커스 이동으로 편집이 이미 끝났을 수 있어서)
+    // textarea 는 포커스를 잃어도 선택 범위를 기억하므로 그대로 감싸고 다시 포커스
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      applyFormat(btn.dataset.fmt);
+    });
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+    // 키보드(Tab → Enter)로 누른 경우
+    btn.addEventListener('click', (e) => { if (e.detail === 0) applyFormat(btn.dataset.fmt); });
+  }
+
+  card.fileInput.addEventListener('change', () => {
+    const file = card.fileInput.files?.[0];
+    card.fileInput.value = '';
+    if (file) setUploadedImage(slot, file);
+  });
+  card.clear.addEventListener('click', () => {
+    slot.image = null;
+    slot.source = null;
+    slot.focus = CENTER();
+    slot.lastUsage = null;
+    slot.status = 'idle';
+    scheduleRender();
+  });
+
+  // 사진 위치·크기 맞추기
+  //  - 마우스: 사진 위에서 끌어서 이동, 휠로 확대/축소, 더블클릭하면 처음 상태로
+  //  - 터치: '위치 조정'을 켠 동안 한 손가락으로 이동, 두 손가락으로 확대/축소
+  //  - 공통: 카드 아래 '크기' 슬라이더
+  const canvas = card.canvas;
+  const toCanvas = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * (canvas.width / r.width), y: (e.clientY - r.top) * (canvas.height / r.height) };
+  };
+  const editable = () => Boolean(slot.image && card.imageFrame && slot.status !== 'loading');
+  const inFrame = (pt) => {
+    const f = card.imageFrame;
+    return editable() && pt.x >= f.x && pt.x <= f.x + f.w && pt.y >= f.y && pt.y <= f.y + f.h;
+  };
+  const hitText = (pt) => {
+    const pad = 16 * (canvas.width / 1080);
+    return card.textBoxes.find((b) => pt.x >= b.x - pad && pt.x <= b.x + b.w + pad
+      && pt.y >= b.y - pad && pt.y <= b.y + b.h + pad);
+  };
+  let moved = 0;
+  canvas.addEventListener('click', (e) => {
+    if (card.adjusting || moved > 4) return;
+    const box = hitText(toCanvas(e));
+    if (!box) return;
+    if (box.field === 'schedule') openScheduleEditor(slot);
+    else startEdit(box.field);
+  });
+  const setZoom = (zoom) => {
+    const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
+    slot.focus = { ...slot.focus, zoom: Math.round(z * 100) / 100 };
+    renderCardSoon(slot.id);
+  };
+  const pointers = new Map();
+  let pan = null;
+  let pinch = null;
+  const startPan = (pt) => { pan = { start: pt, focus: { ...slot.focus }, frame: { ...card.imageFrame } }; };
+  const pinchDistance = () => {
+    const [a, b] = [...pointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    moved = 0;
+    if (e.pointerType !== 'mouse' && !card.adjusting) return;
+    if (e.button > 0) return;
+    const pt = toCanvas(e);
+    if (!card.adjusting && hitText(pt)) return; // 글자 위에서는 이동 대신 수정
+    if (!inFrame(pt) && !pointers.size) return;
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* 캡처가 안 되는 환경에선 그대로 진행 */ }
+    pointers.set(e.pointerId, pt);
+    if (pointers.size === 2) {
+      pan = null;
+      pinch = { dist: pinchDistance(), zoom: slot.focus.zoom ?? 1 };
+    } else if (pointers.size === 1) {
+      startPan(pt);
+    }
+    root.classList.add('panning');
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const pt = toCanvas(e);
+    if (!pointers.has(e.pointerId)) {
+      if (e.pointerType === 'mouse') canvas.style.cursor = hitText(pt) ? 'text' : inFrame(pt) ? 'grab' : '';
+      return;
+    }
+    pointers.set(e.pointerId, pt);
+    if (pinch && pointers.size >= 2) {
+      const dist = pinchDistance();
+      if (pinch.dist > 0) setZoom(pinch.zoom * (dist / pinch.dist));
+      return;
+    }
+    if (!pan) return;
+    moved = Math.max(moved, Math.hypot(pt.x - pan.start.x, pt.y - pan.start.y) * (canvas.clientWidth / canvas.width));
+    const f = pan.frame;
+    slot.focus = {
+      ...slot.focus,
+      x: Math.abs(f.overflowX) > 1 ? clamp01(pan.focus.x - (pt.x - pan.start.x) / f.overflowX) : pan.focus.x,
+      y: Math.abs(f.overflowY) > 1 ? clamp01(pan.focus.y - (pt.y - pan.start.y) / f.overflowY) : pan.focus.y,
+    };
+    renderCardSoon(slot.id);
+  });
+  const endPointer = (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 1) {
+      // 두 손가락 중 하나를 떼면 남은 손가락으로 이어서 이동 (최신 크기 기준)
+      requestAnimationFrame(() => { if (pointers.size === 1) startPan([...pointers.values()][0]); });
+    }
+    if (!pointers.size) {
+      pan = null;
+      root.classList.remove('panning');
+    }
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('wheel', (e) => {
+    if (!inFrame(toCanvas(e))) return;
+    e.preventDefault();
+    setZoom((slot.focus.zoom ?? 1) * Math.exp(-e.deltaY * 0.0015));
+  }, { passive: false });
+  canvas.addEventListener('dblclick', (e) => {
+    if (!inFrame(toCanvas(e))) return;
+    slot.focus = CENTER();
+    renderCardSoon(slot.id);
+  });
+  card.zoomInput.addEventListener('input', () => setZoom(Number(card.zoomInput.value) / 100));
+  card.adjust.addEventListener('click', () => {
+    card.adjusting = !card.adjusting;
+    updateCard(card, slideOf());
+  });
+
+  // 드래그 앤 드롭 (PC)
+  let dragDepth = 0;
+  const canDrop = () => { const sl = slideOf(); return sl && canHoldImage(sl) && slot.status !== 'loading'; };
+  root.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e) || !canDrop()) return;
+    e.preventDefault();
+    dragDepth += 1;
+    root.classList.add('dragover');
+  });
+  root.addEventListener('dragover', (e) => {
+    if (!hasFiles(e) || !canDrop()) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  root.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) root.classList.remove('dragover');
+  });
+  root.addEventListener('drop', (e) => {
+    dragDepth = 0;
+    root.classList.remove('dragover');
+    if (!canDrop()) return;
+    e.preventDefault();
+    const file = [...(e.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+    if (file) setUploadedImage(slot, file);
+    else notify('이미지 파일만 넣을 수 있습니다.', 'error');
+  });
+  card.regen.addEventListener('click', () => {
+    const slide = slides().find((s) => s.slot === slot || s.slot.id === slot.id);
+    if (!slide) return;
+    if (!hasContent(slide)) return notify('먼저 이 장의 텍스트를 입력하세요.', 'error');
+    if (isUploaded(slide) && !confirm('직접 넣은 사진을 AI 이미지로 바꿀까요? (비용이 발생합니다)')) return;
+    generate([slide]);
+  });
+  card.save.addEventListener('click', async () => {
+    const list = slides();
+    const i = list.findIndex((s) => s.slot.id === slot.id);
+    const { width, height } = currentSize();
+    downloadBlob(await canvasBlob(card.canvas), fileName(i, list[i].kind, width, height));
+  });
+  return card;
+}
+
+export let renderQueued = false;
+export function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; renderNow(); });
+}
+
+export function renderNow() {
+  const list = syncCards();
+  const { width, height } = currentSize();
+  const fonts = currentFonts();
+  for (const slide of list) {
+    const card = cards.get(slide.slot.id);
+    drawCard(card, slide, width, height, fonts);
+    updateCard(card, slide);
+  }
+  updateActions();
+  // 아직 내려받지 않은 글자가 있으면 불러온 뒤 다시 그립니다.
+  prepareFonts().then((loaded) => { if (loaded) scheduleRender(); });
+}
+
+export function drawCard(card, slide, width, height, fonts) {
+  const result = renderSlide(card.canvas, slide, {
+    width, height, logo: state.logo, bodyImages: usesImage(slide), fonts, hideField: card.editing,
+    align: state.settings.align,
+    colors: effectiveColors(),
+  });
+  card.textBoxes = result.textBoxes ?? [];
+  slide.slot.overflow = result.overflow;
+  card.imageFrame = slide.slot.image && usesImage(slide) ? result.imageFrame : null;
+}
+
+/** 사진 위치를 끄는 동안에는 그 카드만 다시 그림 */
+export const cardRenderQueue = new Set();
+export function renderCardSoon(slotId) {
+  if (cardRenderQueue.has(slotId)) return;
+  cardRenderQueue.add(slotId);
+  requestAnimationFrame(() => {
+    cardRenderQueue.delete(slotId);
+    const slide = slides().find((sl) => sl.slot.id === slotId);
+    const card = cards.get(slotId);
+    if (!slide || !card) return;
+    const { width, height } = currentSize();
+    drawCard(card, slide, width, height, currentFonts());
+    updateCard(card, slide);
+  });
+}
+
+/** 현재 입력된 글자를 선택된 폰트·굵기로 미리 불러옵니다. */
+export async function prepareFonts() {
+  const { title, body } = currentFonts();
+  const digits = '0123456789/';
+  const titleText = state.title + state.cta + BRAND.name + PLACEHOLDERS.title + PLACEHOLDERS.cta;
+  const scheduleText = state.bodies
+    .map((b) => b.schedule.rows.map((r) => r.label + r.value).join('') + b.schedule.captions)
+    .join('');
+  const bodyText = state.bodies.map((b) => b.text).join('') + scheduleText + digits + '*'
+    + PLACEHOLDERS.body + PLACEHOLDERS.image;
+  const results = await Promise.all([
+    loadGlyphs(title, [title.weights.heavy, title.weights.bold], titleText),
+    loadGlyphs(body, [body.weights.body, body.weights.bold, body.weights.heavy, 400], bodyText),
+    loadGlyphs(CREDIT_FONT, [700], `ⓒ©${state.bodies.map((b) => b.credit ?? '').join('')}`),
+  ]);
+  return results.some(Boolean);
+}
+
+export function updateCard(card, slide) {
+  const { slot } = slide;
+  const isBody = slide.kind === 'body';
+  card.label.textContent = isBody ? `#${slide.index}` : slide.label;
+  card.layoutSel.hidden = !isBody;
+  if (isBody && document.activeElement !== card.layoutSel) card.layoutSel.value = slide.layout;
+  card.remove.hidden = !isBody;
+  card.handle.classList.toggle('draggable', isBody && state.bodies.length > 1);
+  if (isBody) card.remove.disabled = state.bodies.length <= 1;
+  const creditable = isBody && CREDIT_LAYOUTS.includes(slide.layout);
+  card.creditRow.hidden = !creditable;
+  if (creditable && document.activeElement !== card.creditInput) card.creditInput.value = slot.credit ?? '';
+  const limit = isBody ? layoutById(slide.layout).limit : null;
+  card.counter.hidden = !limit;
+  if (limit) {
+    const len = [...plainText(slide.text)].length;
+    card.counter.textContent = `${len} / ${limit}`;
+    card.counter.classList.toggle('warn', len > Math.round(limit * 1.1));
+  }
+  positionEditor(card);
+  card.overlay.hidden = slot.status !== 'loading';
+  const holdable = canHoldImage(slide);
+  const loading = slot.status === 'loading';
+  card.regen.hidden = !usesImage(slide);
+  card.regen.disabled = loading;
+  card.regen.textContent = isUploaded(slide) ? 'AI로 바꾸기' : slot.image ? '다시 생성' : '이미지 생성';
+  const uploaded = isUploaded(slide);
+  card.upload.hidden = !holdable || uploaded;
+  card.upload.classList.toggle('disabled', loading);
+  card.fileInput.disabled = loading;
+  card.clear.hidden = !holdable || !uploaded;
+  const base = toneBase();
+  const isBase = Boolean(base && base.slot === slot);
+  card.baseBadge.hidden = !isBase;
+  card.baseBadge.textContent = isBase && base.manual ? '톤 기준 · 직접 지정' : '톤 기준';
+  card.clear.disabled = loading;
+  const f = card.imageFrame;
+  const canAdjust = Boolean(slot.image && f) && !loading;
+  card.zoomRow.hidden = !canAdjust;
+  if (canAdjust) {
+    const pct = Math.round((slot.focus.zoom ?? 1) * 100);
+    if (document.activeElement !== card.zoomInput) card.zoomInput.value = pct;
+    card.zoomOut.textContent = `${pct}%`;
+  }
+  if (!canAdjust) card.adjusting = false;
+  card.adjust.hidden = !canAdjust || !isTouchDevice();
+  card.adjust.textContent = card.adjusting ? '완료' : '위치 조정';
+  card.adjust.classList.toggle('active', card.adjusting);
+  card.root.classList.toggle('adjusting', card.adjusting);
+  card.canvas.title = canAdjust && !isTouchDevice() ? '끌어서 위치 · 휠로 크기 조정 · 더블클릭하면 처음 상태로' : '';
+
+  let msg = '';
+  let cls = '';
+  const upscaled = Boolean(slot.image && card.imageFrame && slide.layout !== 'emphasis'
+    && (slot.focus.zoom ?? 1) > 1 && card.imageFrame.scale > UPSCALE_WARN);
+  if (slot.status === 'error') { msg = `생성 실패: ${slot.error}`; cls = 'error'; }
+  else if (upscaled) { msg = '사진을 원본보다 크게 확대해서 화질이 떨어질 수 있어요.'; cls = 'warn'; }
+  else if (slot.overflow) {
+    if (slide.kind === 'body' && slide.layout === 'schedule') msg = '내용이 많아 글자를 최소 크기까지 줄였습니다. 항목이나 줄 수를 줄여주세요.';
+    else if (slide.kind === 'body' && slide.layout === 'emphasis') msg = '글이 길어 글자를 작게 줄였습니다. 200자 안팎으로 맞춰주세요.';
+    else if (slide.kind === 'body') msg = '3줄을 넘어 4줄로 줄였습니다. 문장을 조금 줄여주세요.';
+    else msg = '글이 길어 잘릴 수 있습니다.';
+    cls = 'warn';
+  }
+  card.msg.hidden = !msg;
+  card.msg.textContent = msg;
+  card.msg.className = `msg ${cls}`;
+
+  // 마지막 생성의 실제 비용 (직접 넣은 사진은 비용 없음)
+  const u = slot.lastUsage;
+  const showUsage = (Boolean(u) || isUploaded(slide)) && usesImage(slide) && slot.image;
+  card.usage.hidden = !showUsage;
+  if (showUsage && isUploaded(slide)) {
+    card.usage.textContent = '직접 넣은 사진 · 비용 없음';
+  } else if (showUsage) {
+    const tokens = `출력 ${(u.outputTokens ?? 0).toLocaleString('ko-KR')}토큰`;
+    card.usage.textContent = u.usd == null
+      ? `실사용: 단가 정보 없음 · ${tokens}`
+      : `실사용 ${formatUsd(u.usd)} (${formatKrw(u.usd)}) · ${u.quality}${u.reference ? ' · 썸네일 참고' : ''} · ${tokens}`;
+  }
+}
+
+/** 카드 위 입력칸을 캔버스 글자와 같은 위치·글꼴로 맞춤 */
+export function positionEditor(card) {
+  if (!card.editing) return;
+  const box = card.textBoxes.find((b) => b.field === card.editing);
+  if (!box || !card.canvas.clientWidth) return;
+  const ds = card.canvas.clientWidth / card.canvas.width;
+  const st = card.editor.style;
+  st.left = `${box.x * ds}px`;
+  st.width = `${box.w * ds}px`;
+  st.font = `${box.weight} ${box.size * ds}px ${box.family}`;
+  st.lineHeight = `${box.lineH * ds}px`;
+  st.letterSpacing = `${box.tracking * box.size * ds}px`;
+  st.color = box.color;
+  st.textAlign = box.align;
+  card.editor.placeholder = box.placeholder ?? '';
+  st.height = 'auto';
+  st.height = `${Math.max(card.editor.scrollHeight, box.lineH * ds)}px`;
+  if (box.anchor === 'bottom') {
+    st.top = '';
+    st.bottom = `${(card.canvas.height - (box.y + box.h)) * ds}px`;
+  } else {
+    st.bottom = '';
+    st.top = `${box.y * ds}px`;
+  }
+}
+
+window.addEventListener('resize', () => cards.forEach((card) => positionEditor(card)));

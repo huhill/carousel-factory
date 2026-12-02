@@ -1,0 +1,197 @@
+// 상태 · 저장 · 장 목록 · 색/톤 계산 (다른 모듈이 공통으로 쓰는 값)
+
+import {
+  BRAND,
+  DEFAULT_BODY_COUNT,
+  IMAGE_DEFAULTS,
+  SCHEDULE_DEFAULTS,
+  SIZE_LIMIT,
+  SIZE_PRESETS,
+  SLIDE_LAYOUTS,
+} from './config.js?v=20261202100559';
+import { contrastText } from './render.js?v=20261202100559';
+import { fontById } from './fonts.js?v=20261202100559';
+
+export const $ = (id) => document.getElementById(id);
+export const DRAFT_KEY = 'cardnews.draft.v1';
+export const API_KEY_KEY = 'cardnews.apiKey';
+
+// localStorage 는 막혀 있을 수 있으므로 항상 try/catch
+export const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* 무시 */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* 무시 */ } },
+};
+
+export let uid = 0;
+export const DEFAULT_ALIGN = { title: 'left', body: 'left', cta: 'center', credit: 'left' };
+export const ALIGNS = ['left', 'center', 'right'];
+export const makeSlot = (id) => ({
+  id, image: null, source: null, focus: { x: 0.5, y: 0.5, zoom: 1 }, status: 'idle', error: '', overflow: false, lastUsage: null,
+});
+export const CENTER = () => ({ x: 0.5, y: 0.5, zoom: 1 });
+export const UPSCALE_WARN = 1.6; // 원본 1픽셀이 이보다 크게 늘어나면 화질 경고
+export const clamp01 = (v) => Math.min(1, Math.max(0, v));
+export const isTouchDevice = () => window.matchMedia?.('(pointer: coarse)').matches;
+export const layoutById = (id) => SLIDE_LAYOUTS.find((l) => l.id === id) ?? SLIDE_LAYOUTS[0];
+export const normalizeSchedule = (sc) => ({
+  bandColor: sc?.bandColor || SCHEDULE_DEFAULTS.bandColor,
+  captionColor: sc?.captionColor || SCHEDULE_DEFAULTS.captionColor,
+  captions: sc?.captions ?? '',
+  rows: (sc?.rows ?? []).map((r) => ({ label: r.label ?? '', value: r.value ?? '' })),
+});
+export const makeBody = (text = '', layout = SLIDE_LAYOUTS[0].id, schedule = null, credit = '') => ({
+  ...makeSlot(`body-${++uid}`), text, layout: layoutById(layout).id, schedule: normalizeSchedule(schedule), credit,
+});
+/** 출처 표기를 넣을 수 있는 형식 */
+export const CREDIT_LAYOUTS = ['basic', 'emphasis'];
+export const MAX_SCHEDULE_ROWS = 10;
+export const COLOR_SWATCHES = ['#D9583B', '#E83000', '#028BCC', '#1D1D1F'];
+
+export const state = {
+  title: '',
+  cta: BRAND.defaultCta,
+  bodies: [],
+  cover: makeSlot('cover'),
+  ctaSlot: makeSlot('cta'),
+  sizePreset: SIZE_PRESETS[0].id,
+  customW: 1080,
+  customH: 1350,
+  settings: { ...IMAGE_DEFAULTS, titleFont: BRAND.titleFont, bodyFont: BRAND.bodyFont, align: { ...DEFAULT_ALIGN }, colors: {} },
+  apiKey: '',
+  logo: null,
+  busy: false,
+  baseSlotId: null, // 사용자가 '기준으로' 지정한 장 (없으면 자동)
+  caption: '',
+  hashtags: '',
+};
+
+// ── 저장 / 복원 ─────────────────────────────────
+
+export function loadDraft() {
+  let draft = null;
+  try { draft = JSON.parse(store.get(DRAFT_KEY) || 'null'); } catch { draft = null; }
+  if (draft) {
+    state.title = draft.title ?? '';
+    state.cta = draft.cta ?? state.cta;
+    // 예전 저장 형식(문자열 배열)도 읽을 수 있게
+    state.bodies = (draft.bodies ?? []).map((b) => (typeof b === 'string' ? makeBody(b) : makeBody(b.text ?? '', b.layout, b.schedule, b.credit ?? '')));
+    state.sizePreset = draft.sizePreset ?? state.sizePreset;
+    state.customW = draft.customW ?? state.customW;
+    state.customH = draft.customH ?? state.customH;
+    Object.assign(state.settings, draft.settings ?? {});
+    // 브랜드 컬러: 올바른 #RRGGBB 값만 남김
+    const savedColors = state.settings.colors ?? {};
+    state.settings.colors = Object.fromEntries(Object.entries(savedColors)
+      .filter(([k, v]) => k in BRAND.colors && /^#[0-9a-f]{6}$/i.test(v)));
+    const savedAlign = state.settings.align ?? {};
+    state.settings.align = Object.fromEntries(Object.entries(DEFAULT_ALIGN)
+      .map(([k, v]) => [k, ALIGNS.includes(savedAlign[k]) ? savedAlign[k] : v]));
+    state.caption = draft.caption ?? '';
+    state.hashtags = draft.hashtags ?? '';
+  }
+  if (!state.bodies.length) {
+    state.bodies = Array.from({ length: DEFAULT_BODY_COUNT }, () => makeBody());
+  }
+  state.apiKey = store.get(API_KEY_KEY) ?? '';
+}
+
+export let saveTimer;
+export function saveDraft() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    store.set(DRAFT_KEY, JSON.stringify({
+      title: state.title,
+      cta: state.cta,
+      bodies: state.bodies.map((b) => ({ text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit })),
+      sizePreset: state.sizePreset,
+      customW: state.customW,
+      customH: state.customH,
+      settings: state.settings,
+      caption: state.caption,
+      hashtags: state.hashtags,
+    }));
+  }, 300);
+}
+
+// ── 사이즈 / 슬라이드 목록 ─────────────────────
+
+export const clampSize = (v) => Math.min(SIZE_LIMIT.max, Math.max(SIZE_LIMIT.min, Math.round(Number(v) || 1080)));
+
+export function currentSize() {
+  if (state.sizePreset === 'custom') {
+    return { width: clampSize(state.customW), height: clampSize(state.customH) };
+  }
+  const preset = SIZE_PRESETS.find((p) => p.id === state.sizePreset) ?? SIZE_PRESETS[0];
+  return { width: preset.w, height: preset.h };
+}
+
+export function slides() {
+  const total = state.bodies.length + 2;
+  return [
+    { kind: 'cover', slot: state.cover, label: '#1 썸네일', title: state.title, image: state.cover.image, focus: state.cover.focus },
+    ...state.bodies.map((b, i) => ({
+      kind: 'body', slot: b, label: `#${i + 2} ${layoutById(b.layout).label}`, layout: b.layout,
+      text: b.text, credit: b.credit, schedule: b.schedule, image: b.image, focus: b.focus, index: i + 2, total,
+    })),
+    { kind: 'cta', slot: state.ctaSlot, label: `#${total} CTA`, text: state.cta },
+  ];
+}
+
+/** 이 장에 이미지를 넣을 수 있는지 (일정 공지·CTA 는 불가) */
+export const canHoldImage = (slide) =>
+  slide.kind === 'cover' || (slide.kind === 'body' && !layoutById(slide.layout).noImage);
+
+/** 이 장을 그릴 때 이미지를 쓰는지. 직접 넣은 사진은 '본문 장에도 이미지 넣기'와 관계없이 사용 */
+export const usesImage = (slide) =>
+  canHoldImage(slide)
+  && (slide.kind === 'cover' || state.settings.bodyImages || slide.slot.source === 'upload');
+
+export const isUploaded = (slide) => slide.slot.source === 'upload' && Boolean(slide.slot.image);
+
+export function hasContent(slide) {
+  if (slide.kind === 'cover') return state.title.trim() !== '';
+  if (slide.layout === 'schedule') return slide.schedule.rows.some((r) => r.label.trim() || r.value.trim());
+  return slide.text.trim() !== '';
+}
+
+export const currentModel = () => state.settings.model || IMAGE_DEFAULTS.model;
+
+// ── 브랜드 컬러 ────────────────────────────────
+
+/** 배경을 바꿨는데 짝이 되는 글자색은 그대로면, 글자색을 대비에 맞춰 자동으로 */
+export const AUTO_TEXT = { text: 'bg', ctaText: 'ctaBg' };
+export const isAutoColor = (key) => key in AUTO_TEXT
+  && !(key in state.settings.colors) && AUTO_TEXT[key] in state.settings.colors;
+
+export function effectiveColors() {
+  const colors = { ...BRAND.colors, ...state.settings.colors };
+  for (const key of Object.keys(AUTO_TEXT)) {
+    if (isAutoColor(key)) colors[key] = contrastText(colors[AUTO_TEXT[key]]);
+  }
+  // 페이지 번호 '/ 07' 같은 보조 글자도 배경이 어두우면 밝은 회색으로
+  if ('bg' in state.settings.colors && !('sub' in state.settings.colors)) {
+    colors.sub = contrastText(colors.bg) === '#FFFFFF' ? '#A9AEB8' : BRAND.colors.sub;
+  }
+  return colors;
+}
+
+export const brandColor = (key) => effectiveColors()[key];
+
+export function currentFonts() {
+  return { title: fontById(state.settings.titleFont), body: fontById(state.settings.bodyFont) };
+}
+
+/**
+ * 톤 기준 이미지: ① 직접 지정한 장 → ② 직접 넣은 사진(썸네일 우선, 앞 장부터) → ③ 썸네일
+ * @returns {{slot:object, slide:object, kind:'photo'|'ai', manual:boolean} | null}
+ */
+export function toneBase() {
+  const list = slides().filter((sl) => canHoldImage(sl) && sl.slot.image);
+  const pick = (sl, manual) => sl && { slot: sl.slot, slide: sl, kind: sl.slot.source === 'upload' ? 'photo' : 'ai', manual };
+  const manual = list.find((sl) => sl.slot.id === state.baseSlotId);
+  if (manual) return pick(manual, true);
+  const photo = list.find((sl) => sl.slot.source === 'upload');
+  if (photo) return pick(photo, false);
+  return pick(list.find((sl) => sl.kind === 'cover'), false);
+}
