@@ -290,6 +290,29 @@ const CHECKS = [
     const ids = [...doc.querySelectorAll('.slide-card .layout-select')].filter((s) => !s.hidden).map((s) => s.value).join(',');
     return `${ids} | 캡션=${!doc.getElementById('captionPanel').hidden} ${doc.getElementById('captionTags').value}`;
   }],
+  ['릴스 영상 만들기 (MP4)', async (win, doc) => {
+    let saved = null;
+    const origClick = win.HTMLAnchorElement.prototype.click;
+    const origCreate = win.URL.createObjectURL;
+    const blobs = new Map();
+    win.URL.createObjectURL = (b) => { const u = origCreate.call(win.URL, b); blobs.set(u, b); return u; };
+    win.HTMLAnchorElement.prototype.click = function click() { saved = { name: this.download, blob: blobs.get(this.href) }; };
+    doc.getElementById('reelsOpen').click();
+    const opened = doc.getElementById('reelsDialog').open;
+    doc.getElementById('reelsDuration').value = '2';
+    doc.getElementById('reelsDuration').dispatchEvent(new win.Event('change'));
+    const summary = doc.getElementById('reelsSummary').textContent;
+    doc.getElementById('reelsRun').click();
+    for (let i = 0; i < 1200 && !saved && doc.getElementById('reelsError').hidden; i++) await sleep(50);
+    win.HTMLAnchorElement.prototype.click = origClick;
+    win.URL.createObjectURL = origCreate;
+    if (!saved) return `FAIL: ${doc.getElementById('reelsError').textContent || '시간 초과'}`;
+    const head = new Uint8Array(await saved.blob.slice(0, 12).arrayBuffer());
+    const ftyp = String.fromCharCode(...head.slice(4, 8));
+    const mobileHidden = win.matchMedia('(max-width: 860px), (pointer: coarse)').matches
+      ? win.getComputedStyle(doc.getElementById('reelsOpen')).display === 'none' : 'desktop';
+    return `opened=${opened} ${summary} | ${saved.name.replace(/\d{8}/, 'YYYYMMDD')} ${saved.blob.type} ${ftyp} ${saved.blob.size > 50000} | mobile=${mobileHidden}`;
+  }],
   ['ZIP 다운로드', async (win, doc) => {
     let saved = null;
     const origClick = win.HTMLAnchorElement.prototype.click;

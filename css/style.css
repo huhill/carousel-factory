@@ -376,3 +376,17 @@ button.fmt-btn svg { width: 14px; height: 14px; }
 .align-row small.muted { font-weight: 500; font-size: 11px; color: var(--muted); }
 /* 글자를 고치는 동안에는 삭제(✕) 버튼을 숨겨서 꾸밈 버튼 자리를 확보 */
 .slide-card.editing .card-tools [data-act="remove"] { display: none; }
+
+/* 슬라이드형 릴스 (PC 전용) */
+.reels-sheet { width: min(760px, calc(100vw - 32px)); }
+.reels-body { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
+.reels-preview { width: 220px; height: auto; aspect-ratio: 9 / 16; border-radius: 12px; background: #111; }
+.reels-options { display: flex; flex-direction: column; gap: 8px; }
+.reels-options .field { margin: 0; }
+.reels-progress { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; }
+.reels-progress .loader-bar { flex: 1; }
+button.reels-open { border-color: var(--accent); color: var(--accent); }
+/* 휴대폰·좁은 화면에서는 릴스 버튼을 숨김 (영상 만들기는 PC 전용) */
+@media (max-width: 860px), (pointer: coarse) {
+  #reelsOpen { display: none !important; }
+}

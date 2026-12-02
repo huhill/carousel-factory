@@ -6,9 +6,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261202104809">
+  <link rel="stylesheet" href="css/style.css?v=20261202114041">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261202104809"></script>
+  <script type="module" src="js/app.js?v=20261202114041"></script>
 </head>
 <body>
   <header class="topbar">
@@ -26,6 +26,7 @@
       <button type="button" id="settingsToggle" class="ghost" aria-expanded="false" aria-controls="settingsDrawer">
         설정 <span class="key-state" id="keyState"></span>
       </button>
+      <button type="button" id="reelsOpen" class="ghost reels-open">릴스 만들기</button>
       <button type="button" id="downloadZip">ZIP 다운로드</button>
       <div class="tone-strip" id="toneStrip" hidden>
         <span id="toneLabel"></span>
@@ -153,6 +154,46 @@
       <small class="hint">캡션은 ZIP에도 caption.txt 로 함께 들어갑니다.</small>
     </section>
   </main>
+
+  <dialog class="sheet reels-sheet" id="reelsDialog" aria-labelledby="reelsDialogTitle">
+    <div class="sheet-head">
+      <h2 id="reelsDialogTitle">슬라이드형 릴스 만들기</h2>
+      <button type="button" class="ghost" id="reelsClose">닫기</button>
+    </div>
+    <div class="sheet-body reels-body">
+      <canvas id="reelsPreview" class="reels-preview" aria-label="릴스 첫 장면 미리보기"></canvas>
+      <div class="reels-options">
+        <label class="field">
+          <span>장당 시간</span>
+          <select id="reelsDuration">
+            <option value="2">2초</option>
+            <option value="2.5">2.5초</option>
+            <option value="3" selected>3초</option>
+            <option value="4">4초</option>
+            <option value="5">5초</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>넘김 효과</span>
+          <select id="reelsTransition">
+            <option value="fade" selected>페이드</option>
+            <option value="slide">밀기</option>
+            <option value="none">없음</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="reelsZoom" checked> 카드 천천히 확대</label>
+        <p class="hint" id="reelsSummary"></p>
+        <p class="hint">카드는 4:5 비율로 9:16 화면 가운데에 놓이고, 뒤는 같은 카드를 흐리게 깔아 채워요. 소리 없는 영상이라 음악은 인스타그램 앱에서 추가하세요.</p>
+        <p class="notice error" id="reelsError" hidden></p>
+        <div class="reels-progress" id="reelsProgress" hidden>
+          <div class="loader-bar"><span id="reelsBar"></span></div>
+          <span id="reelsPercent">0%</span>
+        </div>
+        <button type="button" class="primary wide" id="reelsRun">영상 만들기 (MP4)</button>
+        <button type="button" class="ghost wide" id="reelsCancel" hidden>취소</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog class="sheet" id="composeDialog" aria-labelledby="composeDialogTitle">
     <div class="sheet-head">
