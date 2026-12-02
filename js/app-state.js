@@ -8,9 +8,9 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261202143957';
-import { contrastText } from './render.js?v=20261202143957';
-import { fontById } from './fonts.js?v=20261202143957';
+} from './config.js?v=20261202144800';
+import { contrastText } from './render.js?v=20261202144800';
+import { fontById } from './fonts.js?v=20261202144800';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -101,7 +101,12 @@ export function loadDraft() {
 }
 
 export let saveTimer;
+/** 상태가 바뀔 수 있는 곳에서 부름 (되돌리기 기록용) */
+export const touchListeners = new Set();
+export const touched = () => touchListeners.forEach((fn) => fn());
+
 export function saveDraft() {
+  touched();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     store.set(DRAFT_KEY, JSON.stringify({

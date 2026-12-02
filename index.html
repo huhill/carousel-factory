@@ -6,9 +6,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261202143957">
+  <link rel="stylesheet" href="css/style.css?v=20261202144800">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261202143957"></script>
+  <script type="module" src="js/app.js?v=20261202144800"></script>
 </head>
 <body>
   <header class="topbar">
@@ -19,6 +19,10 @@
 
   <main class="workspace">
     <div class="actions">
+      <span class="history-btns">
+        <button type="button" id="undoBtn" class="ghost" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기" disabled>↶</button>
+        <button type="button" id="redoBtn" class="ghost" title="다시 하기 (Ctrl+Shift+Z)" aria-label="다시 하기" disabled>↷</button>
+      </span>
       <button type="button" id="composeOpen" class="ghost compose-open">원문으로 구성</button>
       <button type="button" id="generate" class="primary">이미지 생성</button>
       <span class="cost" id="cost"></span>

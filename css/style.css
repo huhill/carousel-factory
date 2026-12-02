@@ -89,6 +89,8 @@ button.icon { padding: 4px 9px; font-size: 13px; }
   box-shadow: 0 6px 20px rgba(29, 29, 31, 0.08);
 }
 .actions .spacer { flex: 1; }
+.history-btns { display: inline-flex; gap: 4px; }
+.history-btns button { min-width: 38px; padding-left: 0; padding-right: 0; font-size: 18px; line-height: 1; }
 .cost { font-size: 13px; color: var(--muted); }
 .spend {
   flex-basis: 100%; display: flex; gap: 8px; align-items: center;
