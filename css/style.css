@@ -29,15 +29,6 @@ body { margin: 0; background: var(--bg); }
   .site-logo img { height: 72px; }
 }
 
-.layout {
-  display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 24px;
-  padding: 24px; align-items: start;
-}
-@media (max-width: 860px) {
-  .layout { grid-template-columns: 1fr; padding: 16px; }
-}
-
-.editor { display: flex; flex-direction: column; gap: 14px; }
 .panel {
   background: var(--surface); border: 1px solid var(--sub); border-radius: var(--radius);
   padding: 16px;
@@ -88,13 +79,9 @@ button.ghost { background: transparent; }
 button.wide { width: 100%; }
 button.icon { padding: 4px 9px; font-size: 13px; }
 
-.body-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
-.body-item { display: flex; flex-direction: column; gap: 6px; }
-.body-item header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; }
 .counter { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .counter.warn { color: var(--danger); font-weight: 700; }
 
-.preview { min-width: 0; }
 .actions {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
   position: sticky; top: 14px; z-index: 4; padding: 12px; margin-bottom: 14px;
@@ -127,7 +114,7 @@ button.link { border: 0; padding: 0; background: none; font-size: 12px; font-wei
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 .slide-meta { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-.slide-meta .label { font-size: 13px; font-weight: 700; }
+
 .slide-meta .msg { font-size: 12px; }
 .slide-meta .msg.error { color: var(--danger); }
 .slide-meta .msg.warn { color: var(--warn); }
@@ -140,7 +127,7 @@ button:not(.primary):not(.link):hover:not(:disabled) { border-color: var(--sub);
   content: ""; display: inline-block; width: 4px; height: 12px; margin-right: 8px;
   border-radius: 2px; background: var(--accent); vertical-align: -1px;
 }
-.slide-meta .label { color: var(--text); }
+
 .slide-card:hover { border-color: var(--accent); }
 
 /* 이미지 생성 중 로딩 */
@@ -160,12 +147,11 @@ button:not(.primary):not(.link):hover:not(:disabled) { border-color: var(--sub);
 .loader-hint { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
 
 /* 본문 장 형식 선택 */
-.body-item header .row { gap: 6px; }
+
 .layout-select { width: auto; padding: 4px 8px; font-size: 12px; font-weight: 600; border-color: var(--sub); color: var(--sub); }
-.layout-hint { color: var(--muted); font-size: 12px; }
 
 /* 일정 공지 입력 */
-.schedule-editor { display: flex; flex-direction: column; gap: 8px; }
+
 .sched-head, .sched-row { display: grid; grid-template-columns: 96px 1fr auto; gap: 6px; align-items: start; }
 .sched-head { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 2px; }
 .sched-head span:last-child { grid-column: 2 / 4; }
@@ -217,11 +203,7 @@ button.active:hover:not(:disabled) { color: #fff; border-color: var(--sub); }
 
 /* ───────── 레이아웃 B: 카드 위에서 바로 작성 ───────── */
 .workspace { max-width: 1320px; margin: 0 auto; padding: 20px 24px 48px; }
-.settings-drawer {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-bottom: 14px;
-}
-.edit-guide { margin: 0 0 14px; text-align: center; font-size: 13px; color: var(--muted); }
-.edit-guide b { color: var(--text); }
+
 .slides { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
 
 .card-tools {
@@ -263,7 +245,7 @@ dialog.sheet::backdrop { background: rgba(29, 29, 31, 0.45); }
 
 @media (max-width: 860px) {
   .workspace { padding: 12px 0 32px; }
-  .workspace > .actions, .workspace > .settings-drawer, .workspace > .notice, .workspace > .edit-guide { margin-left: 12px; margin-right: 12px; }
+  .workspace > .actions, .workspace > .notice { margin-left: 12px; margin-right: 12px; }
   /* 모바일: 카드 한 장씩 좌우로 넘기기 */
   .slides {
     display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px;
@@ -313,7 +295,6 @@ button.compose-open { border-color: var(--sub); color: var(--sub); }
 .font-sample strong, .font-sample span { display: block; }
 
 /* ───────── 정리: 설정 드롭다운 · 손잡이 · 사진 빼기 ───────── */
-.actions { position: sticky; }
 .settings-drawer {
   position: absolute; left: 0; right: 0; top: calc(100% + 10px); z-index: 10;
   display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0;

@@ -1,8 +1,8 @@
-import { BRAND } from './config.js?v=20261202100559';
-import { loadImage } from './render.js?v=20261202100559';
-import { loadDraft, state } from './app-state.js?v=20261202100559';
-import { initEditor } from './app-settings.js?v=20261202100559';
-import { prepareFonts, renderNow } from './app-cards.js?v=20261202100559';
+import { BRAND } from './config.js?v=20261202101305';
+import { loadImage } from './render.js?v=20261202101305';
+import { loadDraft, state } from './app-state.js?v=20261202101305';
+import { initEditor } from './app-settings.js?v=20261202101305';
+import { prepareFonts, renderNow } from './app-cards.js?v=20261202101305';
 
 async function main() {
   loadDraft();
