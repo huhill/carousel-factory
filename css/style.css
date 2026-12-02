@@ -386,17 +386,25 @@ button.fmt-btn svg { width: 14px; height: 14px; }
 .slide-card.editing .card-tools [data-act="remove"] { display: none; }
 
 /* 슬라이드형 릴스 (PC 전용) */
-.reels-sheet { width: min(760px, calc(100vw - 32px)); }
+.reels-sheet { width: min(760px, calc(100vw - 32px)); height: 85vh; overflow: hidden; }
+.reels-sheet[open] { display: flex; flex-direction: column; }
+.reels-sheet .sheet-head { flex: none; }
+.reels-sheet .reels-body { flex: 1; min-height: 0; overflow: auto; }
+.reels-preview { position: sticky; top: 0; }
+.reels-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); background: #fff; }
+.reels-foot p { margin: 0; }
 .reels-body { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
 .reels-preview { width: 220px; height: auto; aspect-ratio: 9 / 16; border-radius: 12px; background: #111; }
-.reels-options { display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 170px); overflow: auto; padding-right: 4px; }
+.reels-options { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .reels-options .field { margin: 0; }
 .reels-mode.warn { color: var(--warn); font-weight: 700; }
 .voice-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
-.voice-opts { display: grid; grid-template-columns: 120px 1fr; gap: 8px; }
+.voice-opts { display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px; }
 .voice-opts .field { margin: 0; }
-.voice-list { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow: auto; }
-.voice-row textarea { width: 100%; box-sizing: border-box; font-size: 13px; resize: vertical; }
+.voice-list { display: flex; flex-direction: column; gap: 8px; }
+.voice-row textarea { width: 100%; box-sizing: border-box; font-size: 13px; resize: none; overflow: hidden; }
+.voice-custom { width: 100%; box-sizing: border-box; }
+.voice-sample { align-self: flex-start; }
 .voice-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 4px; }
 .voice-status { color: var(--muted); flex: 1; }
 .voice-status.ready { color: #2e7d32; font-weight: 700; }

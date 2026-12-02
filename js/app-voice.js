@@ -3,20 +3,21 @@
 //  - 만든 음성은 메모리에 보관. 대본·목소리·말투가 그대로면 다시 만들지 않음 (비용 절약)
 //  - 읽은 문장을 원문과 비교해서 많이 다르면 '확인 필요' 표시
 
-import { VOICE_MODEL, VOICE_STYLE_DEFAULT, VOICES } from './config.js?v=20261202154106';
-import { plainText } from './render.js?v=20261202154106';
-import { $, slides, state } from './app-state.js?v=20261202154106';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202154106';
-import { notify } from './app-ui.js?v=20261202154106';
-import { updateActions } from './app-generate.js?v=20261202154106';
-import { sameness, speak } from './providers/openai-voice.js?v=20261202154106';
+import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261202155831';
+import { plainText } from './render.js?v=20261202155831';
+import { $, slides, state } from './app-state.js?v=20261202155831';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261202155831';
+import { notify } from './app-ui.js?v=20261202155831';
+import { updateActions } from './app-generate.js?v=20261202155831';
+import { sameness, speak } from './providers/openai-voice.js?v=20261202155831';
 
 const MATCH_OK = 0.9; // 이보다 덜 같으면 확인 필요
 let changed = () => {}; // 릴스 미리보기·예상 길이 다시 계산
 
 const voice = {
   voiceId: VOICES[0],
-  style: VOICE_STYLE_DEFAULT,
+  styleId: VOICE_STYLES[0].id, // 말투 선택지 id 또는 'custom'
+  custom: '',                  // 직접 입력한 말투
   scripts: new Map(), // slotId → 직접 고친 대본
   audio: new Map(),   // slotId → { key, samples, rate, transcript, score, usd }
   busy: false,
@@ -37,7 +38,11 @@ export function defaultScript(slide) {
 }
 
 const scriptOf = (slide) => voice.scripts.get(slide.slot.id) ?? defaultScript(slide);
-const keyOf = (slide) => `${voice.voiceId}|${voice.style}|${scriptOf(slide)}`;
+/** 지금 고른 말투 문장 */
+const styleText = () => (voice.styleId === 'custom'
+  ? voice.custom.trim() || VOICE_STYLES[0].text
+  : (VOICE_STYLES.find((s) => s.id === voice.styleId) ?? VOICE_STYLES[0]).text);
+const keyOf = (slide) => `${voice.voiceId}|${styleText()}|${scriptOf(slide)}`;
 
 function statusOf(slide) {
   const text = scriptOf(slide);
@@ -108,10 +113,41 @@ function play(a) {
   }
 }
 
+// ── 샘플 듣기: 미리 만들어 둔 파일(assets/voices)만 틀어서 비용 0원 ──
+
+const SAMPLE_DIR = 'assets/voices/';
+let samples = new Set(); // 있는 샘플 파일 이름
+const sampleName = () => `${voice.voiceId}_${voice.styleId}.m4a`;
+
+async function loadSampleList() {
+  try {
+    const res = await fetch(`${SAMPLE_DIR}index.json`, { cache: 'no-cache' });
+    if (res.ok) samples = new Set(await res.json());
+  } catch { /* 샘플 없음 */ }
+  renderVoicePanel();
+}
+
+let sampleAudio = null;
+function playSample() {
+  if (!samples.has(sampleName())) return;
+  sampleAudio?.pause();
+  sampleAudio = new Audio(SAMPLE_DIR + sampleName());
+  sampleAudio.play().catch(() => notify('샘플을 재생할 수 없습니다.', 'error'));
+}
+
+function renderSampleButton() {
+  const has = samples.has(sampleName());
+  const btn = $('voiceSample');
+  btn.hidden = !samples.size;
+  btn.disabled = !has;
+  btn.title = voice.styleId === 'custom' ? '직접 입력한 말투는 샘플이 없어요. 대본 한 장으로 들어보세요.' : '';
+}
+
 export function renderVoicePanel() {
   const on = voiceEnabled();
   $('voicePanel').hidden = !on;
   if (!on) return;
+  renderSampleButton();
   const list = slides();
   const wrap = $('voiceList');
   wrap.replaceChildren(...list.map((sl) => {
@@ -137,6 +173,10 @@ export function renderVoicePanel() {
     if (st.state === 'check') row.querySelector('.voice-status').title = `실제로 읽은 문장: ${st.a.transcript}`;
     const ta = row.querySelector('textarea');
     ta.value = scriptOf(sl);
+    // 글 길이만큼 늘어남 (칸 안에 스크롤이 생기지 않게)
+    const grow = () => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight + 2}px`; };
+    ta.addEventListener('input', grow);
+    requestAnimationFrame(grow);
     ta.addEventListener('change', () => {
       const v = ta.value.trim();
       if (v === defaultScript(sl)) voice.scripts.delete(sl.slot.id);
@@ -169,7 +209,7 @@ async function makeVoices(list = needsVoice()) {
       const text = scriptOf(sl);
       if (!text) continue;
       const res = await speak({
-        apiKey: state.apiKey, model: VOICE_MODEL.id, text, voice: voice.voiceId, style: voice.style,
+        apiKey: state.apiKey, model: VOICE_MODEL.id, text, voice: voice.voiceId, style: styleText(),
       });
       if (!res.samples.length) throw new Error('받은 음성이 비어 있습니다.');
       const usd = usdFromUsage(res.usage);
@@ -194,13 +234,25 @@ async function makeVoices(list = needsVoice()) {
 
 export function initVoice(onChange) {
   changed = onChange;
-  $('voiceVoice').innerHTML = VOICES.map((v) => `<option value="${v}">${v}</option>`).join('');
+  $('voiceVoice').innerHTML = VOICES.map((v) => `<option value="${v}">${v}${VOICE_LABELS[v] ? ` · ${VOICE_LABELS[v]}` : ''}</option>`).join('');
+  $('voiceStyleSel').innerHTML = VOICE_STYLES.map((s) => `<option value="${s.id}">${s.label}</option>`).join('')
+    + '<option value="custom">직접 입력…</option>';
+  $('voiceStyleSel').value = voice.styleId;
+  $('voiceStyleSel').addEventListener('change', () => {
+    voice.styleId = $('voiceStyleSel').value;
+    $('voiceStyle').hidden = voice.styleId !== 'custom';
+    if (voice.styleId === 'custom') $('voiceStyle').focus();
+    renderVoicePanel();
+  });
+  $('voiceSample').addEventListener('click', playSample);
+  loadSampleList();
   $('voiceVoice').value = voice.voiceId;
-  $('voiceStyle').value = voice.style;
+  $('voiceStyle').value = voice.custom;
+  $('voiceStyle').hidden = true;
   $('reelsVoice').addEventListener('change', () => { renderVoicePanel(); onChange(); });
   $('voiceVoice').addEventListener('change', () => { voice.voiceId = $('voiceVoice').value; renderVoicePanel(); });
   $('voiceStyle').addEventListener('change', () => {
-    voice.style = $('voiceStyle').value.trim() || VOICE_STYLE_DEFAULT;
+    voice.custom = $('voiceStyle').value.trim();
     renderVoicePanel();
   });
   $('voiceMake').addEventListener('click', () => makeVoices());

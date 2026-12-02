@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>목소리 샘플 만들기</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; color: #1d1d1f; background: #f4f4f2; }
+  h1 { font-size: 20px; }
+  .box { background: #fff; border: 1px solid #e3e2de; border-radius: 12px; padding: 16px; margin: 12px 0; }
+  button { font: inherit; padding: 10px 16px; border-radius: 8px; border: 0; background: #e83000; color: #fff; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  input { font: inherit; width: 100%; box-sizing: border-box; padding: 8px; }
+  #log { white-space: pre-wrap; font-size: 13px; max-height: 360px; overflow: auto; }
+  .warn { color: #b7791f; }
+  .err { color: #c42800; }
+</style>
+</head>
+<body>
+<h1>목소리 샘플 만들기 (한 번만)</h1>
+<div class="box">
+  <p>목소리 × 말투 조합마다 짧은 샘플 문장을 읽혀서 <b>voices.zip</b> 으로 내려받습니다.
+  압축을 풀어 <code>assets/voices/</code> 에 넣으면 릴스 창의 "샘플 듣기"가 API 없이 이 파일을 틀어줍니다.</p>
+  <p id="plan"></p>
+  <p class="warn">실제 OpenAI 비용이 나갑니다. 버튼을 누를 때만 실행됩니다.</p>
+  <label>OpenAI API 키 (이 사이트에 저장된 키가 있으면 자동으로 채움)<input id="key" type="password" autocomplete="off"></label>
+</div>
+<div class="box">
+  <button id="run">샘플 만들기 시작</button>
+  <button id="stop" hidden>중지</button>
+  <p id="status"></p>
+  <div id="log"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js"></script>
+<script type="module">
+import { VOICE_MODEL, VOICE_SAMPLE_TEXT, VOICE_STYLES, VOICES } from '../js/config.js?v=20261202154106';
+import { sameness, speak } from '../js/providers/openai-voice.js?v=20261202154106';
+
+const $ = (id) => document.getElementById(id);
+const jobs = VOICES.flatMap((v) => VOICE_STYLES.map((s) => ({ voice: v, style: s })));
+const per = (VOICE_SAMPLE_TEXT.length / VOICE_MODEL.charsPerSec) * VOICE_MODEL.tokensPerSec * VOICE_MODEL.price.audioOut / 1e6;
+$('plan').textContent = `목소리 ${VOICES.length}개 × 말투 ${VOICE_STYLES.length}개 = ${jobs.length}개 · 예상 약 $${(per * jobs.length * 1.3).toFixed(2)} (약 ${Math.round(per * jobs.length * 1.3 * 1400)}원) · 문장: "${VOICE_SAMPLE_TEXT}"`;
+try { $('key').value = localStorage.getItem('cardnews.apiKey') ?? ''; } catch { /* 없음 */ }
+
+const log = (t, cls = '') => { const d = document.createElement('div'); d.textContent = t; d.className = cls; $('log').appendChild(d); $('log').scrollTop = 1e9; };
+
+/** 24kHz PCM → 48kHz AAC(m4a) */
+async function toM4a(samples, rate) {
+  const OUT = 48000;
+  const ratio = rate / OUT;
+  const n = Math.floor(samples.length / ratio);
+  const pcm = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    const pos = k * ratio; const j = Math.floor(pos); const f = pos - j;
+    const a = samples[j]; const b = samples[Math.min(j + 1, samples.length - 1)];
+    pcm[k] = a + (b - a) * f;
+  }
+  const { Muxer, ArrayBufferTarget } = window.Mp4Muxer;
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), audio: { codec: 'aac', numberOfChannels: 1, sampleRate: OUT }, fastStart: 'in-memory' });
+  const enc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => { throw e; } });
+  enc.configure({ codec: 'mp4a.40.2', sampleRate: OUT, numberOfChannels: 1, bitrate: 96000 });
+  for (let i = 0; i < pcm.length; i += 1024) {
+    const part = pcm.subarray(i, Math.min(pcm.length, i + 1024));
+    const d = new AudioData({ format: 'f32-planar', sampleRate: OUT, numberOfFrames: part.length, numberOfChannels: 1, timestamp: Math.round(i * 1e6 / OUT), data: part });
+    enc.encode(d); d.close();
+  }
+  await enc.flush(); enc.close();
+  muxer.finalize();
+  return new Blob([muxer.target.buffer], { type: 'audio/mp4' });
+}
+
+let stop = false;
+$('stop').onclick = () => { stop = true; };
+$('run').onclick = async () => {
+  const apiKey = $('key').value.trim();
+  if (!apiKey) return alert('API 키를 넣어주세요.');
+  if (!confirm(`${jobs.length}개 샘플을 만듭니다. 실제 비용이 나갑니다. 진행할까요?`)) return;
+  stop = false;
+  $('run').disabled = true; $('stop').hidden = false;
+  const zip = new JSZip();
+  const done = [];
+  let usd = 0;
+  for (const [i, job] of jobs.entries()) {
+    if (stop) break;
+    const name = `${job.voice}_${job.style.id}.m4a`;
+    $('status').textContent = `${i + 1} / ${jobs.length} · ${name}`;
+    try {
+      const r = await speak({ apiKey, model: VOICE_MODEL.id, text: VOICE_SAMPLE_TEXT, voice: job.voice, style: job.style.text });
+      zip.file(name, await toM4a(r.samples, r.rate));
+      done.push(name);
+      const u = r.usage;
+      if (u) usd += ((u.output_token_details?.audio_tokens ?? u.output_tokens ?? 0) * VOICE_MODEL.price.audioOut + (u.output_token_details?.text_tokens ?? 0) * VOICE_MODEL.price.textOut + (u.input_tokens ?? 0) * VOICE_MODEL.price.textIn) / 1e6;
+      const score = r.transcript ? sameness(VOICE_SAMPLE_TEXT, r.transcript) : 1;
+      log(`✓ ${name} · ${(r.samples.length / r.rate).toFixed(1)}초${score < 0.9 ? ` · 문장 다름(${Math.round(score * 100)}%): ${r.transcript}` : ''}`, score < 0.9 ? 'warn' : '');
+    } catch (e) {
+      log(`✕ ${name} · ${e.message}`, 'err');
+    }
+  }
+  zip.file('index.json', JSON.stringify(done));
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'voices.zip'; a.click();
+  $('status').textContent = `완료 ${done.length} / ${jobs.length} · 실사용 약 $${usd.toFixed(3)} (${Math.round(usd * 1400)}원) · voices.zip 저장됨`;
+  $('run').disabled = false; $('stop').hidden = true;
+};
+</script>
+</body>
+</html>

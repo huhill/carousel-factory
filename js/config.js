@@ -201,4 +201,18 @@ export const VOICE_MODEL = {
   charsPerSec: 6.5, // 한국어 낭독 속도 어림 (공백 포함 글자/초)
 };
 export const VOICES = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'];
-export const VOICE_STYLE_DEFAULT = '차분하고 또렷한 한국어 아나운서 톤, 자연스러운 속도';
+// 목소리 설명 (직접 들어보고 채움). 비어 있으면 이름만 표시
+export const VOICE_LABELS = {
+  marin: '', cedar: '', alloy: '', ash: '', ballad: '', coral: '', echo: '', sage: '', shimmer: '', verse: '',
+};
+// 말투 선택지 (id 는 샘플 파일 이름에 쓰임)
+export const VOICE_STYLES = [
+  { id: 'calm', label: '차분한 아나운서', text: '차분하고 또렷한 한국어 아나운서 톤, 자연스러운 속도' },
+  { id: 'friendly', label: '밝고 친근하게', text: '밝고 친근한 말투, 미소 띤 듯 따뜻하게, 자연스러운 속도' },
+  { id: 'promo', label: '활기찬 홍보·광고', text: '활기차고 힘 있는 홍보 내레이션 톤, 또렷하고 약간 빠르게' },
+  { id: 'story', label: '다정한 책 소개 낭독', text: '다정하고 부드러운 낭독 톤, 책을 소개하듯 여유 있게' },
+  { id: 'docu', label: '진지한 다큐멘터리', text: '진지하고 묵직한 다큐멘터리 내레이션 톤, 차분하고 낮게' },
+  { id: 'snappy', label: '빠르고 경쾌한 릴스', text: '빠르고 경쾌한 숏폼 릴스 톤, 리듬감 있게 통통 튀게' },
+];
+export const VOICE_STYLE_DEFAULT = VOICE_STYLES[0].text;
+export const VOICE_SAMPLE_TEXT = '안녕하세요, 카드뉴스 공장입니다. 오늘의 추천 책을 소개해 드릴게요.';
