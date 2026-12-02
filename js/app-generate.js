@@ -1,16 +1,16 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND } from './config.js?v=20261202161449';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261202161449';
-import { getProvider } from './providers/index.js?v=20261202161449';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261202161449';
-import { loadImage, plainText } from './render.js?v=20261202161449';
-import { extractPalette } from './palette.js?v=20261202161449';
-import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261202161449';
-import { hideNotice, notify } from './app-ui.js?v=20261202161449';
-import { toggleSettings } from './app-settings.js?v=20261202161449';
-import { scheduleRender } from './app-cards.js?v=20261202161449';
-import { downloadZip } from './app-export.js?v=20261202161449';
+import { BRAND } from './config.js?v=20261202162058';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261202162058';
+import { getProvider } from './providers/index.js?v=20261202162058';
+import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261202162058';
+import { loadImage, plainText } from './render.js?v=20261202162058';
+import { extractPalette } from './palette.js?v=20261202162058';
+import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261202162058';
+import { hideNotice, notify } from './app-ui.js?v=20261202162058';
+import { toggleSettings } from './app-settings.js?v=20261202162058';
+import { scheduleRender } from './app-cards.js?v=20261202162058';
+import { downloadZip } from './app-export.js?v=20261202162058';
 
 // ── 이미지 생성 ─────────────────────────────────
 
