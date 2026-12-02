@@ -1,16 +1,16 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND } from './config.js?v=20261202173244';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261202173244';
-import { getProvider } from './providers/index.js?v=20261202173244';
-import { buildImagePrompt, imageShapeFor } from './prompt.js?v=20261202173244';
-import { loadImage, plainText } from './render.js?v=20261202173244';
-import { extractPalette } from './palette.js?v=20261202173244';
-import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261202173244';
-import { hideNotice, notify } from './app-ui.js?v=20261202173244';
-import { toggleSettings } from './app-settings.js?v=20261202173244';
-import { scheduleRender } from './app-cards.js?v=20261202173244';
-import { downloadZip } from './app-export.js?v=20261202173244';
+import { BRAND } from './config.js?v=20261202174522';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261202174522';
+import { getProvider } from './providers/index.js?v=20261202174522';
+import { buildImagePrompt, imageShapeFor, SHOTS } from './prompt.js?v=20261202174522';
+import { loadImage, plainText } from './render.js?v=20261202174522';
+import { extractPalette } from './palette.js?v=20261202174522';
+import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261202174522';
+import { hideNotice, notify } from './app-ui.js?v=20261202174522';
+import { toggleSettings } from './app-settings.js?v=20261202174522';
+import { scheduleRender } from './app-cards.js?v=20261202174522';
+import { downloadZip } from './app-export.js?v=20261202174522';
 
 // ── 이미지 생성 ─────────────────────────────────
 
@@ -27,6 +27,11 @@ export function qualityFor(slide) {
   return QUALITY_RANK.indexOf(base) > QUALITY_RANK.indexOf('high') ? base : 'high';
 }
 
+/** 톤 기준 이미지 참고 강도 (예전 체크박스 설정도 읽음) */
+export const refStrength = () => state.settings.refStrength
+  ?? (state.settings.coverReference === false ? 'weak' : 'medium');
+const attachesReference = () => refStrength() !== 'weak';
+
 export function sizeKeyFor(slide, willHaveBase = Boolean(toneBase())) {
   const { width, height } = currentSize();
   const shape = imageShapeFor(slide.kind, width, height, slide.layout);
@@ -35,13 +40,13 @@ export function sizeKeyFor(slide, willHaveBase = Boolean(toneBase())) {
   const size = provider.sizeFor?.(shape) ?? shape;
   const base = toneBase();
   const isBase = base && base.slot === slide.slot;
-  return !isBase && willHaveBase && state.settings.coverReference && provider.supportsReference ? `${size}+ref` : size;
+  return !isBase && willHaveBase && attachesReference() && provider.supportsReference ? `${size}+ref` : size;
 }
 
 /** 본문 장을 만들 때 썸네일을 참고 이미지로 함께 보낼지 */
 /** 이 장을 만들 때 톤 기준 이미지를 참고 이미지로 함께 보낼지 */
 export function usesReference(slide, provider, base = toneBase()) {
-  return Boolean(base && base.slot !== slide.slot && state.settings.coverReference && provider?.supportsReference);
+  return Boolean(base && base.slot !== slide.slot && attachesReference() && provider?.supportsReference);
 }
 
 /** 대상 장들의 예상 비용. 하나라도 추정 불가면 unknown 에 개수 */
@@ -137,7 +142,7 @@ export function renderToneStrip() {
   if (!base) return;
   const what = base.kind === 'photo' ? '직접 넣은 사진' : 'AI 이미지';
   const where = base.slide.kind === 'cover' ? '#1 썸네일' : `#${base.slide.index}`;
-  const mode = state.settings.coverReference ? '그림체·색감 참고' : '컬러칩만 반영';
+  const mode = { strong: '그림체 최대한 맞춤', medium: '그림체만 참고 · 장면은 다르게', weak: '색감만 반영' }[refStrength()];
   $('toneLabel').textContent = `톤 기준: ${where} ${what} · ${mode}${base.manual ? ' · 직접 지정' : ''}`;
   $('toneChips').innerHTML = extractPalette(base.slot.image)
     .map((c) => `<span class="chip" style="background:${c}" title="${c}"></span>`).join('');
@@ -166,6 +171,8 @@ export function hideLoader() {
 
 export async function generateOne(provider, slide, width, height) {
   const { slot } = slide;
+  // 다시 생성하면 권하는 구도를 다음 것으로 (같은 느낌 반복 방지)
+  if (slot.image && slot.source === 'ai') slot.shotShift = (slot.shotShift ?? 0) + 1;
   // 톤 기준 이미지: 대표 색은 항상(무료), 그림 자체는 설정이 켜져 있을 때만 참고 이미지로 함께 보냄
   const base = toneBase();
   const baseImage = base && base.slot !== slot ? base.slot.image : null;
@@ -181,6 +188,10 @@ export async function generateOne(provider, slide, width, height) {
     palette,
     withReference,
     referenceKind: base?.kind ?? 'ai',
+    strength: refStrength(),
+    shot: slide.kind === 'body' && slide.layout === 'basic'
+      ? SHOTS[((slide.index - 2) + (slot.shotShift ?? 0)) % SHOTS.length]
+      : null,
   });
   const model = currentModel();
   const quality = qualityFor(slide);

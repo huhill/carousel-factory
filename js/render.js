@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202173244';
-import { fontStack } from './fonts.js?v=20261202173244';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202174522';
+import { fontStack } from './fonts.js?v=20261202174522';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -363,6 +363,32 @@ function drawBody(ctx, W, H, s, fonts, { text, credit, image, focus, index, tota
 }
 
 /** 텍스트 강조형: 흐리게 처리한 배경 이미지 + 검은색 80% 덮개 + 흰 글씨 (권장 200자) */
+/**
+ * 텍스트 강조형 덮개 진하기: 흐린 배경의 밝은 부분(상위 10%) 밝기를 재서
+ * 흰 글자와 대비 4.5:1 이 나오는 최소한만 어둡게 (EMPHASIS_STYLE.overlayMin~Max 사이)
+ */
+function autoOverlay(ctx, W, H) {
+  const { overlayMin, overlayMax } = EMPHASIS_STYLE;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 48;
+    c.height = Math.max(1, Math.round((48 * H) / W));
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(ctx.canvas, 0, 0, c.width, c.height);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    const lin = (v) => { const t = v / 255; return t <= 0.03928 ? t / 12.92 : ((t + 0.055) / 1.055) ** 2.4; };
+    const lums = [];
+    for (let i = 0; i < d.length; i += 4) lums.push(0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]));
+    lums.sort((a, b) => a - b);
+    const bright = lums[Math.floor(lums.length * 0.9)] ?? 1;
+    // (1-a)·L + 0.05 ≤ 1.05 / 4.5  →  a ≥ 1 - 0.1833 / L
+    const need = bright > 0 ? 1 - 0.1833 / bright : 0;
+    return Math.min(overlayMax, Math.max(overlayMin, need));
+  } catch {
+    return overlayMax;
+  }
+}
+
 function drawEmphasis(ctx, W, H, s, fonts, { text, credit, image, focus, index, total, useImage }) {
   const font = fonts.body;
   if (!useImage) {
@@ -373,7 +399,7 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, credit, image, focus, index, 
   } else {
     drawPlaceholder(ctx, 0, 0, W, H, s, font, false);
   }
-  ctx.fillStyle = EMPHASIS_STYLE.overlay;
+  ctx.fillStyle = useImage && image ? `rgba(0, 0, 0, ${autoOverlay(ctx, W, H).toFixed(3)})` : EMPHASIS_STYLE.overlay;
   ctx.fillRect(0, 0, W, H);
 
   const m = 96 * s;
@@ -560,10 +586,10 @@ function drawSegments(ctx, font, segs, x, y, size, style) {
 }
 
 /**
- * 도서소개 CTA: 위에는 도서 입체표지·표1(직접 넣은 사진, 잘리지 않게 통째로), 아래에는 문구.
- * 문구는 로고형 CTA에서 문구만 있을 때 자리보다 350px(1080 기준) 아래에 놓임
+ * 도서소개 CTA: 위쪽은 비워 두고(도서 표지 PNG를 스티커로 붙이는 자리), 문구는
+ * 로고형 CTA에서 문구만 있을 때 자리보다 350px(1080 기준) 아래에 놓임
  */
-function drawCtaBook(ctx, W, H, s, fonts, { text, image, focus, account = '' }) {
+function drawCtaBook(ctx, W, H, s, fonts, { text, account = '' }) {
   ctx.fillStyle = C.ctaBg;
   ctx.fillRect(0, 0, W, H);
   const font = fonts.title;
@@ -574,39 +600,6 @@ function drawCtaBook(ctx, W, H, s, fonts, { text, image, focus, account = '' }) 
   const lineH = fit.size * 1.4;
   const textH = fit.lines.length * lineH;
   const top = Math.min((H - textH) / 2 + 350 * s, H - m * 0.8 - textH);
-
-  // 표지 자리
-  const areaTop = 72 * s;
-  const areaBottom = top - 56 * s;
-  const area = { x: m, y: areaTop, w: W - m * 2, h: Math.max(80 * s, areaBottom - areaTop) };
-  if (image) {
-    const zoom = focus?.zoom ?? 1;
-    const scale = Math.min(area.w / image.naturalWidth, area.h / image.naturalHeight) * zoom;
-    const iw = image.naturalWidth * scale;
-    const ih = image.naturalHeight * scale;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, W, top - 24 * s);
-    ctx.clip();
-    ctx.shadowColor = 'rgba(0,0,0,0.28)';
-    ctx.shadowBlur = 36 * s;
-    ctx.shadowOffsetY = 14 * s;
-    ctx.drawImage(image, area.x + (area.w - iw) / 2, area.y + (area.h - ih) / 2, iw, ih);
-    ctx.restore();
-  } else {
-    ctx.save();
-    ctx.strokeStyle = contrastText(C.ctaBg) === '#FFFFFF' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.25)';
-    ctx.lineWidth = 3 * s;
-    ctx.setLineDash([14 * s, 10 * s]);
-    ctx.strokeRect(area.x, area.y, area.w, area.h);
-    ctx.setLineDash([]);
-    ctx.fillStyle = ctx.strokeStyle;
-    setFont(ctx, fonts.body, fonts.body.weights.body, 30 * s, 0);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('도서 입체표지 · 표1 사진을 넣어주세요', W / 2, area.y + area.h / 2);
-    ctx.restore();
-  }
 
   const showCta = addTextBox({
     field: 'cta', x: m, y: top, w: W - m * 2, h: textH,

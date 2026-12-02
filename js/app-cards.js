@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261202173244';
-import { formatKrw, formatUsd } from './pricing.js?v=20261202173244';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202173244';
-import { loadGlyphs } from './fonts.js?v=20261202173244';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261202174522';
+import { formatKrw, formatUsd } from './pricing.js?v=20261202174522';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202174522';
+import { loadGlyphs } from './fonts.js?v=20261202174522';
 import {
   touched,
   $,
@@ -23,15 +23,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261202173244';
-import { changed, notify } from './app-ui.js?v=20261202173244';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202173244';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261202173244';
-import { clearLogo, setLogo } from './app-logo.js?v=20261202173244';
-import { drawStickers } from './stickers.js?v=20261202173244';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261202173244';
-import { generate, updateActions } from './app-generate.js?v=20261202173244';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202173244';
+} from './app-state.js?v=20261202174522';
+import { changed, notify } from './app-ui.js?v=20261202174522';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202174522';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261202174522';
+import { clearLogo, setLogo } from './app-logo.js?v=20261202174522';
+import { drawStickers } from './stickers.js?v=20261202174522';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261202174522';
+import { generate, updateActions } from './app-generate.js?v=20261202174522';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202174522';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -93,6 +93,7 @@ export function createCard(slot) {
         <span class="sticker-rotate" title="끌어서 회전" aria-hidden="true">↻</span>
         <span class="sticker-handle" title="끌어서 크기" aria-hidden="true"></span>
       </div>
+      <div class="book-hint" hidden>도서 표지 PNG를 아래 '스티커'로 붙여주세요<small>여러 권도 OK · 이 안내는 저장되지 않아요</small></div>
       <div class="overlay" hidden>생성 중…</div>
       <div class="drop-hint" aria-hidden="true">여기에 사진을 놓으세요</div>
       <div class="adjust-hint" aria-hidden="true">사진을 끌어서 위치를 맞추세요</div>
@@ -155,6 +156,7 @@ export function createCard(slot) {
     logoClear: root.querySelector('[data-act="logo-clear"]'),
     accountInput: root.querySelector('.account-input'),
     stickerBox: root.querySelector('.sticker-box'),
+    bookHint: root.querySelector('.book-hint'),
     stickerRow: root.querySelector('.sticker-row'),
     stickerEffect: root.querySelector('.sticker-effect'),
     stickerInput: root.querySelector('[data-act="sticker"] input'),
@@ -556,6 +558,7 @@ export function updateCard(card, slide) {
   card.logoRow.hidden = slide.kind !== 'cta';
   // 도서소개 CTA 는 로고 대신 표지 사진 → 로고 버튼 숨김 (계정 이름은 그대로)
   card.logoRow.classList.toggle('book', slide.layout === 'book');
+  card.bookHint.hidden = !(slide.kind === 'cta' && slide.layout === 'book' && !slot.stickers?.length);
   if (slide.kind === 'cta' && document.activeElement !== card.accountInput) card.accountInput.value = state.ctaAccount ?? '';
   card.logoClear.hidden = !state.logo;
   if (creditable && document.activeElement !== card.creditInput) card.creditInput.value = slot.credit ?? '';

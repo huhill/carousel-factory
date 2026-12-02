@@ -1,9 +1,9 @@
 // 직접 넣는 사진: 파일 선택 · 끌어다 놓기
 
-import { loadImage } from './render.js?v=20261202173244';
-import { CENTER } from './app-state.js?v=20261202173244';
-import { hideNotice, notify } from './app-ui.js?v=20261202173244';
-import { scheduleRender } from './app-cards.js?v=20261202173244';
+import { loadImage } from './render.js?v=20261202174522';
+import { CENTER } from './app-state.js?v=20261202174522';
+import { hideNotice, notify } from './app-ui.js?v=20261202174522';
+import { scheduleRender } from './app-cards.js?v=20261202174522';
 
 // ── 직접 넣은 사진 ─────────────────────────────
 
