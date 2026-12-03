@@ -1,0 +1,22 @@
+Copyright (c) 2026 IL HUH. All rights reserved.
+
+카드뉴스 공장 (Carousel Factory)
+
+이 저장소의 소스 코드, 프롬프트(지시문), 디자인, 문서와 그 밖의 자료(이하 "본 소프트웨어")의
+모든 권리는 저작권자에게 있습니다.
+
+- 본 소프트웨어를 열람하는 것은 허용됩니다.
+- 저작권자의 사전 서면 동의 없이 본 소프트웨어의 전부 또는 일부를 복제, 수정, 배포, 게시,
+  재라이선스, 판매하거나 이를 바탕으로 2차적 저작물을 만드는 것을 금지합니다.
+- 본 소프트웨어는 "있는 그대로" 제공되며, 어떠한 명시적·묵시적 보증도 하지 않습니다.
+  저작권자는 본 소프트웨어의 사용으로 생긴 어떤 손해에도 책임지지 않습니다.
+
+사용 허락 및 문의: factorymanager.carousel@gmail.com
+
+본 소프트웨어가 사용하는 외부 구성 요소는 각자의 라이선스를 따릅니다.
+- JSZip (MIT 또는 GPLv3), mp4-muxer (MIT): CDN에서 불러옴
+- Pretendard, SUIT, Wanted Sans, Spoqa Han Sans Neo, Noto Sans KR 등 웹폰트: SIL Open Font License 등 각 폰트의 라이선스
+- assets/voices 의 목소리 샘플: OpenAI API로 생성한 음성
+
+All rights reserved. No part of this software may be copied, modified, distributed,
+or used to create derivative works without the prior written permission of the copyright holder.

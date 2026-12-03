@@ -1,16 +1,16 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND, IMAGE_STYLES } from './config.js?v=20261203141652';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261203141652';
-import { getProvider } from './providers/index.js?v=20261203141652';
-import { buildImagePrompt, imageShapeFor, SHOTS } from './prompt.js?v=20261203141652';
-import { loadImage, plainText } from './render.js?v=20261203141652';
-import { extractPalette } from './palette.js?v=20261203141652';
-import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261203141652';
-import { hideNotice, notify } from './app-ui.js?v=20261203141652';
-import { toggleSettings } from './app-settings.js?v=20261203141652';
-import { scheduleRender } from './app-cards.js?v=20261203141652';
-import { downloadZip } from './app-export.js?v=20261203141652';
+import { BRAND, IMAGE_STYLES } from './config.js?v=20261203153240';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261203153240';
+import { getProvider } from './providers/index.js?v=20261203153240';
+import { buildImagePrompt, imageShapeFor, SHOTS } from './prompt.js?v=20261203153240';
+import { loadImage, plainText } from './render.js?v=20261203153240';
+import { extractPalette } from './palette.js?v=20261203153240';
+import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261203153240';
+import { hideNotice, notify } from './app-ui.js?v=20261203153240';
+import { toggleSettings } from './app-settings.js?v=20261203153240';
+import { scheduleRender } from './app-cards.js?v=20261203153240';
+import { downloadZip } from './app-export.js?v=20261203153240';
 
 // ── 이미지 생성 ─────────────────────────────────
 
@@ -30,7 +30,8 @@ export function qualityFor(slide) {
 /** 톤 기준 이미지 참고 강도 (예전 체크박스 설정도 읽음) */
 export const refStrength = () => state.settings.refStrength
   ?? (state.settings.coverReference === false ? 'weak' : 'medium');
-const attachesReference = () => refStrength() !== 'weak';
+// 썸네일(톤 기준) 그림 자체를 함께 보내는 건 '강'일 때만. 첨부하면 배경·구도까지 따라 그려서 장면이 반복되기 쉬움
+const attachesReference = () => refStrength() === 'strong';
 
 export function sizeKeyFor(slide, willHaveBase = Boolean(toneBase())) {
   const { width, height } = currentSize();
@@ -142,7 +143,7 @@ export function renderToneStrip() {
   if (!base) return;
   const what = base.kind === 'photo' ? '직접 넣은 사진' : 'AI 이미지';
   const where = base.slide.kind === 'cover' ? '#1 썸네일' : `#${base.slide.index}`;
-  const mode = { strong: '그림체 최대한 맞춤', medium: '그림체만 참고 · 장면은 다르게', weak: '색감만 반영' }[refStrength()];
+  const mode = { strong: '그림체 최대한 맞춤', medium: '색감만 참고 · 장면은 다르게', weak: '그림체 프리셋만' }[refStrength()];
   $('toneLabel').textContent = `톤 기준: ${where} ${what} · ${mode}${base.manual ? ' · 직접 지정' : ''}`;
   $('toneChips').innerHTML = extractPalette(base.slot.image)
     .map((c) => `<span class="chip" style="background:${c}" title="${c}"></span>`).join('');
@@ -152,11 +153,22 @@ export function renderToneStrip() {
 
 export const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+// 로딩 영상: 숨긴 영상을 재생하면서 화면(canvas)에는 초당 12장만 옮겨 그림 → 손그림 애니메이션 느낌
+const LOADER_FPS = 12;
+let loaderTimer = null;
+
 export function showLoader(total) {
   updateLoader(0, total);
   $('loader').hidden = false;
   const video = $('loaderVideo');
-  if (!reduceMotion()) video.play().catch(() => { /* 자동 재생이 막히면 포스터 이미지만 표시 */ });
+  if (reduceMotion()) return; // 움직임 줄이기 설정이면 첫 장면(포스터)만
+  video.play().catch(() => { /* 자동 재생이 막히면 포스터 이미지만 표시 */ });
+  const canvas = $('loaderCanvas');
+  const ctx = canvas.getContext('2d');
+  clearInterval(loaderTimer);
+  loaderTimer = setInterval(() => {
+    if (video.readyState >= 2) ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  }, 1000 / LOADER_FPS);
 }
 
 export function updateLoader(done, total) {
@@ -167,6 +179,8 @@ export function updateLoader(done, total) {
 export function hideLoader() {
   $('loader').hidden = true;
   $('loaderVideo').pause();
+  clearInterval(loaderTimer);
+  loaderTimer = null;
 }
 
 export async function generateOne(provider, slide, width, height) {
@@ -176,7 +190,8 @@ export async function generateOne(provider, slide, width, height) {
   // 톤 기준 이미지: 대표 색은 항상(무료), 그림 자체는 설정이 켜져 있을 때만 참고 이미지로 함께 보냄
   const base = toneBase();
   const baseImage = base && base.slot !== slot ? base.slot.image : null;
-  const palette = baseImage ? extractPalette(baseImage) : [];
+  // 대표 색(컬러칩)은 '강'·'중'에서만 반영 ('약'은 그림체 프리셋만)
+  const palette = baseImage && refStrength() !== 'weak' ? extractPalette(baseImage) : [];
   const withReference = usesReference(slide, provider, base);
   const prompt = buildImagePrompt({
     kind: slide.kind,

@@ -279,3 +279,9 @@ export const IMAGE_STYLES = [
     text: 'Playful 3D clay render with soft rounded shapes, matte materials, soft studio lighting and bright friendly colors',
   },
 ];
+
+// 카드 이미지 저장 형식 (설정에서 고름)
+export const EXPORT_FORMATS = [
+  { id: 'png', label: 'PNG · 가장 선명 (용량 큼)', type: 'image/png', ext: 'png' },
+  { id: 'jpg', label: 'JPG · 용량 작음 (인스타 업로드용, 품질 92%)', type: 'image/jpeg', ext: 'jpg', quality: 0.92 },
+];

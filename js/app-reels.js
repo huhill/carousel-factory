@@ -7,15 +7,17 @@
 //  - 스티커: 장이 자리 잡으면 스티커가 0.2초 간격으로 하나씩 붙고(착·뿅·툭·페이드), 그다음 형광펜이 칠해짐
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261203141652';
-import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261203141652';
-import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261203141652';
-import { renderSlide } from './render.js?v=20261203141652';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261203141652';
-import { notify } from './app-ui.js?v=20261203141652';
-import { downloadBlob } from './app-export.js?v=20261203141652';
+import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261203153240';
+import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261203153240';
+import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261203153240';
+import { renderSlide } from './render.js?v=20261203153240';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261203153240';
+import { notify } from './app-ui.js?v=20261203153240';
+import { downloadBlob, fileStem } from './app-export.js?v=20261203153240';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
+// 위변조 검사(SRI): 파일 내용이 바뀌면 브라우저가 실행을 거부
+const MUXER_SRI = 'sha384-/SrqGyKWdHdA1DvCUrcHH6+JyRYd598F7gKkkifPOwnNV82MrPDwG7RyV3AlJIRh';
 const W = 1080;
 const H = 1920;
 const FIT_W = 0.92;        // 카드를 가운데 놓을 때 최대 폭 (화면 폭 대비)
@@ -405,6 +407,9 @@ async function loadMuxer() {
   await new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = MUXER_URL;
+    s.integrity = MUXER_SRI;
+    s.crossOrigin = 'anonymous';
+    s.referrerPolicy = 'no-referrer';
     s.onload = resolve;
     s.onerror = () => reject(new Error('영상 도구를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'));
     document.head.appendChild(s);
@@ -561,9 +566,7 @@ async function runReels() {
   try {
     const blob = await makeReel(setProgress);
     if (blob) {
-      const d = new Date();
-      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-      downloadBlob(blob, `reels_${stamp}.mp4`);
+      downloadBlob(blob, `${await fileStem()}_릴스.mp4`);
       $('reelsDialog').close();
       notify(`릴스 영상을 저장했습니다 (${(blob.size / 1024 / 1024).toFixed(1)}MB). 음악은 인스타그램 앱에서 추가하세요.`);
     }
