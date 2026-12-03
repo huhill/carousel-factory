@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261203133337';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261203140232';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -82,7 +82,7 @@ const SCHEMA = {
         additionalProperties: false,
         required: ['layout', 'text', 'rows', 'captions'],
         properties: {
-          layout: { type: 'string', enum: SLIDE_LAYOUTS.map((l) => l.id) },
+          layout: { type: 'string', enum: SLIDE_LAYOUTS.filter((l) => !l.manual).map((l) => l.id) },
           text: { type: 'string', description: 'basic/emphasis 의 본문. schedule 이면 빈 문자열' },
           rows: {
             type: 'array',

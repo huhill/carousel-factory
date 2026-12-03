@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203133337';
-import { fontStack } from './fonts.js?v=20261203133337';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203140232';
+import { fontStack } from './fonts.js?v=20261203140232';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -125,6 +125,9 @@ function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
   if (slide.kind === 'cover') return drawCoverLayout(ctx, width, height, s, fonts, slide);
   if (slide.kind === 'body' && slide.layout === 'schedule') {
     return drawSchedule(ctx, width, height, s, fonts, slide);
+  }
+  if (slide.kind === 'body' && slide.layout === 'image') {
+    return drawImageEmphasis(ctx, width, height, s, fonts, { ...slide, useImage: bodyImages });
   }
   if (slide.kind === 'body' && slide.layout === 'emphasis') {
     return drawEmphasis(ctx, width, height, s, fonts, { ...slide, useImage: bodyImages });
@@ -463,6 +466,83 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, credit, image, focus, index, 
   ctx.globalAlpha = 1;
   drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m });
   return { overflow: overflow || fit.overflow };
+}
+
+/**
+ * 이미지 강조형: 이미지가 카드 전체를 채우고, 글자는 상단·중단·하단 중 한 곳에.
+ *  - 그림자: 흰 글자 + 은은한 그림자
+ *  - 띠: 줄마다 본문 배경색 띠, 글자색은 본문 글자색(대비가 모자라면 자동)
+ * 페이지 번호·출처 위치는 텍스트 강조형과 같음
+ */
+function drawImageEmphasis(ctx, W, H, s, fonts, {
+  text, credit, image, focus, index, total, useImage, textPos = 'bottom', textStyle = 'shadow',
+}) {
+  const font = fonts.body;
+  if (useImage && image) drawImageCover(ctx, image, 0, 0, W, H, focus, true);
+  else if (useImage) drawPlaceholder(ctx, 0, 0, W, H, s, font);
+  else { ctx.fillStyle = C.text; ctx.fillRect(0, 0, W, H); }
+
+  const m = 96 * s;
+  const band = textStyle === 'band';
+  const shadow = (on) => {
+    ctx.shadowColor = on ? 'rgba(0, 0, 0, 0.45)' : 'transparent';
+    ctx.shadowBlur = on ? 18 * s : 0;
+    ctx.shadowOffsetY = on ? 2 * s : 0;
+  };
+
+  // 페이지 번호 (텍스트 강조형과 같은 자리)
+  const pageSize = 30 * s;
+  const pageY = m + pageSize / 2;
+  ctx.save();
+  shadow(true);
+  drawPageNumber(ctx, font, {
+    index, total, m, w: W - m * 2, y: pageY, size: pageSize, subColor: 'rgba(255,255,255,0.8)', a: align.body,
+  });
+  ctx.restore();
+
+  // 본문
+  const empty = !text.trim();
+  const zoneTop = pageY + pageSize / 2 + 48 * s;
+  const zoneBottom = H - CREDIT_STYLE.aboveSlideBottom * s - 70 * s; // 출처 위
+  let fit = fitText(ctx, empty ? PLACEHOLDERS.body : text, {
+    font, weight: font.weights.body, maxWidth: W - m * 2, maxHeight: (zoneBottom - zoneTop) * 0.6,
+    maxLines: 5, size: 54 * s, minSize: 38 * s, tracking: -0.02, lineHeight: 1.55,
+  });
+  const lineH = fit.size * 1.55;
+  const blockH = fit.lines.length * lineH;
+  const y = textPos === 'top' ? zoneTop
+    : textPos === 'middle' ? (H - blockH) / 2
+      : zoneBottom - blockH;
+
+  const textColor = band ? (contrastRatio(C.text, C.bg) >= 4.5 ? C.text : contrastText(C.bg)) : '#FFFFFF';
+  const showText = addTextBox({
+    field: 'text', x: m, y, w: W - m * 2, h: blockH,
+    size: fit.size, lineH, weight: font.weights.body, family: fontStack(font), color: textColor,
+    align: align.body, tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.body,
+  });
+  if (showText) {
+    ctx.save();
+    ctx.globalAlpha = empty ? 0.55 : 1;
+    if (band) {
+      // 줄마다 띠: 본문 전체를 형광펜처럼 칠하되 색은 본문 배경색 (직접 넣은 형광펜은 구분되지 않음)
+      const banded = { ...fit, lines: fit.lines.map((line) => line.map((p) => ({ ...p, mark: true }))) };
+      const keep = C;
+      C = { ...C, mark: C.bg };
+      ctx.fillStyle = textColor;
+      drawLines(ctx, banded, alignX(align.body, m, W - m * 2), y, lineH, align.body);
+      C = keep;
+    } else {
+      shadow(true);
+      ctx.fillStyle = '#FFFFFF';
+      drawLines(ctx, fit, alignX(align.body, m, W - m * 2), y, lineH, align.body);
+    }
+    ctx.restore();
+  }
+  ctx.save();
+  shadow(!band);
+  drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m });
+  ctx.restore();
+  return { overflow: fit.overflow };
 }
 
 /**

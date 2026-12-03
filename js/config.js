@@ -123,6 +123,18 @@ export const SLIDE_LAYOUTS = [
   { id: 'basic', label: '기본형', limit: 100, hint: '위 이미지 + 아래 텍스트 3줄' },
   { id: 'emphasis', label: '텍스트 강조형', limit: 200, hint: '흐린 배경 이미지 위에 흰 글씨' },
   { id: 'schedule', label: '일정 공지', limit: null, hint: '항목·일정 표 + 캡션 · AI 이미지 없음', noImage: true },
+  // 원문 구성(AI)은 이 형식을 고르지 않음 (manual: true)
+  { id: 'image', label: '이미지 강조형', limit: 80, hint: '이미지가 꽉 차고 글자는 위·가운데·아래에', manual: true },
+];
+// 이미지 강조형 글자 위치·처리
+export const IMAGE_TEXT_POS = [
+  { id: 'top', label: '상단' },
+  { id: 'middle', label: '중단' },
+  { id: 'bottom', label: '하단' },
+];
+export const IMAGE_TEXT_STYLES = [
+  { id: 'shadow', label: '그림자' },
+  { id: 'band', label: '띠' },
 ];
 
 // 썸네일 형식. 썸네일 카드 위쪽 드롭다운에서 고릅니다.

@@ -379,6 +379,9 @@ button.fmt-btn svg { width: 14px; height: 14px; }
 .card-tools .counter { white-space: nowrap; }
 
 /* 출처 입력 */
+.imgtext-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; font-weight: 700; }
+.imgtext-row label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.imgtext-row select { flex: 1; min-width: 0; }
 .sticker-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; font-weight: 700; }
 .sticker-row label { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .sticker-row select { flex: 1; min-width: 0; }
