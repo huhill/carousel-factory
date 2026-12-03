@@ -1,13 +1,13 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_MODEL } from './config.js?v=20261203105052';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261203105052';
-import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261203105052';
-import { requestStructured } from './providers/openai-text.js?v=20261203105052';
-import { $, makeBody, saveDraft, slides, state } from './app-state.js?v=20261203105052';
-import { changed, notify } from './app-ui.js?v=20261203105052';
-import { toggleSettings } from './app-settings.js?v=20261203105052';
-import { updateActions } from './app-generate.js?v=20261203105052';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261203110231';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261203110231';
+import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261203110231';
+import { requestStructured } from './providers/openai-text.js?v=20261203110231';
+import { $, makeBody, saveDraft, slides, state } from './app-state.js?v=20261203110231';
+import { changed, notify } from './app-ui.js?v=20261203110231';
+import { toggleSettings } from './app-settings.js?v=20261203110231';
+import { updateActions } from './app-generate.js?v=20261203110231';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -19,6 +19,9 @@ export function initCompose() {
     + Array.from({ length: MAX_BODY_COUNT - 1 }, (_, i) => i + 2)
       .map((n) => `<option value="${n}">${n}장</option>`).join('');
   $('composeTone').innerHTML = TONES.map((t) => `<option value="${t.id}">${t.label}</option>`).join('');
+  $('composeEffort').innerHTML = TEXT_EFFORTS.map((e) => `<option value="${e.id}">${e.label}</option>`).join('');
+  $('composeEffort').value = state.settings.composeEffort ?? TEXT_MODEL.reasoning;
+  $('composeEffort').addEventListener('change', () => { state.settings.composeEffort = $('composeEffort').value; saveDraft(); });
   const source = $('composeSource');
   const updateLength = () => { $('composeLength').textContent = `${[...source.value].length.toLocaleString('ko-KR')}자`; };
   source.addEventListener('input', updateLength);
@@ -58,7 +61,7 @@ export async function runCompose() {
   btn.textContent = '구성 중… (수십 초 걸릴 수 있어요)';
   try {
     const { data, usage } = await requestStructured({
-      apiKey: state.apiKey, model: TEXT_MODEL.id, reasoning: TEXT_MODEL.reasoning, ...request,
+      apiKey: state.apiKey, model: TEXT_MODEL.id, reasoning: $('composeEffort').value || TEXT_MODEL.reasoning, ...request,
     });
     const result = normalizeComposition(data);
     const usd = usage

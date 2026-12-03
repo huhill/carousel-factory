@@ -1,11 +1,11 @@
-import { loadSavedLogo } from './app-logo.js?v=20261203105052';
-import { initStorage } from './app-storage.js?v=20261203105052';
-import { initLibrary } from './app-library.js?v=20261203105052';
-import { initHistory } from './app-history.js?v=20261203105052';
-import { loadDraft } from './app-state.js?v=20261203105052';
-import { initEditor } from './app-settings.js?v=20261203105052';
-import { initReels } from './app-reels.js?v=20261203105052';
-import { prepareFonts, renderNow } from './app-cards.js?v=20261203105052';
+import { loadSavedLogo } from './app-logo.js?v=20261203110231';
+import { initStorage } from './app-storage.js?v=20261203110231';
+import { initLibrary } from './app-library.js?v=20261203110231';
+import { initHistory } from './app-history.js?v=20261203110231';
+import { loadDraft } from './app-state.js?v=20261203110231';
+import { initEditor } from './app-settings.js?v=20261203110231';
+import { initReels } from './app-reels.js?v=20261203110231';
+import { prepareFonts, renderNow } from './app-cards.js?v=20261203110231';
 
 async function main() {
   loadDraft();

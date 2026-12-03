@@ -6,9 +6,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261203105052">
+  <link rel="stylesheet" href="css/style.css?v=20261203110231">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261203105052"></script>
+  <script type="module" src="js/app.js?v=20261203110231"></script>
 </head>
 <body>
   <header class="topbar">
@@ -266,9 +266,13 @@
           <span>말투</span>
           <select id="composeTone"></select>
         </label>
+        <label class="field">
+          <span>생각 깊이</span>
+          <select id="composeEffort"></select>
+        </label>
       </div>
       <label class="check"><input type="checkbox" id="composeSchedule" checked> 일정·행사 정보가 있으면 일정 공지 장 만들기</label>
-      <p class="hint compose-note">썸네일 타이틀, 본문, CTA, 인스타 캡션을 한 번에 만듭니다. 지금 카드의 글은 새 내용으로 바뀌고, 썸네일 이미지는 그대로 둡니다. 비용은 1회 약 10원 내외입니다.</p>
+      <p class="hint compose-note">썸네일 타이틀, 본문, CTA, 인스타 캡션을 한 번에 만듭니다. 지금 카드의 글은 새 내용으로 바뀌고, 썸네일 이미지는 그대로 둡니다. 비용은 생각 깊이에 따라 1회 약 20~40원입니다.</p>
       <p class="notice error" id="composeError" hidden></p>
       <button type="button" class="primary wide" id="composeRun">카드 만들기</button>
     </div>

@@ -189,11 +189,17 @@ export const MODEL_PRICES = {
 };
 
 // 원문으로 카드 구성하기에 쓰는 텍스트 모델 (USD / 100만 토큰, 2026-12 OpenAI 모델 페이지 기준)
+// 원문 구성용 글 모델 (OpenAI가 '자연스러운 글쓰기'를 장점으로 소개한 모델)
 export const TEXT_MODEL = {
-  id: 'gpt-5.4-mini',
-  reasoning: 'low', // 생각 단계를 짧게 해서 비용·시간 절약
-  price: { input: 0.75, output: 4.5 },
+  id: 'gpt-6.1-terra',
+  reasoning: 'low', // 기본 생각 깊이 (원문 구성 창에서 낮음/중간 선택)
+  price: { input: 1, output: 5 }, // 1M 토큰당 달러
 };
+// 생각 깊이 선택지와 1회 예상 비용 어림(입력 3천 · 출력 2천/4천 토큰 기준)
+export const TEXT_EFFORTS = [
+  { id: 'low', label: '낮음 · 빠름 (1회 약 20원)' },
+  { id: 'medium', label: '중간 · 더 다듬음 (1회 약 30~40원)' },
+];
 
 // 실측 기록이 없을 때 쓰는 1장당 예상 비용(USD, GPT Image 2 세로형 기준 추정치).
 // 한 번이라도 생성하면 이후엔 실제 사용량 평균으로 자동 보정됩니다.
