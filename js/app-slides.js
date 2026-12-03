@@ -1,9 +1,9 @@
 // 장 관리: 추가 · 삭제 · 순서 끌기 · 형식 변경 · 일정 공지 편집
 
-import { MAX_BODY_COUNT, SCHEDULE_DEFAULTS } from './config.js?v=20261203173625';
-import { $, COLOR_SWATCHES, layoutById, makeBody, MAX_SCHEDULE_ROWS, saveDraft, slides, state } from './app-state.js?v=20261203173625';
-import { changed } from './app-ui.js?v=20261203173625';
-import { cards, renderNow } from './app-cards.js?v=20261203173625';
+import { MAX_BODY_COUNT, SCHEDULE_DEFAULTS } from './config.js?v=20261203174151';
+import { $, COLOR_SWATCHES, layoutById, makeBody, MAX_SCHEDULE_ROWS, saveDraft, slides, state } from './app-state.js?v=20261203174151';
+import { changed } from './app-ui.js?v=20261203174151';
+import { cards, renderNow } from './app-cards.js?v=20261203174151';
 
 export function openScheduleEditor(body) {
   renderScheduleEditor($('scheduleEditor'), body);
