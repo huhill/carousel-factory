@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203110231';
-import { fontStack } from './fonts.js?v=20261203110231';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203112040';
+import { fontStack } from './fonts.js?v=20261203112040';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -946,39 +946,61 @@ function drawLines(ctx, fit, x, top, lineH, align) {
   const padX = style.size * 0.14;
   const barH = style.size * 1.22;
   ctx.textAlign = 'left';
+  // 형광펜 바로 옆에 글자가 띄어쓰기 없이 붙으면(예: "압둘자바도") 그쪽 띠 여백을 절반으로 줄이고
+  // 붙은 글자를 그만큼 띄움 → 띠가 옆 글자를 덮지 않음
+  const tight = padX / 2;
+  const attached = (a, b) => a && b && !/\s$/.test(a.text) && !/^\s/.test(b.text);
   fit.lines.forEach((line, i) => {
-    const total = line.reduce((sum, p) => sum + p.w, 0);
+    // 조각마다 앞에 더 띄울 간격
+    const extra = line.map((p, k) => {
+      const prev = line[k - 1];
+      let e = 0;
+      if (p.mark && prev && !prev.mark && attached(prev, p)) e += tight; // 형광펜 앞에 글자가 붙음
+      if (!p.mark && prev?.mark && attached(prev, p)) e += tight;        // 형광펜 뒤에 글자가 붙음
+      return e;
+    });
+    const total = line.reduce((sum, p, k) => sum + p.w + extra[k], 0);
     const startX = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
     const cy = top + lineH * i + lineH / 2;
+    // 조각마다 글자를 쓰기 시작하는 x
+    const xs = [];
+    let acc = startX;
+    line.forEach((p, k) => { acc += extra[k]; xs.push(acc); acc += p.w; });
 
     // 1) 형광펜 띠 (이어진 조각은 한 덩어리로)
     ctx.fillStyle = C.mark;
-    let cx = startX;
     let runStart = null;
+    let runLeftPad = padX;
     let runText = '';
     const runs = [];       // 덩어리별 칠해진 영역 (릴스 애니메이션 중 글자색 바꿀 범위)
     const runOf = [];      // 조각 → 덩어리 번호
     line.forEach((p, k) => {
-      if (p.mark && runStart === null) runStart = cx;
+      const prev = line[k - 1];
+      if (p.mark && runStart === null) {
+        runStart = xs[k];
+        runLeftPad = prev && !prev.mark && attached(prev, p) ? tight : padX;
+      }
       if (p.mark) { runOf[k] = runs.length; runText += p.text; }
-      cx += p.w;
       const next = line[k + 1];
       if (p.mark && (!next || !next.mark)) {
-        const full = cx - runStart + padX * 2;
+        const end = xs[k] + p.w;
+        const rightPad = next && attached(p, next) ? tight : padX;
+        const full = end - runStart + runLeftPad + rightPad;
         const frac = markReveal === null ? 1
           : Math.min(1, Math.max(0, typeof markReveal === 'function' ? markReveal(markCount) : markReveal - markCount));
         markCount += 1;
         markTexts.push(runText);
         runText = '';
-        runs.push({ x: runStart - padX, w: full * frac });
-        if (frac > 0) ctx.fillRect(runStart - padX, cy - barH / 2, full * frac, barH);
+        runs.push({ x: runStart - runLeftPad, w: full * frac });
+        if (frac > 0) ctx.fillRect(runStart - runLeftPad, cy - barH / 2, full * frac, barH);
         runStart = null;
       }
     });
 
     // 2) 글자
-    cx = startX;
+    let cx;
     line.forEach((p, k) => {
+      cx = xs[k];
       setFont(ctx, style.font, p.bold ? style.boldWeight : style.weight, style.size, style.tracking, p.italic);
       if (p.mark && markReveal !== null) {
         // 칠하는 중: 원래 색으로 쓰고, 칠해진 부분만 형광펜 글자색으로 덮어씀
@@ -998,7 +1020,6 @@ function drawLines(ctx, fit, x, top, lineH, align) {
         ctx.fillStyle = p.mark ? markText : baseColor;
         ctx.fillText(p.text, cx, cy);
       }
-      cx += p.w;
     });
   });
   ctx.fillStyle = baseColor;
