@@ -1,19 +1,26 @@
 // PNG · ZIP 다운로드
 
-import { slides, state } from './app-state.js?v=20261203150254';
-import { plainText } from './render.js?v=20261203150254';
-import { notify } from './app-ui.js?v=20261203150254';
-import { cards, renderNow } from './app-cards.js?v=20261203150254';
-import { captionForCopy } from './app-compose.js?v=20261203150254';
+import { saveDraft, slides, state } from './app-state.js?v=20261203151132';
+import { EXPORT_FORMATS, TEXT_MODEL } from './config.js?v=20261203151132';
+import { addSpend } from './pricing.js?v=20261203151132';
+import { requestStructured } from './providers/openai-text.js?v=20261203151132';
+import { plainText } from './render.js?v=20261203151132';
+import { notify } from './app-ui.js?v=20261203151132';
+import { cards, renderNow } from './app-cards.js?v=20261203151132';
+import { captionForCopy } from './app-compose.js?v=20261203151132';
 
 // ── 다운로드 ───────────────────────────────────
 
-export const canvasBlob = (canvas) => new Promise((resolve, reject) => {
-  canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG 변환 실패'))), 'image/png');
-});
+// ── 저장 형식 · 파일 이름: 날짜_핵심어_종류 ─────────────────
 
-// ── 저장 파일 이름: 날짜_썸네일제목_종류 ─────────────────
-const KIND_LABEL = { cover: '썸네일', body: '본문', cta: 'CTA' };
+const exportFormat = () => EXPORT_FORMATS.find((f) => f.id === state.settings.exportFormat) ?? EXPORT_FORMATS[0];
+export const exportLabel = () => exportFormat().ext.toUpperCase();
+
+/** 카드 그림 → 파일 (설정의 저장 형식) */
+export const canvasBlob = (canvas) => new Promise((resolve, reject) => {
+  const f = exportFormat();
+  canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('이미지 변환 실패'))), f.type, f.quality);
+});
 
 /** 오늘 날짜 YYYYMMDD */
 export const dateStamp = () => {
@@ -21,26 +28,57 @@ export const dateStamp = () => {
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** 썸네일 제목에서 파일 이름용 핵심 문구 (꾸밈 기호·괄호·파일에 못 쓰는 글자 빼고, 20자 안쪽, 띄어쓰기는 -) */
-export function titleForFile(max = 20) {
-  let t = plainText(state.title ?? '')
-    .replace(/[《》〈〉『』「」"'“”‘’()[\]{}]/g, '')
-    .replace(/[\\/:*?<>|#%&]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if ([...t].length > max) {
-    const cut = [...t].slice(0, max).join('');
-    const space = cut.lastIndexOf(' ');
-    t = space >= max / 2 ? cut.slice(0, space) : cut;
+/** 파일 이름에 쓸 수 있게 정리 (꾸밈 기호·괄호·금지 글자 빼고, 띄어쓰기는 -) */
+const cleanForFile = (t) => plainText(t ?? '')
+  .replace(/[《》〈〉『』「」"'“”‘’()[\]{}]/g, '')
+  .replace(/[\\/:*?<>|#%&]/g, '')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .replace(/ /g, '-');
+
+/** 핵심어를 못 구했을 때: 제목 앞 세 단어 */
+const firstWords = () => cleanForFile(plainText(state.title ?? '').split(/\s+/).filter(Boolean).slice(0, 3).join(' '));
+
+const KEYWORD_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['keyword'],
+  properties: { keyword: { type: 'string', description: '조사 없는 명사 1~2단어' } },
+};
+
+/**
+ * 파일 이름용 핵심어: 원문 구성 때 받은 것 → 없으면 AI로 한 번 뽑아 기억(1원 미만) → 키가 없거나 실패하면 앞 세 단어
+ */
+export async function fileKeyword() {
+  const title = state.title ?? '';
+  if (!title.trim()) return '제목없음';
+  const known = state.fileKeys?.[title];
+  if (known) return cleanForFile(known) || firstWords();
+  if (state.apiKey) {
+    try {
+      const { data, usage } = await requestStructured({
+        apiKey: state.apiKey, model: TEXT_MODEL.id, reasoning: 'none',
+        instructions: '카드뉴스 썸네일 제목에서 이 카드뉴스가 다루는 핵심 대상을 파일 이름용으로 뽑는다. '
+          + '조사 없는 명사 1~2단어. 예: "10번 우승한 감독이 처음 가르친 것" → "감독", '
+          + '"총균쇠의 저자 재레드 다이아몬드의 어린 시절" → "재레드 다이아몬드".',
+        input: plainText(title).replace(/\n/g, ' '),
+        schemaName: 'file_keyword', schema: KEYWORD_SCHEMA,
+      });
+      const kw = (data?.keyword ?? '').trim();
+      if (usage) addSpend(((usage.input_tokens ?? 0) * TEXT_MODEL.price.input + (usage.output_tokens ?? 0) * TEXT_MODEL.price.output) / 1e6);
+      if (kw) {
+        state.fileKeys = { ...state.fileKeys, [title]: kw };
+        saveDraft();
+        return cleanForFile(kw) || firstWords();
+      }
+    } catch { /* 앞 세 단어로 */ }
   }
-  return t.replace(/ /g, '-') || '제목없음';
+  return firstWords() || '제목없음';
 }
 
-/** 날짜_썸네일제목 (모든 저장 파일의 앞부분) */
-export const fileStem = () => `${dateStamp()}_${titleForFile()}`;
+/** 날짜_핵심어 (모든 저장 파일의 앞부분) */
+export const fileStem = async () => `${dateStamp()}_${await fileKeyword()}`;
 
-/** 장별 PNG: 날짜_제목_01_썸네일.png */
-export const fileName = (i, kind) => `${fileStem()}_${String(i + 1).padStart(2, '0')}_${KIND_LABEL[kind] ?? kind}.png`;
+/** 장별 이미지: 날짜_핵심어_01.png */
+export const fileName = (stem, i) => `${stem}_${String(i + 1).padStart(2, '0')}.${exportFormat().ext}`;
 
 export function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -56,14 +94,15 @@ export function downloadBlob(blob, name) {
 export async function downloadZip() {
   if (!window.JSZip) return notify('ZIP 라이브러리를 불러오지 못했습니다. 네트워크를 확인하세요.', 'error');
   renderNow();
+  const stem = await fileStem();
   const zip = new window.JSZip();
   const list = slides();
   for (let i = 0; i < list.length; i++) {
     const card = cards.get(list[i].slot.id);
-    zip.file(fileName(i, list[i].kind), await canvasBlob(card.canvas));
+    zip.file(fileName(stem, i), await canvasBlob(card.canvas));
   }
   const captionText = captionForCopy();
   if (captionText) zip.file('caption.txt', captionText);
   const blob = await zip.generateAsync({ type: 'blob' });
-  downloadBlob(blob, `${fileStem()}_카드뉴스.zip`);
+  downloadBlob(blob, `${stem}_카드뉴스.zip`);
 }

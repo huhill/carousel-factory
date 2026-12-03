@@ -1,13 +1,13 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261203150254';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261203150254';
-import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261203150254';
-import { requestStructured } from './providers/openai-text.js?v=20261203150254';
-import { $, makeBody, saveDraft, slides, state } from './app-state.js?v=20261203150254';
-import { changed, notify } from './app-ui.js?v=20261203150254';
-import { toggleSettings } from './app-settings.js?v=20261203150254';
-import { updateActions } from './app-generate.js?v=20261203150254';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261203151132';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261203151132';
+import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261203151132';
+import { requestStructured } from './providers/openai-text.js?v=20261203151132';
+import { $, makeBody, saveDraft, slides, state } from './app-state.js?v=20261203151132';
+import { changed, notify } from './app-ui.js?v=20261203151132';
+import { toggleSettings } from './app-settings.js?v=20261203151132';
+import { updateActions } from './app-generate.js?v=20261203151132';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -89,6 +89,8 @@ export async function runCompose() {
 export function applyComposition(result) {
   state.title = result.title;
   state.titleAlts = [...new Set([result.title, ...(result.titleAlternatives ?? [])].filter(Boolean))];
+  // 후보 타이틀 모두 같은 핵심어 (주제가 같으므로)
+  if (result.fileKeyword) for (const t of state.titleAlts) state.fileKeys[t] = result.fileKeyword;
   if (result.cta) state.cta = result.cta;
   state.bodies = result.slides.map((sl) => makeBody(sl.text, sl.layout, sl.layout === 'schedule'
     ? { rows: sl.rows, captions: sl.captions.join('\n') }

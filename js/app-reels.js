@@ -7,13 +7,13 @@
 //  - 스티커: 장이 자리 잡으면 스티커가 0.2초 간격으로 하나씩 붙고(착·뿅·툭·페이드), 그다음 형광펜이 칠해짐
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261203150254';
-import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261203150254';
-import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261203150254';
-import { renderSlide } from './render.js?v=20261203150254';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261203150254';
-import { notify } from './app-ui.js?v=20261203150254';
-import { downloadBlob, fileStem } from './app-export.js?v=20261203150254';
+import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261203151132';
+import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261203151132';
+import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261203151132';
+import { renderSlide } from './render.js?v=20261203151132';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261203151132';
+import { notify } from './app-ui.js?v=20261203151132';
+import { downloadBlob, fileStem } from './app-export.js?v=20261203151132';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 // 위변조 검사(SRI): 파일 내용이 바뀌면 브라우저가 실행을 거부
@@ -566,7 +566,7 @@ async function runReels() {
   try {
     const blob = await makeReel(setProgress);
     if (blob) {
-      downloadBlob(blob, `${fileStem()}_릴스.mp4`);
+      downloadBlob(blob, `${await fileStem()}_릴스.mp4`);
       $('reelsDialog').close();
       notify(`릴스 영상을 저장했습니다 (${(blob.size / 1024 / 1024).toFixed(1)}MB). 음악은 인스타그램 앱에서 추가하세요.`);
     }

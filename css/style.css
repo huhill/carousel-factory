@@ -480,3 +480,4 @@ button.reels-open { border-color: var(--accent); color: var(--accent); }
 
 /* 맨 아래 카피라이트 */
 .site-footer { padding: 28px 16px 36px; text-align: center; color: var(--muted); font-size: 11px; }
+.export-format { margin-top: 10px; }

@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261203150254';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261203151132';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -64,11 +64,12 @@ export const TONES = [
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['insufficient', 'missing', 'title', 'title_alternatives', 'slides', 'cta', 'caption', 'hashtags'],
+  required: ['insufficient', 'missing', 'title', 'title_alternatives', 'file_keyword', 'slides', 'cta', 'caption', 'hashtags'],
   properties: {
     insufficient: { type: 'boolean', description: '원문에 카드뉴스를 만들 구체 정보가 부족하면 true' },
     missing: { type: 'string', description: 'insufficient 일 때 더 필요한 정보를 한 문장으로. 아니면 빈 문자열' },
     title: { type: 'string', description: '썸네일 타이틀(가장 좋은 안). 2줄 이내, 줄을 나눌 곳에 \\n' },
+    file_keyword: { type: 'string', description: '파일 이름용 핵심어. 이 카드뉴스가 다루는 핵심 대상을 조사 없는 명사 1~2단어로 (예: 감독, 재레드 다이아몬드, 정의란 무엇인가)' },
     title_alternatives: {
       type: 'array',
       description: 'title 과 다른 방식(질문형·숫자형·반전·대비·인용 중)으로 쓴 타이틀 후보 2개',
@@ -184,6 +185,7 @@ export function normalizeComposition(data) {
     missing: (data.missing ?? '').trim(),
     title: (data.title ?? '').trim(),
     titleAlternatives: (data.title_alternatives ?? []).map((t) => (t ?? '').trim()).filter(Boolean).slice(0, 2),
+    fileKeyword: (data.file_keyword ?? '').trim(),
     slides,
     cta: (data.cta ?? '').trim(),
     caption: (data.caption ?? '').trim(),

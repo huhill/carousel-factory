@@ -1,15 +1,15 @@
 // 설정 서랍: API 키 · 모델/품질 · 사이즈 · 폰트 · 정렬 · 브랜드 컬러
 
-import { BRAND, FONTS, MODEL_OPTIONS, SIZE_LIMIT, SIZE_PRESETS, IMAGE_STYLES } from './config.js?v=20261203150254';
-import { qualityOptionsFor } from './pricing.js?v=20261203150254';
-import { contrastText } from './render.js?v=20261203150254';
-import { fontById, fontStack } from './fonts.js?v=20261203150254';
-import { $, API_KEY_KEY, brandColor, clampSize, currentModel, isAutoColor, state, store } from './app-state.js?v=20261203150254';
-import { changed } from './app-ui.js?v=20261203150254';
-import { scheduleRender } from './app-cards.js?v=20261203150254';
-import { generate, pendingSlides, renderToneStrip } from './app-generate.js?v=20261203150254';
-import { downloadZip } from './app-export.js?v=20261203150254';
-import { initCaption, initCompose } from './app-compose.js?v=20261203150254';
+import { BRAND, FONTS, MODEL_OPTIONS, SIZE_LIMIT, SIZE_PRESETS, IMAGE_STYLES, EXPORT_FORMATS } from './config.js?v=20261203151132';
+import { qualityOptionsFor } from './pricing.js?v=20261203151132';
+import { contrastText } from './render.js?v=20261203151132';
+import { fontById, fontStack } from './fonts.js?v=20261203151132';
+import { $, API_KEY_KEY, brandColor, clampSize, currentModel, isAutoColor, state, store } from './app-state.js?v=20261203151132';
+import { changed } from './app-ui.js?v=20261203151132';
+import { scheduleRender } from './app-cards.js?v=20261203151132';
+import { generate, pendingSlides, renderToneStrip } from './app-generate.js?v=20261203151132';
+import { downloadZip } from './app-export.js?v=20261203151132';
+import { initCaption, initCompose } from './app-compose.js?v=20261203151132';
 
 // ── 에디터 ─────────────────────────────────────
 
@@ -24,6 +24,9 @@ export function initEditor() {
   $('customW').max = $('customH').max = SIZE_LIMIT.max;
   $('customSize').hidden = state.sizePreset !== 'custom';
 
+  $('exportFormat').innerHTML = EXPORT_FORMATS.map((f) => `<option value="${f.id}">${f.label}</option>`).join('');
+  $('exportFormat').value = state.settings.exportFormat ?? EXPORT_FORMATS[0].id;
+  $('exportFormat').addEventListener('change', () => { state.settings.exportFormat = $('exportFormat').value; changed(); });
   presetSel.addEventListener('change', () => {
     state.sizePreset = presetSel.value;
     $('customSize').hidden = state.sizePreset !== 'custom';
