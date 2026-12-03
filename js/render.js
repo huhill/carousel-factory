@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203140232';
-import { fontStack } from './fonts.js?v=20261203140232';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203140941';
+import { fontStack } from './fonts.js?v=20261203140941';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -1089,6 +1089,7 @@ function drawLines(ctx, fit, x, top, lineH, align) {
         ctx.fillText(p.text, cx, cy);
         if (run.w > 0) {
           ctx.save();
+          ctx.shadowColor = 'transparent';
           ctx.beginPath();
           ctx.rect(run.x, cy - barH / 2, run.w, barH);
           ctx.clip();
@@ -1096,8 +1097,15 @@ function drawLines(ctx, fit, x, top, lineH, align) {
           ctx.fillText(p.text, cx, cy);
           ctx.restore();
         }
+      } else if (p.mark) {
+        // 형광펜 위 글자는 그림자를 넣지 않음 (그림자는 형광펜 띠에만 걸리게)
+        ctx.save();
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = markText;
+        ctx.fillText(p.text, cx, cy);
+        ctx.restore();
       } else {
-        ctx.fillStyle = p.mark ? markText : baseColor;
+        ctx.fillStyle = baseColor;
         ctx.fillText(p.text, cx, cy);
       }
     });
