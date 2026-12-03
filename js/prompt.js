@@ -20,6 +20,10 @@ const COVER_HINTS = {
   split: 'Wide landscape composition. The headline sits on a separate color panel below the image, so the full image stays visible.',
 };
 
+// 빈 정물만 반복되지 않도록, 약하게: 차분함은 유지하고 이야기가 느껴지는 순간을 담게
+const STORY_LINE = 'Prefer a quiet moment with a sense of story over an empty still life: for example a trace of human presence '
+  + '(hands, a figure seen from behind, an object just put down) or a gentle change of light. Keep it natural, not dramatic.';
+
 const COMMON_RULES = [
   'Absolutely no text, letters, words, numbers, captions, logos, signage or watermarks anywhere in the image.',
   'Do not depict real, identifiable people or trademarked characters.',
@@ -85,6 +89,7 @@ export function buildImagePrompt({
       'Read the headline and content, decide the single most fitting visual concept yourself, ' +
         'and depict it as one striking, concrete scene or visual metaphor.',
       COVER_HINTS[layout] ?? COVER_HINTS.classic,
+      STORY_LINE,
       ...seriesLines,
       styleLine,
       ...COMMON_RULES,
@@ -113,6 +118,7 @@ export function buildImagePrompt({
       (strong ? 'that fits the series topic. Stay visually consistent with the rest of the series.'
         : "that fits the series topic. Keep the series' art style, but make this slide's scene clearly different from the other slides."),
     shotLine,
+    STORY_LINE,
     'Wide landscape composition with the main subject near the center; keep important details away from the edges because the image will be cropped.',
     ...seriesLines,
     styleLine,

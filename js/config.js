@@ -243,3 +243,28 @@ export const VOICE_STYLES = [
 ];
 export const VOICE_STYLE_DEFAULT = VOICE_STYLES[0].text;
 export const VOICE_SAMPLE_TEXT = '안녕하세요, 카드뉴스 공장입니다. 오늘의 추천 책을 소개해 드릴게요.';
+
+// AI 이미지 그림체 프리셋 (설정에서 고름). 첫 번째가 기본 = 예전 BRAND.imageStyle
+export const IMAGE_STYLES = [
+  { id: 'editorial', label: '따뜻한 에디토리얼', text: BRAND.imageStyle },
+  {
+    id: 'vivid', label: '선명한 컬러 일러스트',
+    text: 'Bright contemporary editorial illustration with clear shapes, vivid but harmonious colors, clean lines and a fresh, upbeat feel',
+  },
+  {
+    id: 'cinematic', label: '시네마틱 사진',
+    text: 'Cinematic photograph look with natural light, shallow depth of field, realistic textures and rich but natural color grading',
+  },
+  {
+    id: 'graphic', label: '그래픽 · 포스터',
+    text: 'Bold graphic poster style with flat shapes, strong contrasting colors, simple geometric composition and a modern pop feel',
+  },
+  {
+    id: 'watercolor', label: '수채화',
+    text: 'Soft watercolor illustration with gentle washes, visible paper texture, delicate lines and an airy, light palette',
+  },
+  {
+    id: 'clay', label: '3D 클레이',
+    text: 'Playful 3D clay render with soft rounded shapes, matte materials, soft studio lighting and bright friendly colors',
+  },
+];

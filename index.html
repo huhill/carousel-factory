@@ -6,9 +6,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261203113929">
+  <link rel="stylesheet" href="css/style.css?v=20261203133337">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261203113929"></script>
+  <script type="module" src="js/app.js?v=20261203133337"></script>
 </head>
 <body>
   <header class="topbar">
@@ -69,6 +69,10 @@
         </div>
         <label class="check"><input type="checkbox" id="coverHigh"> 썸네일은 최소 High 품질로 생성</label>
         <label class="check"><input type="checkbox" id="bodyImages"> 본문 장에도 이미지 넣기</label>
+        <label class="field">
+          <span>그림체</span>
+          <select id="imageStyle"></select>
+        </label>
         <label class="field">
           <span>톤 기준 이미지 참고 강도</span>
           <select id="refStrength">
