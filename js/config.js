@@ -126,6 +126,12 @@ export const SLIDE_LAYOUTS = [
 ];
 
 // 썸네일 형식. 썸네일 카드 위쪽 드롭다운에서 고릅니다.
+// 마지막 장(CTA) 형식
+export const CTA_LAYOUTS = [
+  { id: 'logo', label: '로고형' },      // 문구 + 로고·계정 이름
+  { id: 'book', label: '도서소개' },    // 위: 도서 입체표지·표1 (직접 넣음), 아래: 문구
+];
+
 export const COVER_LAYOUTS = [
   { id: 'classic', label: '기본형' },        // 사진 전체 + 하단 어둡게 + 아래쪽 제목
   { id: 'center', label: '중앙 큰 제목' },   // 사진 전체에 고른 덮개 + 가운데 큰 제목
@@ -141,8 +147,11 @@ export const SCHEDULE_DEFAULTS = {
   labels: ['일시', '장소', '진행', '모집인원', '신청기간', '행사안내', '신청방법'],
 };
 export const EMPHASIS_STYLE = {
-  blur: 15,          // 배경 이미지 가우시안 블러(px, 1080px 기준. 사이즈에 비례해 조정)
-  overlay: 'rgba(0, 0, 0, 0.8)', // 검은색 80% 덮개
+  blur: 10,          // 배경 이미지 가우시안 블러(px, 1080px 기준. 사이즈에 비례해 조정)
+  overlay: 'rgba(0, 0, 0, 0.8)', // 이미지가 없을 때 검은색 80% 덮개
+  // 이미지가 있으면 밝기에 맞춰 덮개를 자동으로: 흰 글자가 읽히는(대비 4.5:1) 만큼만 어둡게
+  overlayMin: 0.45,
+  overlayMax: 0.8,
 };
 export const DEFAULT_BODY_COUNT = 5;
 export const MAX_BODY_COUNT = 9;
@@ -153,7 +162,8 @@ export const IMAGE_DEFAULTS = {
   quality: 'medium',      // low | medium | high
   coverHigh: true,        // 썸네일만 high 품질
   bodyImages: true,       // 본문 장에도 이미지 사용
-  coverReference: true,   // 본문 이미지를 만들 때 썸네일을 참고 이미지로 함께 보냄 (톤 일치, 장당 비용 약간 증가)
+  coverReference: true,   // (이전 설정 호환용) refStrength 가 'weak' 이면 false 와 같음
+  refStrength: 'medium',  // 톤 기준 이미지 참고 강도: strong(최대한 똑같이) / medium(그림체·색감만, 장면은 다르게) / weak(첨부 없이 색감만)
   concurrency: 3,         // 동시 생성 수
 };
 

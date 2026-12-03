@@ -7,12 +7,13 @@
 //  - 스티커: 장이 자리 잡으면 스티커가 0.2초 간격으로 하나씩 붙고(착·뿅·툭·페이드), 그다음 형광펜이 칠해짐
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261202171120';
-import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceTracks } from './app-voice.js?v=20261202171120';
-import { renderSlide } from './render.js?v=20261202171120';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261202171120';
-import { notify } from './app-ui.js?v=20261202171120';
-import { downloadBlob } from './app-export.js?v=20261202171120';
+import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261203092553';
+import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261203092553';
+import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261203092553';
+import { renderSlide } from './render.js?v=20261203092553';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261203092553';
+import { notify } from './app-ui.js?v=20261203092553';
+import { downloadBlob } from './app-export.js?v=20261203092553';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 const W = 1080;
@@ -120,12 +121,12 @@ function renderCards(full, marker, stickerFx) {
   return slides().map((slide) => {
     // 스티커는 카드 그림에 넣지 않고 따로 위에 그림 (붙는 효과를 주기 위해)
     const final = document.createElement('canvas');
-    const { markCount } = renderSlide(final, slide, optsFor(slide));
+    const { markCount, markTexts } = renderSlide(final, slide, optsFor(slide));
     const stickers = (slide.slot.stickers ?? []).map((st) => ({ ...st }));
     // 효과가 있는 스티커만 차례 번호를 받음
     let k = 0;
     const order = stickers.map((st) => (stickerFx && st.effect !== 'none' ? k++ : -1));
-    const card = { final, marks: marker ? markCount : 0, stickers, order, animCount: k };
+    const card = { final, marks: marker ? markCount : 0, markTexts, stickers, order, animCount: k };
     if (card.marks) {
       card.blank = document.createElement('canvas');
       renderSlide(card.blank, slide, optsFor(slide, 0));
@@ -140,6 +141,28 @@ function renderCards(full, marker, stickerFx) {
     bx.drawImage(final, 0, 0);
     drawStickers(bx, stickers, final.width, final.height);
     return card;
+  });
+}
+
+/**
+ * 음성이 있는 장은 형광펜을 그 글자를 읽는 순간에 칠함.
+ * 대본에서 형광펜 글자를 못 찾은 덩어리(예: 대본을 고친 경우, 계정 이름)는 앞 형광펜 뒤에 이어서 칠함
+ */
+function syncMarksToVoice(scene) {
+  const list = slides();
+  scene.cards.forEach((card, i) => {
+    const v = scene.voices[i];
+    if (!v || !card.marks) return;
+    const script = voiceScript(list[i]);
+    const offsets = markOffsets(script, card.markTexts.slice(0, card.marks));
+    if (!offsets.some((o) => o != null)) return; // 하나도 못 찾으면 원래 방식
+    const at = charTimer(script, speechTimeline(v.samples, v.rate));
+    const base = voiceStart(scene, i);
+    let prev = base;
+    card.markTimes = offsets.map((o) => {
+      prev = o == null ? prev + MARK_STAGGER : base + at(o);
+      return prev;
+    });
   });
 }
 
@@ -169,6 +192,13 @@ function stickerAnimAt(scene, i, local) {
 function cardAt(scene, i, local) {
   const card = scene.cards[i];
   if (!card.marks) return card.final;
+  // 음성에 맞춘 장: 형광펜마다 그 글자를 읽기 시작하는 순간 출발 (칠하는 시간은 MARK_TIME 고정)
+  if (card.markTimes) {
+    const ts = card.markTimes;
+    if (local <= Math.min(...ts)) return card.blank;
+    if (local >= Math.max(...ts) + MARK_TIME) return card.final;
+    return card.redraw((k) => easeMark(Math.min(1, Math.max(0, (local - ts[k]) / MARK_TIME))));
+  }
   // 형광펜마다 MARK_STAGGER 간격으로 겹쳐 출발, 하나하나는 항상 MARK_TIME 동안 이즈 인·아웃으로 칠해짐
   const t = local - markStart(scene, i);
   if (t <= 0) return card.blank;
@@ -187,7 +217,9 @@ function cardLength(scene, i) {
   const v = scene.voices?.[i];
   const voiceNeed = v ? voiceStart(scene, i) + v.samples.length / v.rate + VOICE_TAIL : 0;
   if (!marks && !card.animCount && !v) return scene.duration;
-  const fxNeed = marks
+  const fxNeed = card.markTimes
+    ? Math.max(...card.markTimes) + MARK_TIME + MARK_TAIL
+    : marks
     ? markStart(scene, i) + MARK_STAGGER * (marks - 1) + MARK_TIME + MARK_TAIL
     : stickerStart(scene, i) + stickerSpan(card) + MARK_TAIL;
   const need = Math.max(fxNeed, voiceNeed);
@@ -304,6 +336,7 @@ function buildScene() {
     const tracks = voiceTracks();
     if (tracks.some(Boolean)) scene.voices = tracks;
   }
+  if (scene.voices) syncMarksToVoice(scene);
   scene.lens = cards.map((_, i) => cardLength(scene, i));
   scene.starts = scene.lens.map((_, i) => scene.lens.slice(0, i).reduce((a, b) => a + b, 0));
   scene.total = scene.lens.reduce((a, b) => a + b, 0);

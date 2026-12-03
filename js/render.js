@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261202171120';
-import { fontStack } from './fonts.js?v=20261202171120';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203092553';
+import { fontStack } from './fonts.js?v=20261203092553';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -37,13 +37,14 @@ export function renderSlide(canvas, slide, opts) {
   hiddenField = opts.hideField ?? null;
   markReveal = Number.isFinite(opts.markReveal) || typeof opts.markReveal === 'function' ? opts.markReveal : null;
   markCount = 0;
+  markTexts = [];
   C = { ...BRAND.colors, ...(opts.colors ?? {}) };
   align = { title: 'left', body: 'left', cta: 'center', credit: 'left', ...(opts.align ?? {}) };
   const result = drawSlide(canvas, slide, opts);
   // imageFrame: 이미지가 그려진 영역 (끌어서 위치 맞추기용)
   // textBoxes : 글자가 그려진 영역과 글꼴 정보 (카드 위에서 바로 수정하기용)
   // markCount: 형광펜 덩어리 수 (릴스에서 칠하는 애니메이션 시간 계산용)
-  return { ...result, imageFrame, textBoxes, markCount };
+  return { ...result, imageFrame, textBoxes, markCount, markTexts };
 }
 
 /**
@@ -53,6 +54,8 @@ export function renderSlide(canvas, slide, opts) {
  */
 let markReveal = null;
 let markCount = 0;
+/** 그려진 순서대로 형광펜 덩어리의 글자 (릴스에서 음성과 맞출 때 씀) */
+let markTexts = [];
 
 /**
  * 이번 렌더의 글자 영역 목록.
@@ -114,6 +117,7 @@ function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
     return drawEmphasis(ctx, width, height, s, fonts, { ...slide, useImage: bodyImages });
   }
   if (slide.kind === 'body') return drawBody(ctx, width, height, s, fonts, { ...slide, useImage: bodyImages });
+  if (slide.layout === 'book') return drawCtaBook(ctx, width, height, s, fonts, slide);
   return drawCta(ctx, width, height, s, fonts, { ...slide, logo });
 }
 
@@ -362,6 +366,32 @@ function drawBody(ctx, W, H, s, fonts, { text, credit, image, focus, index, tota
 }
 
 /** 텍스트 강조형: 흐리게 처리한 배경 이미지 + 검은색 80% 덮개 + 흰 글씨 (권장 200자) */
+/**
+ * 텍스트 강조형 덮개 진하기: 흐린 배경의 밝은 부분(상위 10%) 밝기를 재서
+ * 흰 글자와 대비 4.5:1 이 나오는 최소한만 어둡게 (EMPHASIS_STYLE.overlayMin~Max 사이)
+ */
+function autoOverlay(ctx, W, H) {
+  const { overlayMin, overlayMax } = EMPHASIS_STYLE;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 48;
+    c.height = Math.max(1, Math.round((48 * H) / W));
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(ctx.canvas, 0, 0, c.width, c.height);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    const lin = (v) => { const t = v / 255; return t <= 0.03928 ? t / 12.92 : ((t + 0.055) / 1.055) ** 2.4; };
+    const lums = [];
+    for (let i = 0; i < d.length; i += 4) lums.push(0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]));
+    lums.sort((a, b) => a - b);
+    const bright = lums[Math.floor(lums.length * 0.9)] ?? 1;
+    // (1-a)·L + 0.05 ≤ 1.05 / 4.5  →  a ≥ 1 - 0.1833 / L
+    const need = bright > 0 ? 1 - 0.1833 / bright : 0;
+    return Math.min(overlayMax, Math.max(overlayMin, need));
+  } catch {
+    return overlayMax;
+  }
+}
+
 function drawEmphasis(ctx, W, H, s, fonts, { text, credit, image, focus, index, total, useImage }) {
   const font = fonts.body;
   if (!useImage) {
@@ -372,7 +402,7 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, credit, image, focus, index, 
   } else {
     drawPlaceholder(ctx, 0, 0, W, H, s, font, false);
   }
-  ctx.fillStyle = EMPHASIS_STYLE.overlay;
+  ctx.fillStyle = useImage && image ? `rgba(0, 0, 0, ${autoOverlay(ctx, W, H).toFixed(3)})` : EMPHASIS_STYLE.overlay;
   ctx.fillRect(0, 0, W, H);
 
   const m = 96 * s;
@@ -558,6 +588,55 @@ function drawSegments(ctx, font, segs, x, y, size, style) {
   }
 }
 
+/**
+ * 도서소개 CTA: 위쪽은 비워 두고(도서 표지 PNG를 스티커로 붙이는 자리), 문구는
+ * 로고형 CTA에서 문구만 있을 때 자리보다 350px(1080 기준) 아래에 놓임
+ */
+function drawCtaBook(ctx, W, H, s, fonts, { text, account = '' }) {
+  ctx.fillStyle = C.ctaBg;
+  ctx.fillRect(0, 0, W, H);
+  const font = fonts.title;
+  const m = 96 * s;
+  const fit = fitText(ctx, text.trim() || PLACEHOLDERS.cta, {
+    font, weight: font.weights.bold, maxWidth: W - m * 2, maxLines: 3, size: 60 * s, minSize: 36 * s, tracking: -0.02, lineHeight: 1.4,
+  });
+  const lineH = fit.size * 1.4;
+  const textH = fit.lines.length * lineH;
+  const top = Math.min((H - textH) / 2 + 350 * s, H - m * 0.8 - textH);
+
+  const showCta = addTextBox({
+    field: 'cta', x: m, y: top, w: W - m * 2, h: textH,
+    size: fit.size, lineH, weight: font.weights.bold, family: fontStack(font), color: C.ctaText,
+    align: align.cta, tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.cta,
+  });
+  ctx.fillStyle = C.ctaText;
+  ctx.textBaseline = 'middle';
+  if (showCta) drawLines(ctx, fit, alignX(align.cta, m, W - m * 2), top, lineH, align.cta);
+  if (account.trim()) drawAccount(ctx, W, s, fonts, account.trim(), m, top + textH + 20 * s);
+  return { overflow: fit.overflow };
+}
+
+/** 계정 이름 (형광펜 띠). y 는 위쪽 끝 */
+function drawAccount(ctx, W, s, fonts, acct, m, y) {
+  const bf = fonts.body;
+  const acctSize = 40 * s;
+  let size = acctSize;
+  setFont(ctx, bf, bf.weights.body, size, 0);
+  let w = ctx.measureText(acct).width;
+  if (w > W - m * 2) {
+    size *= (W - m * 2) / w;
+    setFont(ctx, bf, bf.weights.body, size, 0);
+    w = ctx.measureText(acct).width;
+  }
+  const acctFit = {
+    style: { font: bf, weight: bf.weights.body, boldWeight: bf.weights.body, size, tracking: 0 },
+    lines: [[{ text: acct, w, mark: true }]],
+  };
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = C.ctaText;
+  drawLines(ctx, acctFit, alignX(align.cta, m, W - m * 2), y + (acctSize * 1.2 - size * 1.2) / 2, size * 1.2, align.cta);
+}
+
 function drawCta(ctx, W, H, s, fonts, { text, logo, account = '' }) {
   ctx.fillStyle = C.ctaBg;
   ctx.fillRect(0, 0, W, H);
@@ -608,22 +687,7 @@ function drawCta(ctx, W, H, s, fonts, { text, logo, account = '' }) {
   if (logo) ctx.drawImage(logo, alignLeft(align.cta, m, W - m * 2, logoW), top + textH + gap, logoW, logoH);
   if (acct) {
     // 본문 형광펜과 같은 띠를 깔아 그림 (릴스에서는 형광펜 칠하기 효과도 같이 적용)
-    const bf = fonts.body;
-    let size = acctSize;
-    setFont(ctx, bf, bf.weights.body, size, 0);
-    let w = ctx.measureText(acct).width;
-    if (w > W - m * 2) {
-      size *= (W - m * 2) / w;
-      setFont(ctx, bf, bf.weights.body, size, 0);
-      w = ctx.measureText(acct).width;
-    }
-    const acctFit = {
-      style: { font: bf, weight: bf.weights.body, boldWeight: bf.weights.body, size, tracking: 0 },
-      lines: [[{ text: acct, w, mark: true }]],
-    };
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = C.ctaText;
-    drawLines(ctx, acctFit, alignX(align.cta, m, W - m * 2), top + textH + gap + logoH + acctGap + (acctSize * 1.2 - size * 1.2) / 2, size * 1.2, align.cta);
+    drawAccount(ctx, W, s, fonts, acct, m, top + textH + gap + logoH + acctGap);
   } else if (!logo) {
     setFont(ctx, font, font.weights.heavy, 44 * s, 0.02);
     ctx.textAlign = align.cta;
@@ -873,11 +937,12 @@ function drawLines(ctx, fit, x, top, lineH, align) {
     ctx.fillStyle = C.mark;
     let cx = startX;
     let runStart = null;
+    let runText = '';
     const runs = [];       // 덩어리별 칠해진 영역 (릴스 애니메이션 중 글자색 바꿀 범위)
     const runOf = [];      // 조각 → 덩어리 번호
     line.forEach((p, k) => {
       if (p.mark && runStart === null) runStart = cx;
-      if (p.mark) runOf[k] = runs.length;
+      if (p.mark) { runOf[k] = runs.length; runText += p.text; }
       cx += p.w;
       const next = line[k + 1];
       if (p.mark && (!next || !next.mark)) {
@@ -885,6 +950,8 @@ function drawLines(ctx, fit, x, top, lineH, align) {
         const frac = markReveal === null ? 1
           : Math.min(1, Math.max(0, typeof markReveal === 'function' ? markReveal(markCount) : markReveal - markCount));
         markCount += 1;
+        markTexts.push(runText);
+        runText = '';
         runs.push({ x: runStart - padX, w: full * frac });
         if (frac > 0) ctx.fillRect(runStart - padX, cy - barH / 2, full * frac, barH);
         runStart = null;

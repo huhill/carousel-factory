@@ -6,9 +6,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261202171120">
+  <link rel="stylesheet" href="css/style.css?v=20261203092553">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261202171120"></script>
+  <script type="module" src="js/app.js?v=20261203092553"></script>
 </head>
 <body>
   <header class="topbar">
@@ -32,6 +32,7 @@
       </button>
       <button type="button" id="reelsOpen" class="ghost reels-open">릴스 만들기</button>
       <button type="button" id="downloadZip">ZIP 다운로드</button>
+      <button type="button" id="libraryOpen" class="ghost">보관함</button>
       <div class="tone-strip" id="toneStrip" hidden>
         <span id="toneLabel"></span>
         <span class="chips" id="toneChips"></span>
@@ -68,7 +69,14 @@
         </div>
         <label class="check"><input type="checkbox" id="coverHigh"> 썸네일은 최소 High 품질로 생성</label>
         <label class="check"><input type="checkbox" id="bodyImages"> 본문 장에도 이미지 넣기</label>
-        <label class="check"><input type="checkbox" id="coverReference"> 톤 기준 이미지의 그림체까지 맞추기 <small class="muted">(참고 이미지 · 장당 비용 약간 증가)</small></label>
+        <label class="field">
+          <span>톤 기준 이미지 참고 강도</span>
+          <select id="refStrength">
+            <option value="strong">강 · 그림체를 최대한 똑같이</option>
+            <option value="medium">중 · 그림체만 맞추고 장면은 다르게 (추천)</option>
+            <option value="weak">약 · 색감만 반영 (참고 이미지 안 보냄, 비용 절약)</option>
+          </select>
+        </label>
         <small class="hint">톤 기준은 직접 넣은 사진 → 썸네일 순으로 자동 선택됩니다. 꺼도 기준 이미지의 컬러칩(대표 색)은 무료로 반영됩니다.</small>
       </div>
 
@@ -193,7 +201,9 @@
           <div class="voice-opts">
             <label class="field"><span>목소리</span><select id="voiceVoice"></select><span class="voice-tags" id="voiceTags"></span></label>
             <label class="field"><span>말투</span><select id="voiceStyleSel"></select></label>
+            <label class="field"><span>말 빠르기</span><select id="voiceSpeed"></select></label>
           </div>
+          <label class="check"><input type="checkbox" id="voiceTrim" checked> 긴 쉼 줄이기 (만든 음성에 바로 적용 · 무료)</label>
           <button type="button" class="ghost voice-sample" id="voiceSample" hidden>▶ 이 목소리·말투 샘플 듣기</button>
           <div class="voice-list" id="voiceList"></div>
           <p class="notice error" id="voiceError" hidden></p>
@@ -213,6 +223,26 @@
       </div>
       <button type="button" class="primary wide" id="reelsRun">영상 만들기 (MP4)</button>
       <button type="button" class="ghost wide" id="reelsCancel" hidden>취소</button>
+    </div>
+  </dialog>
+
+  <dialog class="sheet library-sheet" id="libraryDialog" aria-labelledby="libraryDialogTitle">
+    <div class="sheet-head">
+      <h2 id="libraryDialogTitle">세트 보관함</h2>
+      <button type="button" class="ghost" id="libraryClose">닫기</button>
+    </div>
+    <div class="sheet-body library-body">
+      <p class="library-current" id="libraryCurrent"></p>
+      <div class="row library-actions">
+        <button type="button" class="primary" id="librarySave">세트로 저장</button>
+        <button type="button" class="ghost" id="librarySaveAs" hidden>새 세트로 저장</button>
+        <span class="spacer"></span>
+        <button type="button" class="ghost" id="libraryNew">새 세트 시작</button>
+      </div>
+      <p class="hint">지금 작업(이미지·사진·스티커·음성 포함)은 자동으로 보관돼서 새로고침해도 남아요. 나중에 다시 열 세트는 이름을 붙여 저장하세요. 이 브라우저에만 저장됩니다.</p>
+      <ul class="set-list" id="libraryList"></ul>
+      <p class="hint" id="libraryEmpty">아직 저장한 세트가 없어요.</p>
+      <p class="hint" id="libraryUsage"></p>
     </div>
   </dialog>
 

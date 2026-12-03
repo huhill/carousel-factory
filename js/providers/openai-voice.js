@@ -41,7 +41,7 @@ function b64ToInt16(b64) {
  * 대본을 읽은 음성을 받음
  * @returns {Promise<{samples: Float32Array, rate: number, transcript: string, usage: object|null}>}
  */
-export async function speak({ apiKey, model, text, voice, style, timeoutMs = 90000 }) {
+export async function speak({ apiKey, model, text, voice, style, speed = 1, timeoutMs = 90000 }) {
   const session = {
     type: 'realtime',
     model,
@@ -49,7 +49,7 @@ export async function speak({ apiKey, model, text, voice, style, timeoutMs = 900
     instructions: `${READ_RULES} 말투: ${style}`,
     audio: {
       input: { turn_detection: null },
-      output: { format: { type: 'audio/pcm', rate: VOICE_RATE }, voice },
+      output: { format: { type: 'audio/pcm', rate: VOICE_RATE }, voice, ...(speed !== 1 ? { speed } : {}) },
     },
   };
   const secret = await clientSecret(apiKey, session);

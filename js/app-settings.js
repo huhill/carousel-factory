@@ -1,15 +1,15 @@
 // 설정 서랍: API 키 · 모델/품질 · 사이즈 · 폰트 · 정렬 · 브랜드 컬러
 
-import { BRAND, FONTS, MODEL_OPTIONS, SIZE_LIMIT, SIZE_PRESETS } from './config.js?v=20261202171120';
-import { qualityOptionsFor } from './pricing.js?v=20261202171120';
-import { contrastText } from './render.js?v=20261202171120';
-import { fontById, fontStack } from './fonts.js?v=20261202171120';
-import { $, API_KEY_KEY, brandColor, clampSize, currentModel, isAutoColor, state, store } from './app-state.js?v=20261202171120';
-import { changed } from './app-ui.js?v=20261202171120';
-import { scheduleRender } from './app-cards.js?v=20261202171120';
-import { generate, pendingSlides } from './app-generate.js?v=20261202171120';
-import { downloadZip } from './app-export.js?v=20261202171120';
-import { initCaption, initCompose } from './app-compose.js?v=20261202171120';
+import { BRAND, FONTS, MODEL_OPTIONS, SIZE_LIMIT, SIZE_PRESETS } from './config.js?v=20261203092553';
+import { qualityOptionsFor } from './pricing.js?v=20261203092553';
+import { contrastText } from './render.js?v=20261203092553';
+import { fontById, fontStack } from './fonts.js?v=20261203092553';
+import { $, API_KEY_KEY, brandColor, clampSize, currentModel, isAutoColor, state, store } from './app-state.js?v=20261203092553';
+import { changed } from './app-ui.js?v=20261203092553';
+import { scheduleRender } from './app-cards.js?v=20261203092553';
+import { generate, pendingSlides, renderToneStrip } from './app-generate.js?v=20261203092553';
+import { downloadZip } from './app-export.js?v=20261203092553';
+import { initCaption, initCompose } from './app-compose.js?v=20261203092553';
 
 // ── 에디터 ─────────────────────────────────────
 
@@ -99,8 +99,13 @@ export function initEditor() {
   });
   $('coverHigh').checked = state.settings.coverHigh;
   $('coverHigh').addEventListener('change', () => { state.settings.coverHigh = $('coverHigh').checked; changed(); });
-  $('coverReference').checked = state.settings.coverReference;
-  $('coverReference').addEventListener('change', () => { state.settings.coverReference = $('coverReference').checked; changed(); });
+  $('refStrength').value = state.settings.refStrength ?? 'medium';
+  $('refStrength').addEventListener('change', () => {
+    state.settings.refStrength = $('refStrength').value;
+    state.settings.coverReference = state.settings.refStrength !== 'weak';
+    changed();
+    renderToneStrip();
+  });
   $('bodyImages').checked = state.settings.bodyImages;
   $('bodyImages').addEventListener('change', () => { state.settings.bodyImages = $('bodyImages').checked; changed(); });
   if (!state.apiKey) toggleSettings(true);

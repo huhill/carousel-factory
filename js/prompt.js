@@ -30,26 +30,52 @@ const COMMON_RULES = [
  * withReference: 톤 기준 이미지를 참고 이미지로 함께 보낼 때 true
  * referenceKind: 'ai'(AI로 만든 썸네일 등) | 'photo'(직접 넣은 사진)
  */
+/** 본문(기본형) 장마다 돌아가며 권하는 구도. 장면이 서로 비슷해지지 않도록 */
+export const SHOTS = [
+  { ko: '사물 클로즈업', en: 'a close-up of one meaningful object' },
+  { ko: '넓은 장면', en: 'a wide establishing scene that shows the whole space or landscape' },
+  { ko: '위에서 내려다본 구도', en: 'a top-down flat-lay view looking straight down' },
+  { ko: '손·뒷모습', en: 'hands in action or a figure seen from behind (no faces)' },
+  { ko: '상징·은유', en: 'a surreal symbolic visual metaphor' },
+  { ko: '디테일·질감', en: 'an extreme macro detail of a surface or texture' },
+];
+
+/**
+ * strength: 'strong'(최대한 똑같이) | 'medium'(그림체·색감만, 장면은 다르게) | 'weak'(첨부 없이 색감만)
+ * shot: SHOTS 중 이 장에 권하는 구도 (기본형 본문 · strong 이 아닐 때만)
+ */
 export function buildImagePrompt({
   kind, layout, title, text, bodies, style, palette = [], withReference = false, referenceKind = 'ai',
+  strength = 'medium', shot = null,
 }) {
   const summary = bodies.map((b) => b.trim()).filter(Boolean).join(' / ').slice(0, 500);
   const styleLine = `Visual style for the whole series: ${style}.`;
-  const referenceLine = !withReference ? ''
-    : referenceKind === 'photo'
-      // 실사 사진이 기준이면 사진을 그대로 베끼지 않고 색·빛·분위기만 따르도록 약하게
-      ? 'The attached image is a reference photo from the brand. Follow its color palette, lighting and overall mood, '
-        + 'but keep the series visual style described below and create a completely new scene. '
-        + 'Do not copy its subjects, composition, people or any text.'
-      : 'The attached image is from this series. Match its art style, rendering technique, line quality, '
-        + 'texture, lighting and color palette as closely as possible, but create a completely new scene for this slide. '
-        + 'Do not copy its composition, subjects or any text.';
-  const seriesLines = [
-    referenceLine,
-    palette.length
+  const strong = strength === 'strong';
+  let referenceLine = '';
+  if (withReference && referenceKind === 'photo') {
+    // 실사 사진이 기준이면 사진을 그대로 베끼지 않고 색·빛·분위기만 따르도록 약하게
+    referenceLine = 'The attached image is a reference photo from the brand. Follow its color palette, lighting and overall mood, '
+      + 'but keep the series visual style described below and create a completely new scene. '
+      + 'Do not copy its subjects, composition, people or any text.';
+  } else if (withReference && strong) {
+    referenceLine = 'The attached image is from this series. Match its art style, rendering technique, line quality, '
+      + 'texture, lighting and color palette as closely as possible, but create a completely new scene for this slide. '
+      + 'Do not copy its composition, subjects or any text.';
+  } else if (withReference) {
+    referenceLine = 'The attached image is from this series. Match only its art style, medium, rendering technique and overall color mood '
+      + 'so the series feels consistent. The subject, composition, camera angle, setting and layout must be clearly different '
+      + 'from the attached image. Do not reuse its objects, scene or any text.';
+  }
+  const paletteLine = !palette.length ? ''
+    : strong
       ? `Use the same color palette as the series reference image: ${palette.join(', ')}. Keep the overall tone and saturation consistent with it.`
-      : '',
-  ].filter(Boolean);
+      : `Harmonize with this series color palette: ${palette.join(', ')}. Small accent colors may vary to suit the scene.`;
+  const seriesLines = [referenceLine, paletteLine].filter(Boolean);
+  const shotLine = shot && !strong
+    ? `Preferred framing for this slide: ${shot.en}. Use it unless it clearly does not fit the message; in that case pick another `
+      + 'distinct framing (close-up object, wide scene, top-down view, hands or back view, symbolic metaphor, macro texture). '
+      + "Do not repeat the cover's composition."
+    : '';
 
   if (kind === 'cover') {
     return [
@@ -84,10 +110,12 @@ export function buildImagePrompt({
     `Series topic (Korean, for understanding only): "${title}"`,
     `This slide's message (Korean, for understanding only - never write it in the image): "${text}"`,
     "Understand the message and visualize its core idea as a concrete scene, object or metaphor " +
-      'that fits the series topic. Stay visually consistent with the rest of the series.',
+      (strong ? 'that fits the series topic. Stay visually consistent with the rest of the series.'
+        : "that fits the series topic. Keep the series' art style, but make this slide's scene clearly different from the other slides."),
+    shotLine,
     'Wide landscape composition with the main subject near the center; keep important details away from the edges because the image will be cropped.',
     ...seriesLines,
     styleLine,
     ...COMMON_RULES,
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }

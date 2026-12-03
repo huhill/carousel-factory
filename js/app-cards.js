@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, SLIDE_LAYOUTS } from './config.js?v=20261202171120';
-import { formatKrw, formatUsd } from './pricing.js?v=20261202171120';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261202171120';
-import { loadGlyphs } from './fonts.js?v=20261202171120';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261203092553';
+import { formatKrw, formatUsd } from './pricing.js?v=20261203092553';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203092553';
+import { loadGlyphs } from './fonts.js?v=20261203092553';
 import {
   touched,
   $,
@@ -23,15 +23,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261202171120';
-import { changed, notify } from './app-ui.js?v=20261202171120';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261202171120';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261202171120';
-import { clearLogo, setLogo } from './app-logo.js?v=20261202171120';
-import { drawStickers } from './stickers.js?v=20261202171120';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261202171120';
-import { generate, updateActions } from './app-generate.js?v=20261202171120';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261202171120';
+} from './app-state.js?v=20261203092553';
+import { changed, notify } from './app-ui.js?v=20261203092553';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203092553';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261203092553';
+import { clearLogo, setLogo } from './app-logo.js?v=20261203092553';
+import { drawStickers } from './stickers.js?v=20261203092553';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203092553';
+import { generate, updateActions } from './app-generate.js?v=20261203092553';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203092553';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -72,7 +72,7 @@ export function createCard(slot) {
       </span>
       <span class="base-badge" hidden>톤 기준</span>
       <select class="layout-select" aria-label="형식" hidden>
-        ${(slot.id === 'cover' ? COVER_LAYOUTS : SLIDE_LAYOUTS).map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
+        ${(slot.id === 'cover' ? COVER_LAYOUTS : slot.id === 'cta' ? CTA_LAYOUTS : SLIDE_LAYOUTS).map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
       </select>
       <span class="counter" hidden></span>
       <span class="format-tools" aria-label="선택한 글자 꾸미기">
@@ -93,6 +93,7 @@ export function createCard(slot) {
         <span class="sticker-rotate" title="끌어서 회전" aria-hidden="true">↻</span>
         <span class="sticker-handle" title="끌어서 크기" aria-hidden="true"></span>
       </div>
+      <div class="book-hint" hidden>도서 표지 PNG를 아래 '스티커'로 붙여주세요<small>여러 권도 OK · 이 안내는 저장되지 않아요</small></div>
       <div class="overlay" hidden>생성 중…</div>
       <div class="drop-hint" aria-hidden="true">여기에 사진을 놓으세요</div>
       <div class="adjust-hint" aria-hidden="true">사진을 끌어서 위치를 맞추세요</div>
@@ -155,6 +156,7 @@ export function createCard(slot) {
     logoClear: root.querySelector('[data-act="logo-clear"]'),
     accountInput: root.querySelector('.account-input'),
     stickerBox: root.querySelector('.sticker-box'),
+    bookHint: root.querySelector('.book-hint'),
     stickerRow: root.querySelector('.sticker-row'),
     stickerEffect: root.querySelector('.sticker-effect'),
     stickerInput: root.querySelector('[data-act="sticker"] input'),
@@ -179,6 +181,9 @@ export function createCard(slot) {
   card.layoutSel.addEventListener('change', () => {
     if (slot.id === 'cover') {
       slot.layout = card.layoutSel.value;
+      changed();
+    } else if (slot.id === 'cta') {
+      state.ctaLayout = card.layoutSel.value;
       changed();
     } else {
       setBodyLayout(slot, card.layoutSel.value);
@@ -542,14 +547,18 @@ export function updateCard(card, slide) {
   const isBody = slide.kind === 'body';
   const isCover = slide.kind === 'cover';
   card.label.textContent = isBody ? `#${slide.index}` : isCover ? '#1' : slide.label;
-  card.layoutSel.hidden = !isBody && !isCover;
-  if ((isBody || isCover) && document.activeElement !== card.layoutSel) card.layoutSel.value = slide.layout;
+  const isCta = slide.kind === 'cta';
+  card.layoutSel.hidden = !isBody && !isCover && !isCta;
+  if ((isBody || isCover || isCta) && document.activeElement !== card.layoutSel) card.layoutSel.value = slide.layout;
   card.remove.hidden = !isBody;
   card.handle.classList.toggle('draggable', isBody && state.bodies.length > 1);
   if (isBody) card.remove.disabled = state.bodies.length <= 1;
   const creditable = isCover || (isBody && CREDIT_LAYOUTS.includes(slide.layout));
   card.creditRow.hidden = !creditable;
   card.logoRow.hidden = slide.kind !== 'cta';
+  // 도서소개 CTA 는 로고 대신 표지 사진 → 로고 버튼 숨김 (계정 이름은 그대로)
+  card.logoRow.classList.toggle('book', slide.layout === 'book');
+  card.bookHint.hidden = !(slide.kind === 'cta' && slide.layout === 'book' && !slot.stickers?.length);
   if (slide.kind === 'cta' && document.activeElement !== card.accountInput) card.accountInput.value = state.ctaAccount ?? '';
   card.logoClear.hidden = !state.logo;
   if (creditable && document.activeElement !== card.creditInput) card.creditInput.value = slot.credit ?? '';
@@ -565,7 +574,7 @@ export function updateCard(card, slide) {
   card.overlay.hidden = slot.status !== 'loading';
   const holdable = canHoldImage(slide);
   const loading = slot.status === 'loading';
-  card.regen.hidden = !usesImage(slide);
+  card.regen.hidden = !usesImage(slide) || slide.kind === 'cta';
   card.regen.disabled = loading;
   card.regen.textContent = isUploaded(slide) ? 'AI로 바꾸기' : slot.image ? '다시 생성' : '이미지 생성';
   const uploaded = isUploaded(slide);
