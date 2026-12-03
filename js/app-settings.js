@@ -1,15 +1,15 @@
 // 설정 서랍: API 키 · 모델/품질 · 사이즈 · 폰트 · 정렬 · 브랜드 컬러
 
-import { BRAND, FONTS, MODEL_OPTIONS, SIZE_LIMIT, SIZE_PRESETS, IMAGE_STYLES } from './config.js?v=20261203140941';
-import { qualityOptionsFor } from './pricing.js?v=20261203140941';
-import { contrastText } from './render.js?v=20261203140941';
-import { fontById, fontStack } from './fonts.js?v=20261203140941';
-import { $, API_KEY_KEY, brandColor, clampSize, currentModel, isAutoColor, state, store } from './app-state.js?v=20261203140941';
-import { changed } from './app-ui.js?v=20261203140941';
-import { scheduleRender } from './app-cards.js?v=20261203140941';
-import { generate, pendingSlides, renderToneStrip } from './app-generate.js?v=20261203140941';
-import { downloadZip } from './app-export.js?v=20261203140941';
-import { initCaption, initCompose } from './app-compose.js?v=20261203140941';
+import { BRAND, FONTS, MODEL_OPTIONS, SIZE_LIMIT, SIZE_PRESETS, IMAGE_STYLES } from './config.js?v=20261203141207';
+import { qualityOptionsFor } from './pricing.js?v=20261203141207';
+import { contrastText } from './render.js?v=20261203141207';
+import { fontById, fontStack } from './fonts.js?v=20261203141207';
+import { $, API_KEY_KEY, brandColor, clampSize, currentModel, isAutoColor, state, store } from './app-state.js?v=20261203141207';
+import { changed } from './app-ui.js?v=20261203141207';
+import { scheduleRender } from './app-cards.js?v=20261203141207';
+import { generate, pendingSlides, renderToneStrip } from './app-generate.js?v=20261203141207';
+import { downloadZip } from './app-export.js?v=20261203141207';
+import { initCaption, initCompose } from './app-compose.js?v=20261203141207';
 
 // ── 에디터 ─────────────────────────────────────
 

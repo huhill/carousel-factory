@@ -1,16 +1,16 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND, IMAGE_STYLES } from './config.js?v=20261203140941';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261203140941';
-import { getProvider } from './providers/index.js?v=20261203140941';
-import { buildImagePrompt, imageShapeFor, SHOTS } from './prompt.js?v=20261203140941';
-import { loadImage, plainText } from './render.js?v=20261203140941';
-import { extractPalette } from './palette.js?v=20261203140941';
-import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261203140941';
-import { hideNotice, notify } from './app-ui.js?v=20261203140941';
-import { toggleSettings } from './app-settings.js?v=20261203140941';
-import { scheduleRender } from './app-cards.js?v=20261203140941';
-import { downloadZip } from './app-export.js?v=20261203140941';
+import { BRAND, IMAGE_STYLES } from './config.js?v=20261203141207';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261203141207';
+import { getProvider } from './providers/index.js?v=20261203141207';
+import { buildImagePrompt, imageShapeFor, SHOTS } from './prompt.js?v=20261203141207';
+import { loadImage, plainText } from './render.js?v=20261203141207';
+import { extractPalette } from './palette.js?v=20261203141207';
+import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261203141207';
+import { hideNotice, notify } from './app-ui.js?v=20261203141207';
+import { toggleSettings } from './app-settings.js?v=20261203141207';
+import { scheduleRender } from './app-cards.js?v=20261203141207';
+import { downloadZip } from './app-export.js?v=20261203141207';
 
 // ── 이미지 생성 ─────────────────────────────────
 

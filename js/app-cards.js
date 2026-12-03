@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261203140941';
-import { formatKrw, formatUsd } from './pricing.js?v=20261203140941';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203140941';
-import { loadGlyphs } from './fonts.js?v=20261203140941';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261203141207';
+import { formatKrw, formatUsd } from './pricing.js?v=20261203141207';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203141207';
+import { loadGlyphs } from './fonts.js?v=20261203141207';
 import {
   touched,
   $,
@@ -23,15 +23,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261203140941';
-import { changed, notify } from './app-ui.js?v=20261203140941';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203140941';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261203140941';
-import { clearLogo, setLogo } from './app-logo.js?v=20261203140941';
-import { drawStickers } from './stickers.js?v=20261203140941';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203140941';
-import { generate, updateActions } from './app-generate.js?v=20261203140941';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203140941';
+} from './app-state.js?v=20261203141207';
+import { changed, notify } from './app-ui.js?v=20261203141207';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203141207';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261203141207';
+import { clearLogo, setLogo } from './app-logo.js?v=20261203141207';
+import { drawStickers } from './stickers.js?v=20261203141207';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203141207';
+import { generate, updateActions } from './app-generate.js?v=20261203141207';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203141207';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -112,10 +112,6 @@ export function createCard(slot) {
         <input class="account-input" maxlength="40" spellcheck="false" placeholder="계정 이름 (로고 아래, 비우면 표시 안 함)">
         <small>로고는 정사각형 가운데로 잘라 동그랗게 들어갑니다</small>
       </div>
-      <div class="imgtext-row" hidden>
-        <label><span>위치</span><select class="imgtext-pos" aria-label="글자 위치"></select></label>
-        <label><span>처리</span><select class="imgtext-style" aria-label="글자 처리"></select></label>
-      </div>
       <div class="sticker-row" hidden>
         <label title="릴스에서 스티커가 붙는 모양"><span>효과</span><select class="sticker-effect" aria-label="릴스에서 스티커가 붙는 효과"></select></label>
         <label><span>배치</span><select class="sticker-layer" aria-label="스티커 배치 (글자 앞·뒤)"></select></label>
@@ -136,6 +132,8 @@ export function createCard(slot) {
           스티커<input type="file" accept="image/*" multiple hidden>
         </label>
         <button type="button" class="ghost icon" data-act="save">PNG 저장</button>
+        <select class="imgtext-pos imgtext-sel" aria-label="글자 위치" title="글자 위치" hidden></select>
+        <select class="imgtext-style imgtext-sel" aria-label="글자 처리" title="글자 처리" hidden></select>
       </div>
     </div>`;
   const card = {
@@ -159,7 +157,6 @@ export function createCard(slot) {
     logoInput: root.querySelector('[data-act="logo"] input'),
     logoClear: root.querySelector('[data-act="logo-clear"]'),
     accountInput: root.querySelector('.account-input'),
-    imgTextRow: root.querySelector('.imgtext-row'),
     imgTextPos: root.querySelector('.imgtext-pos'),
     imgTextStyle: root.querySelector('.imgtext-style'),
     stickerBox: root.querySelector('.sticker-box'),
@@ -184,7 +181,7 @@ export function createCard(slot) {
   const slideOf = () => slides().find((s) => s.slot.id === slot.id);
   initCardStickers(card, slot, () => renderCardSoon(slot.id));
   // 이미지 강조형: 글자 위치(상단·중단·하단)와 처리(그림자·띠)
-  card.imgTextPos.innerHTML = IMAGE_TEXT_POS.map((o) => `<option value="${o.id}">${o.label}</option>`).join('');
+  card.imgTextPos.innerHTML = IMAGE_TEXT_POS.map((o) => `<option value="${o.id}">글자 ${o.label}</option>`).join('');
   card.imgTextStyle.innerHTML = IMAGE_TEXT_STYLES.map((o) => `<option value="${o.id}">${o.label}</option>`).join('');
   card.imgTextPos.addEventListener('change', () => { slot.textPos = card.imgTextPos.value; changed(); });
   card.imgTextStyle.addEventListener('change', () => { slot.textStyle = card.imgTextStyle.value; changed(); });
@@ -622,7 +619,8 @@ export function updateCard(card, slide) {
   positionEditor(card);
   positionStickerBox(card, slot);
   const imgLayout = isBody && slide.layout === 'image';
-  card.imgTextRow.hidden = !imgLayout;
+  card.imgTextPos.hidden = !imgLayout;
+  card.imgTextStyle.hidden = !imgLayout;
   if (imgLayout) {
     if (document.activeElement !== card.imgTextPos) card.imgTextPos.value = slot.textPos ?? 'bottom';
     if (document.activeElement !== card.imgTextStyle) card.imgTextStyle.value = slot.textStyle ?? 'shadow';
