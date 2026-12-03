@@ -8,9 +8,9 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261203092553';
-import { contrastText } from './render.js?v=20261203092553';
-import { fontById } from './fonts.js?v=20261203092553';
+} from './config.js?v=20261203093309';
+import { contrastText } from './render.js?v=20261203093309';
+import { fontById } from './fonts.js?v=20261203093309';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -53,6 +53,7 @@ export const state = {
   cta: BRAND.defaultCta,
   ctaAccount: '',
   ctaLayout: 'logo',
+  titleAlts: [],   // 원문 구성이 준 타이틀 후보 (썸네일 카드에서 바꿔 끼우기)
   bodies: [],
   cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, credit: '' },
   ctaSlot: makeSlot('cta'),
@@ -78,6 +79,7 @@ export function loadDraft() {
     state.cta = draft.cta ?? state.cta;
     state.ctaAccount = draft.ctaAccount ?? '';
     state.ctaLayout = draft.ctaLayout === 'book' ? 'book' : 'logo';
+    state.titleAlts = Array.isArray(draft.titleAlts) ? draft.titleAlts.filter((t) => typeof t === 'string') : [];
     // 예전 저장 형식(문자열 배열)도 읽을 수 있게
     state.bodies = (draft.bodies ?? []).map((b) => (typeof b === 'string' ? makeBody(b) : makeBody(b.text ?? '', b.layout, b.schedule, b.credit ?? '')));
     state.sizePreset = draft.sizePreset ?? state.sizePreset;
@@ -116,6 +118,7 @@ export function draftData() {
     cta: state.cta,
     ctaAccount: state.ctaAccount,
     ctaLayout: state.ctaLayout,
+    titleAlts: state.titleAlts,
     bodies: state.bodies.map((b) => ({ text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit })),
     sizePreset: state.sizePreset,
     customW: state.customW,

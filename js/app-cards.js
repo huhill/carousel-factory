@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261203092553';
-import { formatKrw, formatUsd } from './pricing.js?v=20261203092553';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203092553';
-import { loadGlyphs } from './fonts.js?v=20261203092553';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261203093309';
+import { formatKrw, formatUsd } from './pricing.js?v=20261203093309';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203093309';
+import { loadGlyphs } from './fonts.js?v=20261203093309';
 import {
   touched,
   $,
@@ -23,15 +23,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261203092553';
-import { changed, notify } from './app-ui.js?v=20261203092553';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203092553';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261203092553';
-import { clearLogo, setLogo } from './app-logo.js?v=20261203092553';
-import { drawStickers } from './stickers.js?v=20261203092553';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203092553';
-import { generate, updateActions } from './app-generate.js?v=20261203092553';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203092553';
+} from './app-state.js?v=20261203093309';
+import { changed, notify } from './app-ui.js?v=20261203093309';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203093309';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261203093309';
+import { clearLogo, setLogo } from './app-logo.js?v=20261203093309';
+import { drawStickers } from './stickers.js?v=20261203093309';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203093309';
+import { generate, updateActions } from './app-generate.js?v=20261203093309';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203093309';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -101,6 +101,10 @@ export function createCard(slot) {
     <div class="slide-meta">
       <span class="msg" hidden></span>
       <span class="usage" hidden></span>
+      <div class="title-alts" hidden>
+        <span>타이틀 후보</span>
+        <div class="title-alt-list"></div>
+      </div>
       <label class="credit-row" hidden>
         <span>출처</span>
         <input class="credit-input" maxlength="60" spellcheck="false" placeholder="비워두면 표시 안 함 · ⓒ는 자동">
@@ -142,6 +146,8 @@ export function createCard(slot) {
     label: root.querySelector('.label'),
     msg: root.querySelector('.msg'),
     usage: root.querySelector('.usage'),
+    titleAlts: root.querySelector('.title-alts'),
+    titleAltList: root.querySelector('.title-alt-list'),
     creditRow: root.querySelector('.credit-row'),
     creditInput: root.querySelector('.credit-input'),
     zoomRow: root.querySelector('.zoom-row'),
@@ -508,6 +514,25 @@ export function drawCard(card, slide, width, height, fonts) {
   card.imageFrame = slide.slot.image && usesImage(slide) ? result.imageFrame : null;
 }
 
+/** 썸네일 카드: 원문 구성이 준 타이틀 후보를 눌러서 바꿔 끼우기 */
+function renderTitleAlts(card, isCover) {
+  const alts = isCover ? state.titleAlts ?? [] : [];
+  card.titleAlts.hidden = alts.length < 2;
+  if (alts.length < 2) return;
+  const key = JSON.stringify([alts, state.title]);
+  if (card.titleAltsKey === key) return;
+  card.titleAltsKey = key;
+  card.titleAltList.replaceChildren(...alts.map((t) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `ghost icon title-alt${t === state.title ? ' on' : ''}`;
+    b.textContent = t.replace(/\n/g, ' ');
+    b.title = t === state.title ? '지금 쓰는 타이틀' : '이 타이틀로 바꾸기';
+    b.addEventListener('click', () => { state.title = t; changed(); });
+    return b;
+  }));
+}
+
 /** 사진 위치를 끄는 동안에는 그 카드만 다시 그림 */
 export const cardRenderQueue = new Set();
 export function renderCardSoon(slotId) {
@@ -555,6 +580,7 @@ export function updateCard(card, slide) {
   if (isBody) card.remove.disabled = state.bodies.length <= 1;
   const creditable = isCover || (isBody && CREDIT_LAYOUTS.includes(slide.layout));
   card.creditRow.hidden = !creditable;
+  renderTitleAlts(card, isCover);
   card.logoRow.hidden = slide.kind !== 'cta';
   // 도서소개 CTA 는 로고 대신 표지 사진 → 로고 버튼 숨김 (계정 이름은 그대로)
   card.logoRow.classList.toggle('book', slide.layout === 'book');

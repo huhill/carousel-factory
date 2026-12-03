@@ -462,3 +462,9 @@ button.reels-open { border-color: var(--accent); color: var(--accent); }
   font-size: 13px; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 .book-hint small { font-size: 11px; font-weight: 500; opacity: 0.85; }
+
+/* 썸네일 타이틀 후보 */
+.title-alts { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; }
+.title-alt-list { display: flex; flex-direction: column; gap: 4px; }
+.title-alt { text-align: left; white-space: normal; line-height: 1.4; font-weight: 500; }
+.title-alt.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
