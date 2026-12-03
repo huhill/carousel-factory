@@ -8,9 +8,9 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261203155247';
-import { contrastText } from './render.js?v=20261203155247';
-import { fontById } from './fonts.js?v=20261203155247';
+} from './config.js?v=20261203173625';
+import { contrastText } from './render.js?v=20261203173625';
+import { fontById } from './fonts.js?v=20261203173625';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -42,7 +42,7 @@ export const normalizeSchedule = (sc) => ({
 });
 export const makeBody = (text = '', layout = SLIDE_LAYOUTS[0].id, schedule = null, credit = '') => ({
   ...makeSlot(`body-${++uid}`), text, layout: layoutById(layout).id, schedule: normalizeSchedule(schedule), credit,
-  textPos: 'bottom', textStyle: 'shadow',
+  textPos: 'bottom', textStyle: 'shadow', creditMark: true,
 });
 /** 출처 표기를 넣을 수 있는 형식 */
 export const CREDIT_LAYOUTS = ['basic', 'emphasis', 'image'];
@@ -57,7 +57,7 @@ export const state = {
   titleAlts: [],   // 원문 구성이 준 타이틀 후보 (썸네일 카드에서 바꿔 끼우기)
   fileKeys: {},    // 타이틀 → 파일 이름용 핵심어 (원문 구성 또는 저장할 때 AI가 뽑음)
   bodies: [],
-  cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, credit: '' },
+  cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, credit: '', creditMark: true },
   ctaSlot: makeSlot('cta'),
   sizePreset: SIZE_PRESETS[0].id,
   customW: 1080,
@@ -87,6 +87,7 @@ export function loadDraft() {
     state.bodies = (draft.bodies ?? []).map((b) => (typeof b === 'string' ? makeBody(b) : Object.assign(makeBody(b.text ?? '', b.layout, b.schedule, b.credit ?? ''), {
       textPos: ['top', 'middle', 'bottom'].includes(b.textPos) ? b.textPos : 'bottom',
       textStyle: b.textStyle === 'band' ? 'band' : 'shadow',
+      creditMark: b.creditMark !== false,
     })));
     state.sizePreset = draft.sizePreset ?? state.sizePreset;
     state.customW = draft.customW ?? state.customW;
@@ -105,6 +106,7 @@ export function loadDraft() {
     state.hashtags = draft.hashtags ?? '';
     state.cover.layout = COVER_LAYOUTS.some((l) => l.id === draft.coverLayout) ? draft.coverLayout : COVER_LAYOUTS[0].id;
     state.cover.credit = draft.coverCredit ?? '';
+    state.cover.creditMark = draft.coverCreditMark !== false;
   }
   if (!state.bodies.length) {
     state.bodies = Array.from({ length: DEFAULT_BODY_COUNT }, () => makeBody());
@@ -127,7 +129,7 @@ export function draftData() {
     titleAlts: state.titleAlts,
     fileKeys: state.fileKeys,
     bodies: state.bodies.map((b) => ({
-      text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit, textPos: b.textPos, textStyle: b.textStyle,
+      text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit, creditMark: b.creditMark, textPos: b.textPos, textStyle: b.textStyle,
     })),
     sizePreset: state.sizePreset,
     customW: state.customW,
@@ -137,6 +139,7 @@ export function draftData() {
     hashtags: state.hashtags,
     coverLayout: state.cover.layout,
     coverCredit: state.cover.credit,
+    coverCreditMark: state.cover.creditMark,
   };
 }
 
@@ -162,12 +165,12 @@ export function slides() {
   const total = state.bodies.length + 2;
   return [
     {
-      kind: 'cover', slot: state.cover, label: '#1 썸네일', layout: state.cover.layout, credit: state.cover.credit,
+      kind: 'cover', slot: state.cover, label: '#1 썸네일', layout: state.cover.layout, credit: state.cover.credit, creditMark: state.cover.creditMark,
       title: state.title, image: state.cover.image, focus: state.cover.focus,
     },
     ...state.bodies.map((b, i) => ({
       kind: 'body', slot: b, label: `#${i + 2} ${layoutById(b.layout).label}`, layout: b.layout,
-      text: b.text, credit: b.credit, schedule: b.schedule, image: b.image, focus: b.focus, index: i + 2, total,
+      text: b.text, credit: b.credit, creditMark: b.creditMark, schedule: b.schedule, image: b.image, focus: b.focus, index: i + 2, total,
       textPos: b.textPos ?? 'bottom', textStyle: b.textStyle ?? 'shadow',
     })),
     {
