@@ -219,3 +219,10 @@ python tools/bump_version.py
 
 - 이벤트(event) 본문 형식 → 위 "본문 장 형식" 방식으로 추가
 - 생성 이미지 보관(IndexedDB), 팀 공용 키용 Cloudflare Worker 프록시
+
+## 보안 · 라이선스
+
+- **보안 정책(CSP):** `index.html` 의 보안 정책으로 스크립트는 이 사이트와 고정된 CDN(cdnjs, jsDelivr)에서만 실행되고, 데이터 전송은 OpenAI(`api.openai.com`)로만 허용됩니다. 새 외부 주소(폰트 CDN 등)를 쓰려면 이 정책에 추가해야 합니다.
+- **위변조 검사(SRI):** CDN에서 불러오는 JSZip, mp4-muxer 는 파일 해시를 고정해 두어, 내용이 바뀌면 브라우저가 실행하지 않습니다. 버전을 올릴 때는 해시도 새로 계산해야 합니다.
+- **API 키:** 이 브라우저에만 저장됩니다. 이 앱 전용 OpenAI 프로젝트 키를 만들고 월 사용 한도를 걸어두는 것을 권장합니다.
+- **라이선스:** Copyright (c) 2026 IL HUH. All rights reserved. 자세한 내용은 `LICENSE` 를 보세요.
