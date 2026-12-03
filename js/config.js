@@ -253,7 +253,6 @@ export const VOICE_STYLES = [
   { id: 'docu', label: '진지한 다큐멘터리', text: '진지하고 묵직한 다큐멘터리 내레이션 톤, 차분하고 낮게' },
   { id: 'snappy', label: '빠르고 경쾌한 릴스', text: '빠르고 경쾌한 숏폼 릴스 톤, 리듬감 있게 통통 튀게' },
 ];
-export const VOICE_STYLE_DEFAULT = VOICE_STYLES[0].text;
 export const VOICE_SAMPLE_TEXT = '안녕하세요, 카드뉴스 공장입니다. 오늘의 추천 책을 소개해 드릴게요.';
 
 // AI 이미지 그림체 프리셋 (설정에서 고름). 첫 번째가 기본 = 예전 BRAND.imageStyle
