@@ -472,3 +472,4 @@ button.reels-open { border-color: var(--accent); color: var(--accent); }
 /* 썸네일 타이틀 후보 드롭다운 (상단 막대) */
 .title-select { width: auto; max-width: 112px; min-width: 0; padding: 4px 8px; font-size: 12px; font-weight: 600; border-color: var(--accent); color: var(--accent); }
 .card-tools .title-select { -webkit-user-select: auto; user-select: auto; }
+.effort-note { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.4; }
