@@ -392,6 +392,12 @@ button.fmt-btn svg { width: 14px; height: 14px; }
 .logo-row small { flex-basis: 100%; color: var(--muted); font-weight: 400; }
 .credit-row { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
 .credit-row input { flex: 1; min-width: 0; padding: 6px 9px; font-size: 13px; }
+/* 출처 칸 맨 앞의 연한 ⓒ (백스페이스로 끄기, 칸을 비우면 다시 켜짐) */
+.credit-field { position: relative; flex: 1; min-width: 0; display: flex; }
+.credit-field .credit-input { padding-left: 24px; }
+.credit-mark { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--muted); opacity: 0.6; font-size: 13px; font-weight: 600; pointer-events: none; }
+.credit-field.no-mark .credit-mark { display: none; }
+.credit-field.no-mark .credit-input { padding-left: 9px; }
 .align-row small.muted { font-weight: 500; font-size: 11px; color: var(--muted); }
 /* 글자를 고치는 동안에는 삭제(✕) 버튼을 숨겨서 꾸밈 버튼 자리를 확보 */
 .slide-card.editing .card-tools [data-act="remove"] { display: none; }

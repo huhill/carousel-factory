@@ -3,11 +3,11 @@
 //  - 상태가 바뀌면 입력이 1초 멈추면 한 단계로 기록 → 타이핑·끌기는 묶여서 한 단계
 //  - 이미지는 다시 만들지 않고 메모리에 있는 것을 그대로 다시 씀 (비용 없음). 새로고침하면 기록은 사라짐
 
-import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261203155247';
-import { scheduleRender } from './app-cards.js?v=20261203155247';
-import { renderCaption } from './app-compose.js?v=20261203155247';
-import { updateActions } from './app-generate.js?v=20261203155247';
-import { notify } from './app-ui.js?v=20261203155247';
+import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261203174151';
+import { scheduleRender } from './app-cards.js?v=20261203174151';
+import { renderCaption } from './app-compose.js?v=20261203174151';
+import { updateActions } from './app-generate.js?v=20261203174151';
+import { notify } from './app-ui.js?v=20261203174151';
 
 const LIMIT = 30;
 const WAIT = 1000; // 입력이 이만큼 멈추면 한 단계로 기록
@@ -38,10 +38,10 @@ function snapshot() {
     ctaAccount: state.ctaAccount,
     caption: state.caption,
     hashtags: state.hashtags,
-    cover: { layout: state.cover.layout, credit: state.cover.credit, ...slotPart(state.cover) },
+    cover: { layout: state.cover.layout, credit: state.cover.credit, creditMark: state.cover.creditMark, ...slotPart(state.cover) },
     ctaSlot: { layout: state.ctaLayout, ...slotPart(state.ctaSlot) },
     bodies: state.bodies.map((b) => ({
-      id: b.id, text: b.text, layout: b.layout, credit: b.credit, textPos: b.textPos, textStyle: b.textStyle,
+      id: b.id, text: b.text, layout: b.layout, credit: b.credit, creditMark: b.creditMark, textPos: b.textPos, textStyle: b.textStyle,
       schedule: b.schedule ? JSON.parse(JSON.stringify(b.schedule)) : b.schedule,
       ...slotPart(b),
     })),
@@ -67,6 +67,7 @@ function restore(snap) {
   state.hashtags = snap.hashtags;
   state.cover.layout = snap.cover.layout;
   state.cover.credit = snap.cover.credit;
+  state.cover.creditMark = snap.cover.creditMark !== false;
   applySlot(state.cover, snap.cover);
   state.ctaLayout = snap.ctaSlot.layout;
   applySlot(state.ctaSlot, snap.ctaSlot);
@@ -76,6 +77,7 @@ function restore(snap) {
     b.text = sb.text;
     b.layout = sb.layout;
     b.credit = sb.credit;
+    b.creditMark = sb.creditMark !== false;
     b.textPos = sb.textPos ?? 'bottom';
     b.textStyle = sb.textStyle ?? 'shadow';
     b.schedule = sb.schedule ? JSON.parse(JSON.stringify(sb.schedule)) : sb.schedule;

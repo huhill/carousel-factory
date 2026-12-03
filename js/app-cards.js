@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261203155247';
-import { formatKrw, formatUsd } from './pricing.js?v=20261203155247';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203155247';
-import { loadGlyphs } from './fonts.js?v=20261203155247';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261203174151';
+import { formatKrw, formatUsd } from './pricing.js?v=20261203174151';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203174151';
+import { loadGlyphs } from './fonts.js?v=20261203174151';
 import {
   touched,
   $,
@@ -23,15 +23,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261203155247';
-import { changed, notify } from './app-ui.js?v=20261203155247';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203155247';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261203155247';
-import { clearLogo, setLogo } from './app-logo.js?v=20261203155247';
-import { drawStickers } from './stickers.js?v=20261203155247';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203155247';
-import { generate, updateActions } from './app-generate.js?v=20261203155247';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261203155247';
+} from './app-state.js?v=20261203174151';
+import { changed, notify } from './app-ui.js?v=20261203174151';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203174151';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261203174151';
+import { clearLogo, setLogo } from './app-logo.js?v=20261203174151';
+import { drawStickers } from './stickers.js?v=20261203174151';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203174151';
+import { generate, updateActions } from './app-generate.js?v=20261203174151';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261203174151';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -103,7 +103,10 @@ export function createCard(slot) {
       <span class="usage" hidden></span>
       <label class="credit-row" hidden>
         <span>출처</span>
-        <input class="credit-input" maxlength="60" spellcheck="false" placeholder="비워두면 표시 안 함 · ⓒ는 자동">
+        <span class="credit-field">
+          <span class="credit-mark" aria-hidden="true">ⓒ</span>
+          <input class="credit-input" maxlength="60" spellcheck="false" placeholder="비워두면 표시 안 함">
+        </span>
       </label>
       <div class="logo-row" hidden>
         <span>로고</span>
@@ -146,6 +149,7 @@ export function createCard(slot) {
     titleSel: root.querySelector('.title-select'),
     creditRow: root.querySelector('.credit-row'),
     creditInput: root.querySelector('.credit-input'),
+    creditField: root.querySelector('.credit-field'),
     zoomRow: root.querySelector('.zoom-row'),
     zoomInput: root.querySelector('.zoom-row input'),
     zoomOut: root.querySelector('.zoom-row output'),
@@ -201,6 +205,17 @@ export function createCard(slot) {
   card.remove.addEventListener('click', () => removeBody(slot));
   card.creditInput.addEventListener('input', () => {
     slot.credit = card.creditInput.value;
+    // 칸을 비우면 ⓒ는 다시 자동으로 붙음
+    if (!slot.credit.trim()) slot.creditMark = true;
+    changed();
+  });
+  // 맨 앞에서 백스페이스 → 이 장의 출처에서 ⓒ 빼기
+  card.creditInput.addEventListener('keydown', (e) => {
+    const el = card.creditInput;
+    if (e.key !== 'Backspace' || slot.creditMark === false) return;
+    if (el.selectionStart !== 0 || el.selectionEnd !== 0) return;
+    e.preventDefault();
+    slot.creditMark = false;
     changed();
   });
   card.logoInput.addEventListener('change', () => {
@@ -608,6 +623,7 @@ export function updateCard(card, slide) {
   if (slide.kind === 'cta' && document.activeElement !== card.accountInput) card.accountInput.value = state.ctaAccount ?? '';
   card.logoClear.hidden = !state.logo;
   if (creditable && document.activeElement !== card.creditInput) card.creditInput.value = slot.credit ?? '';
+  card.creditField.classList.toggle('no-mark', slot.creditMark === false);
   const limit = isBody ? layoutById(slide.layout).limit : null;
   card.counter.hidden = !limit;
   if (limit) {

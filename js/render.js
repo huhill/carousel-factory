@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203155247';
-import { fontStack } from './fonts.js?v=20261203155247';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203174151';
+import { fontStack } from './fonts.js?v=20261203174151';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -38,6 +38,7 @@ export function renderSlide(canvas, slide, opts) {
   markReveal = Number.isFinite(opts.markReveal) || typeof opts.markReveal === 'function' ? opts.markReveal : null;
   markCount = 0;
   markTexts = [];
+  creditMark = slide.creditMark !== false;
   beforeText = typeof opts.beforeText === 'function' ? opts.beforeText : null;
   C = { ...BRAND.colors, ...(opts.colors ?? {}) };
   align = { title: 'left', body: 'left', cta: 'center', credit: 'left', ...(opts.align ?? {}) };
@@ -832,11 +833,14 @@ function wrapLines(ctx, text, maxWidth) {
 // ── 출처 표기 ────────────────────────────────
 
 /** 출처 문구: 비어 있으면 null, 있으면 앞에 ⓒ (이미 ⓒ/© 로 시작하면 그대로) */
-export function creditLabel(raw) {
+export function creditLabel(raw, mark = creditMark) {
   const text = (raw ?? '').trim();
   if (!text) return null;
+  if (!mark) return text; // 출처 칸에서 ⓒ를 지운 장
   return /^[ⓒ©]/.test(text) ? text : `ⓒ${text}`;
 }
+/** 이번에 그리는 장의 출처에 ⓒ를 붙일지 (출처 칸에서 백스페이스로 끌 수 있음) */
+let creditMark = true;
 
 /**
  * 출처를 정해진 높이(글자 아래 끝 = bottom)에 그림. 폰트는 Noto Sans KR Bold 고정.
