@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203103855';
-import { fontStack } from './fonts.js?v=20261203103855';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203105052';
+import { fontStack } from './fonts.js?v=20261203105052';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -38,9 +38,11 @@ export function renderSlide(canvas, slide, opts) {
   markReveal = Number.isFinite(opts.markReveal) || typeof opts.markReveal === 'function' ? opts.markReveal : null;
   markCount = 0;
   markTexts = [];
+  beforeText = typeof opts.beforeText === 'function' ? opts.beforeText : null;
   C = { ...BRAND.colors, ...(opts.colors ?? {}) };
   align = { title: 'left', body: 'left', cta: 'center', credit: 'left', ...(opts.align ?? {}) };
   const result = drawSlide(canvas, slide, opts);
+  textLayer(canvas.getContext('2d')); // 글자가 하나도 없던 장이면 여기서
   // imageFrame: 이미지가 그려진 영역 (끌어서 위치 맞추기용)
   // textBoxes : 글자가 그려진 영역과 글꼴 정보 (카드 위에서 바로 수정하기용)
   // markCount: 형광펜 덩어리 수 (릴스에서 칠하는 애니메이션 시간 계산용)
@@ -54,6 +56,16 @@ export function renderSlide(canvas, slide, opts) {
  */
 let markReveal = null;
 let markCount = 0;
+/** 글자를 그리기 직전에 한 번 부르는 함수 (배경·사진 위, 글자 아래에 스티커를 그림) */
+let beforeText = null;
+function textLayer(ctx) {
+  if (!beforeText) return;
+  const fn = beforeText;
+  beforeText = null;
+  ctx.save();
+  fn(ctx);
+  ctx.restore();
+}
 /** 그려진 순서대로 형광펜 덩어리의 글자 (릴스에서 음성과 맞출 때 씀) */
 let markTexts = [];
 
@@ -77,6 +89,7 @@ const alignLeft = (a, m, w, itemW) => (a === 'center' ? m + (w - itemW) / 2 : a 
 
 /** 페이지 번호 "02 / 07" 을 정렬에 맞춰 그림 */
 function drawPageNumber(ctx, font, { index, total, m, w, y, size, subColor, a }) {
+  textLayer(ctx);
   const num = pad(index);
   const rest = ` / ${pad(total)}`;
   setFont(ctx, font, font.weights.bold, size, 0);
@@ -156,6 +169,7 @@ function drawCover(ctx, W, H, s, fonts, { title, credit, image, focus }) {
   const lineH = fit.size * 1.28;
   const top = H - m - tallBottom(W, H, s) - fit.lines.length * lineH;
 
+  textLayer(ctx);
   ctx.fillStyle = C.accent;
   ctx.fillRect(alignLeft(align.title, m, W - m * 2, 72 * s), top - 44 * s, 72 * s, 10 * s);
 
@@ -191,6 +205,7 @@ function fitCoverTitle(ctx, fonts, title, { maxWidth, maxHeight = Infinity, maxL
 
 /** 강조 막대 + 제목 글자 (편집 영역 등록 포함). top = 첫 줄 위 끝 */
 function paintCoverTitle(ctx, fonts, fit, { title, m, w, top, lineH, color, s, bg = null }) {
+  textLayer(ctx);
   const font = fonts.title;
   const empty = !title.trim();
   // 강조 막대가 바탕(띠·박스·색면)과 비슷한 색이면 묻히므로 제목 글자색으로 대신 그림
@@ -463,6 +478,7 @@ function drawSchedule(ctx, W, H, s, fonts, { schedule: sc }) {
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = sc.bandColor;
   ctx.fillRect(0, 0, bandW, H);
+  textLayer(ctx);
 
   const rows = sc.rows.filter((r) => r.label.trim() || r.value.trim());
   const captions = sc.captions.split('\n').map((t) => t.trim()).filter(Boolean);
@@ -747,6 +763,7 @@ export function creditLabel(raw) {
  * 글자색은 그 자리에 이미 그려진 픽셀(사진·배경)의 평균 밝기를 읽어 검정/흰색 자동.
  */
 function drawCredit(ctx, W, s, raw, { bottom, m }) {
+  textLayer(ctx);
   const label = creditLabel(raw);
   if (!label) return;
   const maxW = W - m * 2;
@@ -922,6 +939,7 @@ function fitText(ctx, text, { font, weight, maxWidth, maxHeight = Infinity, maxL
  * 그 위 글자 색은 띠 색과의 대비를 계산해 검정/흰색 중 잘 보이는 쪽으로 자동 선택.
  */
 function drawLines(ctx, fit, x, top, lineH, align) {
+  textLayer(ctx);
   const { style } = fit;
   const baseColor = ctx.fillStyle;
   const markText = contrastText(C.mark);

@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261203103855';
-import { formatKrw, formatUsd } from './pricing.js?v=20261203103855';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203103855';
-import { loadGlyphs } from './fonts.js?v=20261203103855';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261203105052';
+import { formatKrw, formatUsd } from './pricing.js?v=20261203105052';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203105052';
+import { loadGlyphs } from './fonts.js?v=20261203105052';
 import {
   touched,
   $,
@@ -23,15 +23,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261203103855';
-import { changed, notify } from './app-ui.js?v=20261203103855';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203103855';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261203103855';
-import { clearLogo, setLogo } from './app-logo.js?v=20261203103855';
-import { drawStickers } from './stickers.js?v=20261203103855';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203103855';
-import { generate, updateActions } from './app-generate.js?v=20261203103855';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203103855';
+} from './app-state.js?v=20261203105052';
+import { changed, notify } from './app-ui.js?v=20261203105052';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203105052';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261203105052';
+import { clearLogo, setLogo } from './app-logo.js?v=20261203105052';
+import { drawStickers } from './stickers.js?v=20261203105052';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203105052';
+import { generate, updateActions } from './app-generate.js?v=20261203105052';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203105052';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -112,11 +112,10 @@ export function createCard(slot) {
         <input class="account-input" maxlength="40" spellcheck="false" placeholder="계정 이름 (로고 아래, 비우면 표시 안 함)">
         <small>로고는 정사각형 가운데로 잘라 동그랗게 들어갑니다</small>
       </div>
-      <label class="sticker-row" hidden>
-        <span>스티커 효과</span>
-        <select class="sticker-effect" aria-label="릴스에서 스티커가 붙는 효과"></select>
-        <small>릴스에서 붙는 모양</small>
-      </label>
+      <div class="sticker-row" hidden>
+        <label title="릴스에서 스티커가 붙는 모양"><span>효과</span><select class="sticker-effect" aria-label="릴스에서 스티커가 붙는 효과"></select></label>
+        <label><span>배치</span><select class="sticker-layer" aria-label="스티커 배치 (글자 앞·뒤)"></select></label>
+      </div>
       <label class="zoom-row" hidden>
         <span>크기</span>
         <input type="range" min="${Math.round(ZOOM_MIN * 100)}" max="${Math.round(ZOOM_MAX * 100)}" step="5" value="100" aria-label="사진 크기">
@@ -160,6 +159,7 @@ export function createCard(slot) {
     bookHint: root.querySelector('.book-hint'),
     stickerRow: root.querySelector('.sticker-row'),
     stickerEffect: root.querySelector('.sticker-effect'),
+    stickerLayer: root.querySelector('.sticker-layer'),
     stickerInput: root.querySelector('[data-act="sticker"] input'),
     clear: root.querySelector('[data-act="clear"]'),
     adjust: root.querySelector('[data-act="adjust"]'),
@@ -499,10 +499,12 @@ export function renderNow() {
 export function drawCard(card, slide, width, height, fonts) {
   const result = renderSlide(card.canvas, slide, {
     width, height, logo: state.logo, bodyImages: usesImage(slide), fonts, hideField: card.editing,
+    beforeText: (ctx) => drawStickers(ctx, slide.slot.stickers, ctx.canvas.width, ctx.canvas.height, null, 'back'),
     align: state.settings.align,
     colors: effectiveColors(),
   });
-  drawStickers(card.canvas.getContext('2d'), slide.slot.stickers, card.canvas.width, card.canvas.height);
+  // 글자 앞 스티커는 다 그린 뒤 위에 (글자 뒤 스티커는 renderSlide 의 beforeText 에서)
+  drawStickers(card.canvas.getContext('2d'), slide.slot.stickers, card.canvas.width, card.canvas.height, null, 'front');
   card.textBoxes = result.textBoxes ?? [];
   slide.slot.overflow = result.overflow;
   card.imageFrame = slide.slot.image && usesImage(slide) ? result.imageFrame : null;

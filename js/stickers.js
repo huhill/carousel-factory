@@ -10,10 +10,11 @@ export const stickerSize = (st, W) => {
   return { w, h: w * (st.image.naturalHeight / st.image.naturalWidth || 1) };
 };
 
-/** 스티커들을 순서대로(뒤 → 앞) 그림 */
-export function drawStickers(ctx, stickers, W, H, animFor = null) {
+/** 스티커들을 순서대로(뒤 → 앞) 그림. layer 를 주면 그 층의 스티커만 */
+export function drawStickers(ctx, stickers, W, H, animFor = null, layer = null) {
   if (!stickers?.length) return;
   stickers.forEach((st, i) => {
+    if (layer && layerOf(st) !== layer) return;
     const a = animFor ? animFor(i) : null;
     if (a && a.alpha <= 0) return;
     const { w, h } = stickerSize(st, W);
@@ -33,8 +34,10 @@ export function drawStickers(ctx, stickers, W, H, animFor = null) {
 
 /** 카드 좌표(px)의 점이 닿는 맨 위 스티커 */
 export function hitSticker(stickers, pt, W, H) {
-  for (let i = (stickers?.length ?? 0) - 1; i >= 0; i--) {
-    const st = stickers[i];
+  const list = stickers ?? [];
+  // 위에 그려지는 것부터: 글자 앞 스티커(뒤에서부터) → 글자 뒤 스티커(뒤에서부터)
+  const order = [...list.filter((st) => layerOf(st) === 'front').reverse(), ...list.filter((st) => layerOf(st) === 'back').reverse()];
+  for (const st of order) {
     const { w, h } = stickerSize(st, W);
     const dx = pt.x - st.x * W;
     const dy = pt.y - st.y * H;
@@ -50,12 +53,20 @@ export function hitSticker(stickers, pt, W, H) {
 // ── 릴스에서 스티커가 붙는 효과 ──────────────────
 
 export const STICKER_EFFECTS = [
-  { id: 'slap', label: '착 · 손으로 붙이기' },
-  { id: 'pop', label: '뿅 · 튀어나오기' },
-  { id: 'drop', label: '툭 · 위에서 떨어지기' },
-  { id: 'fade', label: '페이드 · 서서히' },
-  { id: 'none', label: '없음 · 처음부터 붙어 있음' },
+  { id: 'slap', label: '붙이기' },
+  { id: 'pop', label: '튀어나오기' },
+  { id: 'drop', label: '떨어지기' },
+  { id: 'fade', label: '서서히' },
+  { id: 'none', label: '없음' },
 ];
+/** 스티커 배치: 글자 앞(위) / 글자 뒤(배경·사진 위, 글자 아래) */
+export const STICKER_LAYERS = [
+  { id: 'front', label: '글자 앞' },
+  { id: 'back', label: '글자 뒤' },
+];
+/** 새 스티커의 기본 배치: 썸네일은 제목이 보이도록 글자 뒤, 나머지는 글자 앞 */
+export const defaultLayer = (slotId) => (slotId === 'cover' ? 'back' : 'front');
+const layerOf = (st) => (st.layer === 'back' ? 'back' : 'front');
 export const DEFAULT_EFFECT = 'slap';
 export const STICKER_TIME = 0.45; // 스티커 하나가 붙는 시간(초)
 

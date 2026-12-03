@@ -3,10 +3,10 @@
 //  - 스티커를 누르면 선택: 끌어서 이동, 오른쪽 아래 손잡이로 크기, 위쪽 ↻ 손잡이로 회전, ✕ 로 삭제 (Delete 키도 가능)
 //  - 사진처럼 메모리에만 있음 (새로고침하면 사라짐). PNG·ZIP·릴스에 함께 들어감
 
-import { DEFAULT_EFFECT, hitSticker, STICKER_EFFECTS, stickerSize } from './stickers.js?v=20261203103855';
-import { loadImage } from './render.js?v=20261203103855';
-import { touched } from './app-state.js?v=20261203103855';
-import { notify } from './app-ui.js?v=20261203103855';
+import { DEFAULT_EFFECT, defaultLayer, hitSticker, STICKER_EFFECTS, STICKER_LAYERS, stickerSize } from './stickers.js?v=20261203105052';
+import { loadImage } from './render.js?v=20261203105052';
+import { touched } from './app-state.js?v=20261203105052';
+import { notify } from './app-ui.js?v=20261203105052';
 
 const MAX_SIDE = 1024;
 let uid = 0;
@@ -35,7 +35,7 @@ export async function addStickers(card, slot, files, rerender) {
   for (const [i, file] of list.entries()) {
     try {
       const image = await readSticker(file);
-      const st = { id: `st-${++uid}`, image, x: 0.5 + i * 0.04, y: 0.5 + i * 0.04, w: 0.35, rot: 0, effect: DEFAULT_EFFECT };
+      const st = { id: `st-${++uid}`, image, x: 0.5 + i * 0.04, y: 0.5 + i * 0.04, w: 0.35, rot: 0, effect: DEFAULT_EFFECT, layer: defaultLayer(slot.id) };
       slot.stickers.push(st);
       select(card, slot, st.id);
     } catch {
@@ -62,6 +62,7 @@ export function positionStickerBox(card, slot) {
   card.stickerRow.hidden = !st;
   if (!st) { box.hidden = true; return; }
   if (document.activeElement !== card.stickerEffect) card.stickerEffect.value = st.effect ?? DEFAULT_EFFECT;
+  if (document.activeElement !== card.stickerLayer) card.stickerLayer.value = st.layer === 'back' ? 'back' : 'front';
   const W = card.canvas.width;
   const H = card.canvas.height;
   const { w, h } = stickerSize(st, W);
@@ -97,6 +98,14 @@ export function initCardStickers(card, slot, rerender) {
     const st = current(slot);
     if (!st) return;
     st.effect = card.stickerEffect.value;
+    touched();
+  });
+  card.stickerLayer.innerHTML = STICKER_LAYERS.map((o) => `<option value="${o.id}">${o.label}</option>`).join('');
+  card.stickerLayer.addEventListener('change', () => {
+    const st = current(slot);
+    if (!st) return;
+    st.layer = card.stickerLayer.value;
+    rerender();
     touched();
   });
   card.stickerInput.addEventListener('change', () => {
@@ -167,8 +176,10 @@ export function initCardStickers(card, slot, rerender) {
   // 카드에서 스티커를 누르면 선택 (마우스는 바로 끌기까지). 사진 이동·글자 수정보다 먼저 처리
   let swallowClick = false;
   canvas.addEventListener('pointerdown', (e) => {
-    const st = hitSticker(slot.stickers, toCanvas(e), canvas.width, canvas.height);
+    const pt = toCanvas(e);
+    const st = hitSticker(slot.stickers, pt, canvas.width, canvas.height);
     if (!st) return;
+    if (st.layer === 'back' && card.textBoxes?.some((b) => pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h && b.field !== 'schedule')) return;
     e.stopImmediatePropagation();
     swallowClick = true;
     select(card, slot, st.id);
