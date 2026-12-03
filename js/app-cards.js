@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261203093309';
-import { formatKrw, formatUsd } from './pricing.js?v=20261203093309';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203093309';
-import { loadGlyphs } from './fonts.js?v=20261203093309';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261203102137';
+import { formatKrw, formatUsd } from './pricing.js?v=20261203102137';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203102137';
+import { loadGlyphs } from './fonts.js?v=20261203102137';
 import {
   touched,
   $,
@@ -23,15 +23,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261203093309';
-import { changed, notify } from './app-ui.js?v=20261203093309';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203093309';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261203093309';
-import { clearLogo, setLogo } from './app-logo.js?v=20261203093309';
-import { drawStickers } from './stickers.js?v=20261203093309';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203093309';
-import { generate, updateActions } from './app-generate.js?v=20261203093309';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203093309';
+} from './app-state.js?v=20261203102137';
+import { changed, notify } from './app-ui.js?v=20261203102137';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203102137';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261203102137';
+import { clearLogo, setLogo } from './app-logo.js?v=20261203102137';
+import { drawStickers } from './stickers.js?v=20261203102137';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203102137';
+import { generate, updateActions } from './app-generate.js?v=20261203102137';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203102137';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -70,7 +70,7 @@ export function createCard(slot) {
         <svg viewBox="0 0 12 16" width="10" height="14" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.4"/><circle cx="9" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="9" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="9" cy="13" r="1.4"/></g></svg>
         <span class="label"></span>
       </span>
-      <span class="base-badge" hidden>톤 기준</span>
+      <select class="title-select" aria-label="타이틀 후보" hidden></select>
       <select class="layout-select" aria-label="형식" hidden>
         ${(slot.id === 'cover' ? COVER_LAYOUTS : slot.id === 'cta' ? CTA_LAYOUTS : SLIDE_LAYOUTS).map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
       </select>
@@ -101,10 +101,6 @@ export function createCard(slot) {
     <div class="slide-meta">
       <span class="msg" hidden></span>
       <span class="usage" hidden></span>
-      <div class="title-alts" hidden>
-        <span>타이틀 후보</span>
-        <div class="title-alt-list"></div>
-      </div>
       <label class="credit-row" hidden>
         <span>출처</span>
         <input class="credit-input" maxlength="60" spellcheck="false" placeholder="비워두면 표시 안 함 · ⓒ는 자동">
@@ -146,8 +142,7 @@ export function createCard(slot) {
     label: root.querySelector('.label'),
     msg: root.querySelector('.msg'),
     usage: root.querySelector('.usage'),
-    titleAlts: root.querySelector('.title-alts'),
-    titleAltList: root.querySelector('.title-alt-list'),
+    titleSel: root.querySelector('.title-select'),
     creditRow: root.querySelector('.credit-row'),
     creditInput: root.querySelector('.credit-input'),
     zoomRow: root.querySelector('.zoom-row'),
@@ -178,7 +173,6 @@ export function createCard(slot) {
     handle: root.querySelector('.drag-handle'),
     remove: root.querySelector('[data-act="remove"]'),
     save: root.querySelector('[data-act="save"]'),
-    baseBadge: root.querySelector('.base-badge'),
   };
   const slideOf = () => slides().find((s) => s.slot.id === slot.id);
   initCardStickers(card, slot, () => renderCardSoon(slot.id));
@@ -514,23 +508,26 @@ export function drawCard(card, slide, width, height, fonts) {
   card.imageFrame = slide.slot.image && usesImage(slide) ? result.imageFrame : null;
 }
 
-/** 썸네일 카드: 원문 구성이 준 타이틀 후보를 눌러서 바꿔 끼우기 */
+/** 썸네일 카드: 원문 구성이 준 타이틀 후보를 상단 드롭다운에서 골라 바꿔 끼우기 */
 function renderTitleAlts(card, isCover) {
   const alts = isCover ? state.titleAlts ?? [] : [];
-  card.titleAlts.hidden = alts.length < 2;
+  card.titleSel.hidden = alts.length < 2;
   if (alts.length < 2) return;
   const key = JSON.stringify([alts, state.title]);
   if (card.titleAltsKey === key) return;
   card.titleAltsKey = key;
-  card.titleAltList.replaceChildren(...alts.map((t) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = `ghost icon title-alt${t === state.title ? ' on' : ''}`;
-    b.textContent = t.replace(/\n/g, ' ');
-    b.title = t === state.title ? '지금 쓰는 타이틀' : '이 타이틀로 바꾸기';
-    b.addEventListener('click', () => { state.title = t; changed(); });
-    return b;
-  }));
+  const one = (t) => t.replace(/\n/g, ' ');
+  card.titleSel.innerHTML = `<option value="">타이틀 후보 ${alts.length}</option>`
+    + alts.map((t, k) => `<option value="${k}">${t === state.title ? '✓ ' : '   '}${one(t).replace(/</g, '&lt;')}</option>`).join('');
+  card.titleSel.value = '';
+  if (!card.titleSel.dataset.wired) {
+    card.titleSel.dataset.wired = '1';
+    card.titleSel.addEventListener('change', () => {
+      const t = (state.titleAlts ?? [])[Number(card.titleSel.value)];
+      card.titleSel.value = '';
+      if (t != null && card.titleSel.selectedIndex !== -1) { state.title = t; changed(); }
+    });
+  }
 }
 
 /** 사진 위치를 끄는 동안에는 그 카드만 다시 그림 */
@@ -610,8 +607,9 @@ export function updateCard(card, slide) {
   card.clear.hidden = !holdable || !uploaded;
   const base = toneBase();
   const isBase = Boolean(base && base.slot === slot);
-  card.baseBadge.hidden = !isBase;
-  card.baseBadge.textContent = isBase && base.manual ? '톤 기준 · 직접 지정' : '톤 기준';
+  // 톤 기준 카드는 테두리에 이름표 (CSS 가 data-base 를 표시)
+  if (isBase) card.root.dataset.base = base.manual ? '톤 기준 · 직접 지정' : '톤 기준';
+  else delete card.root.dataset.base;
   card.clear.disabled = loading;
   const f = card.imageFrame;
   const canAdjust = Boolean(slot.image && f) && !loading;

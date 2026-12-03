@@ -7,13 +7,13 @@
 //  - 스티커: 장이 자리 잡으면 스티커가 0.2초 간격으로 하나씩 붙고(착·뿅·툭·페이드), 그다음 형광펜이 칠해짐
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261203093309';
-import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261203093309';
-import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261203093309';
-import { renderSlide } from './render.js?v=20261203093309';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261203093309';
-import { notify } from './app-ui.js?v=20261203093309';
-import { downloadBlob } from './app-export.js?v=20261203093309';
+import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261203102137';
+import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261203102137';
+import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261203102137';
+import { renderSlide } from './render.js?v=20261203102137';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261203102137';
+import { notify } from './app-ui.js?v=20261203102137';
+import { downloadBlob } from './app-export.js?v=20261203102137';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 const W = 1080;
