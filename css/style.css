@@ -103,7 +103,7 @@ button.link { border: 0; padding: 0; background: none; font-size: 12px; font-wei
 .notice.error { background: #fdecea; color: var(--danger); }
 
 .slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
-.slide-card { background: var(--surface); border: 2px solid transparent; border-radius: var(--radius); overflow: hidden; }
+.slide-card { position: relative; background: var(--surface); border: 2px solid transparent; border-radius: var(--radius); overflow: visible; }
 .slide-frame { position: relative; background: #ddd; }
 .slide-frame canvas { display: block; width: 100%; height: auto; }
 .slide-frame .overlay {
@@ -281,9 +281,15 @@ button.compose-open { border-color: var(--sub); color: var(--sub); }
 }
 .tone-strip .chips { display: inline-flex; gap: 4px; }
 .tone-strip .chip { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12); }
-.base-badge {
-  padding: 2px 8px; border-radius: 999px; background: var(--sub); color: #fff;
-  font-size: 11px; font-weight: 700; white-space: nowrap;
+/* 톤 기준 카드: 테두리 + 테두리에 걸친 이름표 */
+.slide-card[data-base] { border-color: var(--sub); }
+.slide-frame[data-base]::before {
+  /* 서류철 옆 인덱스 탭: 카드 왼쪽 테두리 바깥, 사진 윗선에 맞춤 (세로 글씨). 위 메뉴와 겹치지 않게 낮은 층 */
+  content: attr(data-base); position: absolute; right: calc(100% + 2px); top: 0; z-index: 1;
+  width: 18px; padding: 8px 0; box-sizing: border-box; border-radius: 6px 0 0 6px;
+  background: var(--sub); color: #fff; writing-mode: vertical-rl; text-orientation: upright;
+  font-size: 11px; font-weight: 700; line-height: 18px; letter-spacing: -1px; white-space: nowrap;
+  text-align: center; pointer-events: none;
 }
 
 /* 정렬 선택 */
@@ -373,9 +379,11 @@ button.fmt-btn svg { width: 14px; height: 14px; }
 .card-tools .counter { white-space: nowrap; }
 
 /* 출처 입력 */
-.sticker-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
+/* 이미지 강조형: 버튼 줄에 들어가는 작은 드롭다운 (파란 강조) */
+.imgtext-sel { width: auto; min-width: 0; padding: 3px 8px; font-size: 13px; font-weight: 600; border-color: var(--sub); color: var(--sub); }
+.sticker-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; font-weight: 700; }
+.sticker-row label { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .sticker-row select { flex: 1; min-width: 0; }
-.sticker-row small { flex-basis: 100%; color: var(--muted); font-weight: 400; }
 .logo-row.book [data-act="logo"], .logo-row.book [data-act="logo-clear"], .logo-row.book small { display: none !important; }
 .logo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
 .logo-row .account-input { flex-basis: 100%; min-width: 0; padding: 6px 9px; font-size: 13px; }
@@ -462,3 +470,8 @@ button.reels-open { border-color: var(--accent); color: var(--accent); }
   font-size: 13px; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 .book-hint small { font-size: 11px; font-weight: 500; opacity: 0.85; }
+
+/* 썸네일 타이틀 후보 드롭다운 (상단 막대) */
+.title-select { width: auto; max-width: 112px; min-width: 0; padding: 4px 8px; font-size: 12px; font-weight: 600; border-color: var(--accent); color: var(--accent); }
+.card-tools .title-select { -webkit-user-select: auto; user-select: auto; }
+.effort-note { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.4; }

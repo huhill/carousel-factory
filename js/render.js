@@ -1,8 +1,8 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203092553';
-import { fontStack } from './fonts.js?v=20261203092553';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261203141652';
+import { fontStack } from './fonts.js?v=20261203141652';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -38,9 +38,11 @@ export function renderSlide(canvas, slide, opts) {
   markReveal = Number.isFinite(opts.markReveal) || typeof opts.markReveal === 'function' ? opts.markReveal : null;
   markCount = 0;
   markTexts = [];
+  beforeText = typeof opts.beforeText === 'function' ? opts.beforeText : null;
   C = { ...BRAND.colors, ...(opts.colors ?? {}) };
   align = { title: 'left', body: 'left', cta: 'center', credit: 'left', ...(opts.align ?? {}) };
   const result = drawSlide(canvas, slide, opts);
+  textLayer(canvas.getContext('2d')); // 글자가 하나도 없던 장이면 여기서
   // imageFrame: 이미지가 그려진 영역 (끌어서 위치 맞추기용)
   // textBoxes : 글자가 그려진 영역과 글꼴 정보 (카드 위에서 바로 수정하기용)
   // markCount: 형광펜 덩어리 수 (릴스에서 칠하는 애니메이션 시간 계산용)
@@ -54,6 +56,16 @@ export function renderSlide(canvas, slide, opts) {
  */
 let markReveal = null;
 let markCount = 0;
+/** 글자를 그리기 직전에 한 번 부르는 함수 (배경·사진 위, 글자 아래에 스티커를 그림) */
+let beforeText = null;
+function textLayer(ctx) {
+  if (!beforeText) return;
+  const fn = beforeText;
+  beforeText = null;
+  ctx.save();
+  fn(ctx);
+  ctx.restore();
+}
 /** 그려진 순서대로 형광펜 덩어리의 글자 (릴스에서 음성과 맞출 때 씀) */
 let markTexts = [];
 
@@ -77,6 +89,7 @@ const alignLeft = (a, m, w, itemW) => (a === 'center' ? m + (w - itemW) / 2 : a 
 
 /** 페이지 번호 "02 / 07" 을 정렬에 맞춰 그림 */
 function drawPageNumber(ctx, font, { index, total, m, w, y, size, subColor, a }) {
+  textLayer(ctx);
   const num = pad(index);
   const rest = ` / ${pad(total)}`;
   setFont(ctx, font, font.weights.bold, size, 0);
@@ -112,6 +125,9 @@ function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
   if (slide.kind === 'cover') return drawCoverLayout(ctx, width, height, s, fonts, slide);
   if (slide.kind === 'body' && slide.layout === 'schedule') {
     return drawSchedule(ctx, width, height, s, fonts, slide);
+  }
+  if (slide.kind === 'body' && slide.layout === 'image') {
+    return drawImageEmphasis(ctx, width, height, s, fonts, { ...slide, useImage: bodyImages });
   }
   if (slide.kind === 'body' && slide.layout === 'emphasis') {
     return drawEmphasis(ctx, width, height, s, fonts, { ...slide, useImage: bodyImages });
@@ -156,6 +172,7 @@ function drawCover(ctx, W, H, s, fonts, { title, credit, image, focus }) {
   const lineH = fit.size * 1.28;
   const top = H - m - tallBottom(W, H, s) - fit.lines.length * lineH;
 
+  textLayer(ctx);
   ctx.fillStyle = C.accent;
   ctx.fillRect(alignLeft(align.title, m, W - m * 2, 72 * s), top - 44 * s, 72 * s, 10 * s);
 
@@ -191,6 +208,7 @@ function fitCoverTitle(ctx, fonts, title, { maxWidth, maxHeight = Infinity, maxL
 
 /** 강조 막대 + 제목 글자 (편집 영역 등록 포함). top = 첫 줄 위 끝 */
 function paintCoverTitle(ctx, fonts, fit, { title, m, w, top, lineH, color, s, bg = null }) {
+  textLayer(ctx);
   const font = fonts.title;
   const empty = !title.trim();
   // 강조 막대가 바탕(띠·박스·색면)과 비슷한 색이면 묻히므로 제목 글자색으로 대신 그림
@@ -451,6 +469,83 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, credit, image, focus, index, 
 }
 
 /**
+ * 이미지 강조형: 이미지가 카드 전체를 채우고, 글자는 상단·중단·하단 중 한 곳에.
+ *  - 그림자: 흰 글자 + 은은한 그림자
+ *  - 띠: 줄마다 본문 배경색 띠, 글자색은 본문 글자색(대비가 모자라면 자동)
+ * 페이지 번호·출처 위치는 텍스트 강조형과 같음
+ */
+function drawImageEmphasis(ctx, W, H, s, fonts, {
+  text, credit, image, focus, index, total, useImage, textPos = 'bottom', textStyle = 'shadow',
+}) {
+  const font = fonts.body;
+  if (useImage && image) drawImageCover(ctx, image, 0, 0, W, H, focus, true);
+  else if (useImage) drawPlaceholder(ctx, 0, 0, W, H, s, font);
+  else { ctx.fillStyle = C.text; ctx.fillRect(0, 0, W, H); }
+
+  const m = 96 * s;
+  const band = textStyle === 'band';
+  const shadow = (on) => {
+    ctx.shadowColor = on ? 'rgba(0, 0, 0, 0.45)' : 'transparent';
+    ctx.shadowBlur = on ? 18 * s : 0;
+    ctx.shadowOffsetY = on ? 2 * s : 0;
+  };
+
+  // 페이지 번호 (텍스트 강조형과 같은 자리)
+  const pageSize = 30 * s;
+  const pageY = m + pageSize / 2;
+  ctx.save();
+  shadow(true);
+  drawPageNumber(ctx, font, {
+    index, total, m, w: W - m * 2, y: pageY, size: pageSize, subColor: 'rgba(255,255,255,0.8)', a: align.body,
+  });
+  ctx.restore();
+
+  // 본문
+  const empty = !text.trim();
+  const zoneTop = pageY + pageSize / 2 + 48 * s;
+  const zoneBottom = H - CREDIT_STYLE.aboveSlideBottom * s - 70 * s; // 출처 위
+  let fit = fitText(ctx, empty ? PLACEHOLDERS.body : text, {
+    font, weight: font.weights.body, maxWidth: W - m * 2, maxHeight: (zoneBottom - zoneTop) * 0.6,
+    maxLines: 5, size: 54 * s, minSize: 38 * s, tracking: -0.02, lineHeight: 1.55,
+  });
+  const lineH = fit.size * 1.55;
+  const blockH = fit.lines.length * lineH;
+  const y = textPos === 'top' ? zoneTop
+    : textPos === 'middle' ? (H - blockH) / 2
+      : zoneBottom - blockH;
+
+  const textColor = band ? (contrastRatio(C.text, C.bg) >= 4.5 ? C.text : contrastText(C.bg)) : '#FFFFFF';
+  const showText = addTextBox({
+    field: 'text', x: m, y, w: W - m * 2, h: blockH,
+    size: fit.size, lineH, weight: font.weights.body, family: fontStack(font), color: textColor,
+    align: align.body, tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.body,
+  });
+  if (showText) {
+    ctx.save();
+    ctx.globalAlpha = empty ? 0.55 : 1;
+    if (band) {
+      // 줄마다 띠: 본문 전체를 형광펜처럼 칠하되 색은 본문 배경색 (직접 넣은 형광펜은 구분되지 않음)
+      const banded = { ...fit, lines: fit.lines.map((line) => line.map((p) => ({ ...p, mark: true }))) };
+      const keep = C;
+      C = { ...C, mark: C.bg };
+      ctx.fillStyle = textColor;
+      drawLines(ctx, banded, alignX(align.body, m, W - m * 2), y, lineH, align.body);
+      C = keep;
+    } else {
+      shadow(true);
+      ctx.fillStyle = '#FFFFFF';
+      drawLines(ctx, fit, alignX(align.body, m, W - m * 2), y, lineH, align.body);
+    }
+    ctx.restore();
+  }
+  ctx.save();
+  shadow(!band);
+  drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m });
+  ctx.restore();
+  return { overflow: fit.overflow };
+}
+
+/**
  * 일정 공지: 왼쪽 색 띠에 항목(오른쪽 정렬, 흰 글씨), 오른쪽에 일정, 아래에 * 캡션.
  * 일정 칸의 둘째 줄부터는 회색 보조 문구, **굵게** 표시 지원.
  * 모든 줄이 들어갈 때까지 표 전체 글자 크기를 함께 줄입니다(줄바꿈은 입력한 그대로).
@@ -463,6 +558,7 @@ function drawSchedule(ctx, W, H, s, fonts, { schedule: sc }) {
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = sc.bandColor;
   ctx.fillRect(0, 0, bandW, H);
+  textLayer(ctx);
 
   const rows = sc.rows.filter((r) => r.label.trim() || r.value.trim());
   const captions = sc.captions.split('\n').map((t) => t.trim()).filter(Boolean);
@@ -747,6 +843,7 @@ export function creditLabel(raw) {
  * 글자색은 그 자리에 이미 그려진 픽셀(사진·배경)의 평균 밝기를 읽어 검정/흰색 자동.
  */
 function drawCredit(ctx, W, s, raw, { bottom, m }) {
+  textLayer(ctx);
   const label = creditLabel(raw);
   if (!label) return;
   const maxW = W - m * 2;
@@ -922,45 +1019,68 @@ function fitText(ctx, text, { font, weight, maxWidth, maxHeight = Infinity, maxL
  * 그 위 글자 색은 띠 색과의 대비를 계산해 검정/흰색 중 잘 보이는 쪽으로 자동 선택.
  */
 function drawLines(ctx, fit, x, top, lineH, align) {
+  textLayer(ctx);
   const { style } = fit;
   const baseColor = ctx.fillStyle;
   const markText = contrastText(C.mark);
   const padX = style.size * 0.14;
   const barH = style.size * 1.22;
   ctx.textAlign = 'left';
+  // 형광펜 바로 옆에 글자가 띄어쓰기 없이 붙으면(예: "압둘자바도") 그쪽 띠 여백을 절반으로 줄이고
+  // 붙은 글자를 그만큼 띄움 → 띠가 옆 글자를 덮지 않음
+  const tight = padX / 2;
+  const attached = (a, b) => a && b && !/\s$/.test(a.text) && !/^\s/.test(b.text);
   fit.lines.forEach((line, i) => {
-    const total = line.reduce((sum, p) => sum + p.w, 0);
+    // 조각마다 앞에 더 띄울 간격
+    const extra = line.map((p, k) => {
+      const prev = line[k - 1];
+      let e = 0;
+      if (p.mark && prev && !prev.mark && attached(prev, p)) e += tight; // 형광펜 앞에 글자가 붙음
+      if (!p.mark && prev?.mark && attached(prev, p)) e += tight;        // 형광펜 뒤에 글자가 붙음
+      return e;
+    });
+    const total = line.reduce((sum, p, k) => sum + p.w + extra[k], 0);
     const startX = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
     const cy = top + lineH * i + lineH / 2;
+    // 조각마다 글자를 쓰기 시작하는 x
+    const xs = [];
+    let acc = startX;
+    line.forEach((p, k) => { acc += extra[k]; xs.push(acc); acc += p.w; });
 
     // 1) 형광펜 띠 (이어진 조각은 한 덩어리로)
     ctx.fillStyle = C.mark;
-    let cx = startX;
     let runStart = null;
+    let runLeftPad = padX;
     let runText = '';
     const runs = [];       // 덩어리별 칠해진 영역 (릴스 애니메이션 중 글자색 바꿀 범위)
     const runOf = [];      // 조각 → 덩어리 번호
     line.forEach((p, k) => {
-      if (p.mark && runStart === null) runStart = cx;
+      const prev = line[k - 1];
+      if (p.mark && runStart === null) {
+        runStart = xs[k];
+        runLeftPad = prev && !prev.mark && attached(prev, p) ? tight : padX;
+      }
       if (p.mark) { runOf[k] = runs.length; runText += p.text; }
-      cx += p.w;
       const next = line[k + 1];
       if (p.mark && (!next || !next.mark)) {
-        const full = cx - runStart + padX * 2;
+        const end = xs[k] + p.w;
+        const rightPad = next && attached(p, next) ? tight : padX;
+        const full = end - runStart + runLeftPad + rightPad;
         const frac = markReveal === null ? 1
           : Math.min(1, Math.max(0, typeof markReveal === 'function' ? markReveal(markCount) : markReveal - markCount));
         markCount += 1;
         markTexts.push(runText);
         runText = '';
-        runs.push({ x: runStart - padX, w: full * frac });
-        if (frac > 0) ctx.fillRect(runStart - padX, cy - barH / 2, full * frac, barH);
+        runs.push({ x: runStart - runLeftPad, w: full * frac });
+        if (frac > 0) ctx.fillRect(runStart - runLeftPad, cy - barH / 2, full * frac, barH);
         runStart = null;
       }
     });
 
     // 2) 글자
-    cx = startX;
+    let cx;
     line.forEach((p, k) => {
+      cx = xs[k];
       setFont(ctx, style.font, p.bold ? style.boldWeight : style.weight, style.size, style.tracking, p.italic);
       if (p.mark && markReveal !== null) {
         // 칠하는 중: 원래 색으로 쓰고, 칠해진 부분만 형광펜 글자색으로 덮어씀
@@ -969,6 +1089,7 @@ function drawLines(ctx, fit, x, top, lineH, align) {
         ctx.fillText(p.text, cx, cy);
         if (run.w > 0) {
           ctx.save();
+          ctx.shadowColor = 'transparent';
           ctx.beginPath();
           ctx.rect(run.x, cy - barH / 2, run.w, barH);
           ctx.clip();
@@ -976,11 +1097,17 @@ function drawLines(ctx, fit, x, top, lineH, align) {
           ctx.fillText(p.text, cx, cy);
           ctx.restore();
         }
+      } else if (p.mark) {
+        // 형광펜 위 글자는 그림자를 넣지 않음 (그림자는 형광펜 띠에만 걸리게)
+        ctx.save();
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = markText;
+        ctx.fillText(p.text, cx, cy);
+        ctx.restore();
       } else {
-        ctx.fillStyle = p.mark ? markText : baseColor;
+        ctx.fillStyle = baseColor;
         ctx.fillText(p.text, cx, cy);
       }
-      cx += p.w;
     });
   });
   ctx.fillStyle = baseColor;

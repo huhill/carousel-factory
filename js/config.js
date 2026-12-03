@@ -123,6 +123,18 @@ export const SLIDE_LAYOUTS = [
   { id: 'basic', label: '기본형', limit: 100, hint: '위 이미지 + 아래 텍스트 3줄' },
   { id: 'emphasis', label: '텍스트 강조형', limit: 200, hint: '흐린 배경 이미지 위에 흰 글씨' },
   { id: 'schedule', label: '일정 공지', limit: null, hint: '항목·일정 표 + 캡션 · AI 이미지 없음', noImage: true },
+  // 원문 구성(AI)은 이 형식을 고르지 않음 (manual: true)
+  { id: 'image', label: '이미지 강조형', limit: 80, hint: '이미지가 꽉 차고 글자는 위·가운데·아래에', manual: true },
+];
+// 이미지 강조형 글자 위치·처리
+export const IMAGE_TEXT_POS = [
+  { id: 'top', label: '상단' },
+  { id: 'middle', label: '중단' },
+  { id: 'bottom', label: '하단' },
+];
+export const IMAGE_TEXT_STYLES = [
+  { id: 'shadow', label: '그림자' },
+  { id: 'band', label: '띠' },
 ];
 
 // 썸네일 형식. 썸네일 카드 위쪽 드롭다운에서 고릅니다.
@@ -189,11 +201,19 @@ export const MODEL_PRICES = {
 };
 
 // 원문으로 카드 구성하기에 쓰는 텍스트 모델 (USD / 100만 토큰, 2026-12 OpenAI 모델 페이지 기준)
+// 원문 구성용 글 모델 (OpenAI가 '자연스러운 글쓰기'를 장점으로 소개한 모델)
 export const TEXT_MODEL = {
-  id: 'gpt-5.4-mini',
-  reasoning: 'low', // 생각 단계를 짧게 해서 비용·시간 절약
-  price: { input: 0.75, output: 4.5 },
+  id: 'gpt-6.1-terra',
+  reasoning: 'low', // 기본 생각 깊이 (원문 구성 창에서 낮음/중간 선택)
+  price: { input: 1, output: 5 }, // 1M 토큰당 달러
 };
+// 생각 깊이 선택지와 1회 예상 비용 어림(입력 3천 토큰 기준)
+// 화면 표기는 한 단계씩 올려 보여줌: 낮음 = API 'none', 중간 = 'low'(기본), 높음 = 'medium'
+export const TEXT_EFFORTS = [
+  { id: 'none', label: '낮음 · 가장 빠름 (1회 약 15원)' },
+  { id: 'low', label: '중간 · 균형 (1회 약 20원)' },
+  { id: 'medium', label: '높음 · 더 다듬음 (1회 약 30~40원)' },
+];
 
 // 실측 기록이 없을 때 쓰는 1장당 예상 비용(USD, GPT Image 2 세로형 기준 추정치).
 // 한 번이라도 생성하면 이후엔 실제 사용량 평균으로 자동 보정됩니다.
@@ -233,5 +253,29 @@ export const VOICE_STYLES = [
   { id: 'docu', label: '진지한 다큐멘터리', text: '진지하고 묵직한 다큐멘터리 내레이션 톤, 차분하고 낮게' },
   { id: 'snappy', label: '빠르고 경쾌한 릴스', text: '빠르고 경쾌한 숏폼 릴스 톤, 리듬감 있게 통통 튀게' },
 ];
-export const VOICE_STYLE_DEFAULT = VOICE_STYLES[0].text;
 export const VOICE_SAMPLE_TEXT = '안녕하세요, 카드뉴스 공장입니다. 오늘의 추천 책을 소개해 드릴게요.';
+
+// AI 이미지 그림체 프리셋 (설정에서 고름). 첫 번째가 기본 = 예전 BRAND.imageStyle
+export const IMAGE_STYLES = [
+  { id: 'editorial', label: '따뜻한 에디토리얼', text: BRAND.imageStyle },
+  {
+    id: 'vivid', label: '선명한 컬러 일러스트',
+    text: 'Bright contemporary editorial illustration with clear shapes, vivid but harmonious colors, clean lines and a fresh, upbeat feel',
+  },
+  {
+    id: 'cinematic', label: '시네마틱 사진',
+    text: 'Cinematic photograph look with natural light, shallow depth of field, realistic textures and rich but natural color grading',
+  },
+  {
+    id: 'graphic', label: '그래픽 · 포스터',
+    text: 'Bold graphic poster style with flat shapes, strong contrasting colors, simple geometric composition and a modern pop feel',
+  },
+  {
+    id: 'watercolor', label: '수채화',
+    text: 'Soft watercolor illustration with gentle washes, visible paper texture, delicate lines and an airy, light palette',
+  },
+  {
+    id: 'clay', label: '3D 클레이',
+    text: 'Playful 3D clay render with soft rounded shapes, matte materials, soft studio lighting and bright friendly colors',
+  },
+];

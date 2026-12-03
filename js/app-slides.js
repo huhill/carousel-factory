@@ -1,9 +1,9 @@
 // 장 관리: 추가 · 삭제 · 순서 끌기 · 형식 변경 · 일정 공지 편집
 
-import { MAX_BODY_COUNT, SCHEDULE_DEFAULTS } from './config.js?v=20261203092553';
-import { $, COLOR_SWATCHES, layoutById, makeBody, MAX_SCHEDULE_ROWS, saveDraft, slides, state } from './app-state.js?v=20261203092553';
-import { changed } from './app-ui.js?v=20261203092553';
-import { cards, renderNow } from './app-cards.js?v=20261203092553';
+import { MAX_BODY_COUNT, SCHEDULE_DEFAULTS } from './config.js?v=20261203141652';
+import { $, COLOR_SWATCHES, layoutById, makeBody, MAX_SCHEDULE_ROWS, saveDraft, slides, state } from './app-state.js?v=20261203141652';
+import { changed } from './app-ui.js?v=20261203141652';
+import { cards, renderNow } from './app-cards.js?v=20261203141652';
 
 export function openScheduleEditor(body) {
   renderScheduleEditor($('scheduleEditor'), body);
@@ -90,14 +90,6 @@ export function enableReorder(card, body) {
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
   });
-}
-
-export function moveBody(body, delta) {
-  const i = state.bodies.indexOf(body);
-  const j = i + delta;
-  if (i < 0 || j < 0 || j >= state.bodies.length) return;
-  [state.bodies[i], state.bodies[j]] = [state.bodies[j], state.bodies[i]];
-  changed();
 }
 
 export function removeBody(body) {

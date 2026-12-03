@@ -1,13 +1,38 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261203092553';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261203141652';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
 export const TONES = [
-  { id: 'default', label: '기본', guide: '담백하고 신뢰감 있는 정보 전달 톤' },
-  { id: 'friendly', label: '친근하게', guide: '친근하고 부드러운 대화체(~해요)' },
-  { id: 'formal', label: '정중하게', guide: '정중하고 격식 있는 안내 톤(~합니다)' },
+  {
+    id: 'default',
+    label: '기본',
+    // 카드뉴스 에디터 톤: 짧고 리듬감 있게, 해요체와 명사형 마무리를 섞음
+    guide: [
+      '카드뉴스 에디터 톤. 해요체(~해요, ~예요)를 기본으로 하고, 장마다 한두 문장은 명사형이나 짧은 단언으로 끝내 리듬을 만든다.',
+      '독자에게 말을 걸듯 쓰고, 한 문장은 짧게(공백 포함 30자 안팎). 합니다체는 쓰지 않는다.',
+      '예시: "책장을 덮고 나면 질문 하나가 남아요. 정의란 뭘까." / "읽는 데 걸리는 시간은 단 10분. 남는 건 꽤 오래가요."',
+    ].join(' '),
+  },
+  {
+    id: 'friendly',
+    label: '친근하게',
+    guide: [
+      '친구가 다정하게 추천하는 톤. 해요체로 쓰고, 질문과 공감 표현("~했던 적 있죠?", "그럴 때 있잖아요")을 자연스럽게 섞는다.',
+      '부드럽고 따뜻하게, 하지만 과한 감탄이나 이모지 남발은 하지 않는다.',
+      '예시: "요즘 마음이 복잡했다면, 이 책부터 펼쳐보세요." / "생각보다 어렵지 않아요. 한 장씩 같이 넘겨봐요."',
+    ].join(' '),
+  },
+  {
+    id: 'formal',
+    label: '정중하게',
+    guide: [
+      '기관·출판사 공식 안내 톤. 합니다체(~합니다, ~입니다)로 단정하고 신뢰감 있게 쓴다.',
+      '군더더기 없이 사실을 먼저 말하고, 문장은 짧게 끊는다. 공문처럼 딱딱한 한자어 나열은 피한다.',
+      '예시: "올해 마지막 북토크를 12월 20일에 엽니다." / "신청은 선착순 30명까지 받습니다."',
+    ].join(' '),
+  },
   {
     id: 'casual',
     label: '가볍게',
@@ -21,16 +46,34 @@ export const TONES = [
       '가볍게 쓰더라도 정보는 정확하게 전달한다. 캡션과 해시태그도 같은 톤으로 쓴다',
     ].join(' '),
   },
+  {
+    id: 'emotional',
+    label: '감성적으로',
+    // 문학·에세이 도서용: 장면·감정·질문으로 시작, 여운 있는 문장
+    guide: [
+      '문학·에세이 책을 소개하는 감성적인 톤. 정보를 나열하기보다 장면, 감정, 질문으로 시작한다.',
+      '해요체와 여운 있는 끝맺음(~였다, ~일지도 몰라요, 명사로 끝내기)을 섞고, 짧은 문장과 긴 문장을 번갈아 써서 호흡을 만든다. 필요하면 줄을 나눠 여백을 준다.',
+      '원문에 책 속 인상적인 구절이 있으면 그대로 인용할 수 있다. 원문에 없는 구절을 지어내 인용하지 않는다.',
+      '과한 감탄("너무 아름다운"), 진부한 표현("가슴 따뜻한", "눈물 없이 볼 수 없는"), 억지 신파는 쓰지 않는다.',
+      '일시·장소·가격 같은 정보는 이 톤에서도 원문 그대로 정확하게 쓴다.',
+      '예시: "아무도 묻지 않았던 이름이 있었다. 이 책은 그 이름을 오래 불러준다."',
+    ].join(' '),
+  },
 ];
 
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['insufficient', 'missing', 'title', 'slides', 'cta', 'caption', 'hashtags'],
+  required: ['insufficient', 'missing', 'title', 'title_alternatives', 'slides', 'cta', 'caption', 'hashtags'],
   properties: {
     insufficient: { type: 'boolean', description: '원문에 카드뉴스를 만들 구체 정보가 부족하면 true' },
     missing: { type: 'string', description: 'insufficient 일 때 더 필요한 정보를 한 문장으로. 아니면 빈 문자열' },
-    title: { type: 'string', description: '썸네일 타이틀. 2줄 이내, 줄을 나눌 곳에 \\n' },
+    title: { type: 'string', description: '썸네일 타이틀(가장 좋은 안). 2줄 이내, 줄을 나눌 곳에 \\n' },
+    title_alternatives: {
+      type: 'array',
+      description: 'title 과 다른 방식(질문형·숫자형·반전·대비·인용 중)으로 쓴 타이틀 후보 2개',
+      items: { type: 'string' },
+    },
     slides: {
       type: 'array',
       description: '본문 장 목록 (썸네일·CTA 제외)',
@@ -39,7 +82,7 @@ const SCHEMA = {
         additionalProperties: false,
         required: ['layout', 'text', 'rows', 'captions'],
         properties: {
-          layout: { type: 'string', enum: SLIDE_LAYOUTS.map((l) => l.id) },
+          layout: { type: 'string', enum: SLIDE_LAYOUTS.filter((l) => !l.manual).map((l) => l.id) },
           text: { type: 'string', description: 'basic/emphasis 의 본문. schedule 이면 빈 문자열' },
           rows: {
             type: 'array',
@@ -79,8 +122,12 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule })
     '- 정보가 충분하면 insufficient 는 false, missing 은 빈 문자열.',
     '',
     '[구성]',
-    '- title: 썸네일 타이틀. 스크롤을 멈추게 하는 핵심 한 문장. 공백 포함 24자 이내, 2줄 이내(줄 나눔은 \\n).',
+    '- title: 썸네일 타이틀. 피드를 넘기던 손을 멈추게 하는 한 문장. 공백 포함 24자 이내, 2줄 이내(줄 나눔은 \\n).',
+    '  요약문처럼 쓰지 말고 아래 방식 중 원문에 가장 잘 맞는 것을 고른다: 질문형(독자가 답을 궁금해하게), 숫자형(원문에 있는 숫자로), '
+      + '반전·궁금증(예상과 다른 사실), 대비(전과 후, 흔한 생각과 실제), 인용형(원문 속 인상적인 한마디).',
+    '- title_alternatives: title 과 다른 방식으로 쓴 타이틀 후보 2개. 같은 규칙(24자, 2줄, 사실만)을 지킨다.',
     `- slides: 본문 ${count}. 한 장에 메시지 하나. 원문의 흐름(도입→핵심→정리) 순서로.`,
+    '  각 장의 첫 문장은 그 장을 읽게 만드는 훅으로 쓴다. 장의 마지막 문장은 다음 장이 궁금해지게 이어지면 좋다.',
     `  - layout "basic": 공백 포함 ${limitOf('basic')}자 내외, 3줄 분량. 대부분의 장은 이 형식.`,
     `  - layout "emphasis": 설명이 꼭 길어야 하는 장에만. 공백 포함 ${limitOf('emphasis')}자 내외. 전체에서 0~2장.`,
     allowSchedule
@@ -94,8 +141,12 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule })
     '- hashtags: 관련 해시태그 6~10개. 각 항목은 # 로 시작, 띄어쓰기 없이.',
     '',
     '[규칙]',
-    `- 말투: ${toneGuide}.`,
-    '- 원문에 없는 사실, 날짜, 숫자, 이름, 혜택을 지어내지 않는다. 모르면 쓰지 않는다.',
+    `- 말투: ${toneGuide}`,
+    '- 사실(날짜, 숫자, 이름, 장소, 혜택, 책 속 구절)은 원문에 있는 것만 쓰고 지어내지 않는다. 모르면 쓰지 않는다.',
+    '- 표현은 자유롭게 바꾼다. 원문 문장을 그대로 옮기지 말고 카드뉴스에 맞게 짧고 생생하게 다시 쓴다.',
+    '- 한 문장은 짧게. 한자어 나열, 수동태, 명사를 길게 잇는 문장은 풀어서 쓴다.',
+    '- 이런 AI 같은 상투 표현은 쓰지 않는다: "~에 대해 알아보겠습니다", "알아볼까요", "다양한", "~할 수 있습니다"의 반복, "~것입니다", '
+      + '"결론적으로", "이처럼", "주목할 만합니다", "함께 살펴보겠습니다", "~의 중요성", "놓치지 마세요"의 남발.',
     '- 같은 내용을 여러 장에 반복하지 않는다.',
     '- 제목 표기는 국립국어원 문장 부호 규정을 따른다: 책 제목·신문 이름은 겹화살괄호 《 》(예: 《정의란 무엇인가》, 《한겨레》), '
       + '소제목·장 제목, 노래·그림·영화·공연 등 예술 작품의 제목, 상호·법률·규정 이름은 홑화살괄호 〈 〉(예: 〈별 헤는 밤〉, 〈기생충〉). '
@@ -132,6 +183,7 @@ export function normalizeComposition(data) {
     insufficient: Boolean(data.insufficient),
     missing: (data.missing ?? '').trim(),
     title: (data.title ?? '').trim(),
+    titleAlternatives: (data.title_alternatives ?? []).map((t) => (t ?? '').trim()).filter(Boolean).slice(0, 2),
     slides,
     cta: (data.cta ?? '').trim(),
     caption: (data.caption ?? '').trim(),

@@ -8,9 +8,9 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261203092553';
-import { contrastText } from './render.js?v=20261203092553';
-import { fontById } from './fonts.js?v=20261203092553';
+} from './config.js?v=20261203141652';
+import { contrastText } from './render.js?v=20261203141652';
+import { fontById } from './fonts.js?v=20261203141652';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -42,9 +42,10 @@ export const normalizeSchedule = (sc) => ({
 });
 export const makeBody = (text = '', layout = SLIDE_LAYOUTS[0].id, schedule = null, credit = '') => ({
   ...makeSlot(`body-${++uid}`), text, layout: layoutById(layout).id, schedule: normalizeSchedule(schedule), credit,
+  textPos: 'bottom', textStyle: 'shadow',
 });
 /** 출처 표기를 넣을 수 있는 형식 */
-export const CREDIT_LAYOUTS = ['basic', 'emphasis'];
+export const CREDIT_LAYOUTS = ['basic', 'emphasis', 'image'];
 export const MAX_SCHEDULE_ROWS = 10;
 export const COLOR_SWATCHES = ['#D9583B', '#E83000', '#028BCC', '#1D1D1F'];
 
@@ -53,6 +54,7 @@ export const state = {
   cta: BRAND.defaultCta,
   ctaAccount: '',
   ctaLayout: 'logo',
+  titleAlts: [],   // 원문 구성이 준 타이틀 후보 (썸네일 카드에서 바꿔 끼우기)
   bodies: [],
   cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, credit: '' },
   ctaSlot: makeSlot('cta'),
@@ -78,8 +80,12 @@ export function loadDraft() {
     state.cta = draft.cta ?? state.cta;
     state.ctaAccount = draft.ctaAccount ?? '';
     state.ctaLayout = draft.ctaLayout === 'book' ? 'book' : 'logo';
+    state.titleAlts = Array.isArray(draft.titleAlts) ? draft.titleAlts.filter((t) => typeof t === 'string') : [];
     // 예전 저장 형식(문자열 배열)도 읽을 수 있게
-    state.bodies = (draft.bodies ?? []).map((b) => (typeof b === 'string' ? makeBody(b) : makeBody(b.text ?? '', b.layout, b.schedule, b.credit ?? '')));
+    state.bodies = (draft.bodies ?? []).map((b) => (typeof b === 'string' ? makeBody(b) : Object.assign(makeBody(b.text ?? '', b.layout, b.schedule, b.credit ?? ''), {
+      textPos: ['top', 'middle', 'bottom'].includes(b.textPos) ? b.textPos : 'bottom',
+      textStyle: b.textStyle === 'band' ? 'band' : 'shadow',
+    })));
     state.sizePreset = draft.sizePreset ?? state.sizePreset;
     state.customW = draft.customW ?? state.customW;
     state.customH = draft.customH ?? state.customH;
@@ -116,7 +122,10 @@ export function draftData() {
     cta: state.cta,
     ctaAccount: state.ctaAccount,
     ctaLayout: state.ctaLayout,
-    bodies: state.bodies.map((b) => ({ text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit })),
+    titleAlts: state.titleAlts,
+    bodies: state.bodies.map((b) => ({
+      text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit, textPos: b.textPos, textStyle: b.textStyle,
+    })),
     sizePreset: state.sizePreset,
     customW: state.customW,
     customH: state.customH,
@@ -156,6 +165,7 @@ export function slides() {
     ...state.bodies.map((b, i) => ({
       kind: 'body', slot: b, label: `#${i + 2} ${layoutById(b.layout).label}`, layout: b.layout,
       text: b.text, credit: b.credit, schedule: b.schedule, image: b.image, focus: b.focus, index: i + 2, total,
+      textPos: b.textPos ?? 'bottom', textStyle: b.textStyle ?? 'shadow',
     })),
     {
       kind: 'cta', slot: state.ctaSlot, label: `#${total} CTA`, layout: state.ctaLayout, text: state.cta, account: state.ctaAccount,

@@ -7,13 +7,13 @@
 //  - 스티커: 장이 자리 잡으면 스티커가 0.2초 간격으로 하나씩 붙고(착·뿅·툭·페이드), 그다음 형광펜이 칠해짐
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261203092553';
-import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261203092553';
-import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261203092553';
-import { renderSlide } from './render.js?v=20261203092553';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261203092553';
-import { notify } from './app-ui.js?v=20261203092553';
-import { downloadBlob } from './app-export.js?v=20261203092553';
+import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261203141652';
+import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261203141652';
+import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261203141652';
+import { renderSlide } from './render.js?v=20261203141652';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261203141652';
+import { notify } from './app-ui.js?v=20261203141652';
+import { downloadBlob } from './app-export.js?v=20261203141652';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 const W = 1080;
@@ -119,19 +119,25 @@ function cardOptions(full) {
 function renderCards(full, marker, stickerFx) {
   const optsFor = cardOptions(full);
   return slides().map((slide) => {
-    // 스티커는 카드 그림에 넣지 않고 따로 위에 그림 (붙는 효과를 주기 위해)
-    const final = document.createElement('canvas');
-    const { markCount, markTexts } = renderSlide(final, slide, optsFor(slide));
+    // 글자 앞 스티커는 카드 그림 위에 따로 그림(붙는 효과용), 글자 뒤 스티커는 카드를 그릴 때 글자 아래에 넣음
     const stickers = (slide.slot.stickers ?? []).map((st) => ({ ...st }));
     // 효과가 있는 스티커만 차례 번호를 받음
     let k = 0;
     const order = stickers.map((st) => (stickerFx && st.effect !== 'none' ? k++ : -1));
-    const card = { final, marks: marker ? markCount : 0, markTexts, stickers, order, animCount: k };
+    const hasBack = stickers.some((st) => st.layer === 'back');
+    // markReveal: 형광펜 진행(없으면 다 칠함), backAnim: 글자 뒤 스티커 붙는 모양(없으면 다 붙음)
+    const paint = (c, markReveal, backAnim = null) => renderSlide(c, slide, {
+      ...optsFor(slide, markReveal),
+      beforeText: hasBack ? (ctx) => drawStickers(ctx, stickers, ctx.canvas.width, ctx.canvas.height, backAnim, 'back') : null,
+    });
+    const final = document.createElement('canvas');
+    const { markCount, markTexts } = paint(final);
+    const card = { final, marks: marker ? markCount : 0, markTexts, stickers, order, animCount: k, hasBack };
+    const work = document.createElement('canvas');
+    card.redraw = (t, backAnim = null) => { paint(work, t, backAnim); return work; };
     if (card.marks) {
       card.blank = document.createElement('canvas');
-      renderSlide(card.blank, slide, optsFor(slide, 0));
-      const work = document.createElement('canvas');
-      card.redraw = (t) => { renderSlide(work, slide, optsFor(slide, t)); return work; };
+      paint(card.blank, 0);
     }
     // 흐린 배경용: 카드 + 스티커가 다 붙은 모습
     card.backdropSource = document.createElement('canvas');
@@ -139,7 +145,7 @@ function renderCards(full, marker, stickerFx) {
     card.backdropSource.height = final.height;
     const bx = card.backdropSource.getContext('2d');
     bx.drawImage(final, 0, 0);
-    drawStickers(bx, stickers, final.width, final.height);
+    drawStickers(bx, stickers, final.width, final.height, null, 'front');
     return card;
   });
 }
@@ -191,19 +197,32 @@ function stickerAnimAt(scene, i, local) {
 /** 장 시작 후 local 초 시점에 보여줄 카드 그림 (형광펜 칠하기 반영) */
 function cardAt(scene, i, local) {
   const card = scene.cards[i];
-  if (!card.marks) return card.final;
+  // 글자 뒤 스티커가 붙는 중이면 카드를 다시 그려야 함
+  const backAnim = card.hasBack ? stickerAnimAt(scene, i, local) : null;
+  const mark = markStateAt(scene, i, local); // 'done' | 'blank' | 진행 함수
+  if (!backAnim) {
+    if (mark === 'done') return card.final;
+    if (mark === 'blank') return card.blank;
+  }
+  return card.redraw(mark === 'done' ? undefined : mark === 'blank' ? 0 : mark, backAnim);
+}
+
+/** 형광펜 진행: 'done'(다 칠함·형광펜 없음) | 'blank'(시작 전) | k번째 형광펜 진행(0~1)을 주는 함수 */
+function markStateAt(scene, i, local) {
+  const card = scene.cards[i];
+  if (!card.marks) return 'done';
   // 음성에 맞춘 장: 형광펜마다 그 글자를 읽기 시작하는 순간 출발 (칠하는 시간은 MARK_TIME 고정)
   if (card.markTimes) {
     const ts = card.markTimes;
-    if (local <= Math.min(...ts)) return card.blank;
-    if (local >= Math.max(...ts) + MARK_TIME) return card.final;
-    return card.redraw((k) => easeMark(Math.min(1, Math.max(0, (local - ts[k]) / MARK_TIME))));
+    if (local <= Math.min(...ts)) return 'blank';
+    if (local >= Math.max(...ts) + MARK_TIME) return 'done';
+    return (k) => easeMark(Math.min(1, Math.max(0, (local - ts[k]) / MARK_TIME)));
   }
   // 형광펜마다 MARK_STAGGER 간격으로 겹쳐 출발, 하나하나는 항상 MARK_TIME 동안 이즈 인·아웃으로 칠해짐
   const t = local - markStart(scene, i);
-  if (t <= 0) return card.blank;
-  if (t >= MARK_STAGGER * (card.marks - 1) + MARK_TIME) return card.final;
-  return card.redraw((k) => easeMark(Math.min(1, Math.max(0, (t - k * MARK_STAGGER) / MARK_TIME))));
+  if (t <= 0) return 'blank';
+  if (t >= MARK_STAGGER * (card.marks - 1) + MARK_TIME) return 'done';
+  return (k) => easeMark(Math.min(1, Math.max(0, (t - k * MARK_STAGGER) / MARK_TIME)));
 }
 
 /** 장 시작부터 형광펜을 칠하기 시작하는 시점(초) */
@@ -253,7 +272,7 @@ function drawLayer(ctx, layer, card, x, y, w, h) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(w / card.width, h / card.height);
-  drawStickers(ctx, layer.stickers, card.width, card.height, layer.anim);
+  drawStickers(ctx, layer.stickers, card.width, card.height, layer.anim, 'front');
   ctx.restore();
 }
 

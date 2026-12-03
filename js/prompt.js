@@ -4,7 +4,7 @@
 /** 슬라이드 종류와 출력 비율에 맞는 생성 비율 */
 export function imageShapeFor(kind, width, height, layout = 'basic') {
   // 기본형 본문 장은 상단 가로 영역에만 이미지가 들어감
-  if (kind === 'body' && layout !== 'emphasis') return 'landscape';
+  if (kind === 'body' && layout !== 'emphasis' && layout !== 'image') return 'landscape';
   // 상단 띠·반쪽 색면 썸네일은 사진이 가로로 넓은 영역에만 들어감
   if (kind === 'cover' && (layout === 'band' || layout === 'split')) return 'landscape';
   // 썸네일과 텍스트 강조형은 화면 전체를 채움
@@ -19,6 +19,10 @@ const COVER_HINTS = {
   box: 'A text box will cover the center of the image, so place the main subject toward the edges and keep the center simple.',
   split: 'Wide landscape composition. The headline sits on a separate color panel below the image, so the full image stays visible.',
 };
+
+// 빈 정물만 반복되지 않도록, 약하게: 차분함은 유지하고 이야기가 느껴지는 순간을 담게
+const STORY_LINE = 'Prefer a quiet moment with a sense of story over an empty still life: for example a trace of human presence '
+  + '(hands, a figure seen from behind, an object just put down) or a gentle change of light. Keep it natural, not dramatic.';
 
 const COMMON_RULES = [
   'Absolutely no text, letters, words, numbers, captions, logos, signage or watermarks anywhere in the image.',
@@ -46,7 +50,7 @@ export const SHOTS = [
  */
 export function buildImagePrompt({
   kind, layout, title, text, bodies, style, palette = [], withReference = false, referenceKind = 'ai',
-  strength = 'medium', shot = null,
+  strength = 'medium', shot = null, textPos = 'bottom',
 }) {
   const summary = bodies.map((b) => b.trim()).filter(Boolean).join(' / ').slice(0, 500);
   const styleLine = `Visual style for the whole series: ${style}.`;
@@ -85,6 +89,23 @@ export function buildImagePrompt({
       'Read the headline and content, decide the single most fitting visual concept yourself, ' +
         'and depict it as one striking, concrete scene or visual metaphor.',
       COVER_HINTS[layout] ?? COVER_HINTS.classic,
+      STORY_LINE,
+      ...seriesLines,
+      styleLine,
+      ...COMMON_RULES,
+    ].filter(Boolean).join('\n');
+  }
+
+  if (layout === 'image') {
+    // 이미지 강조형: 이미지가 주인공, 글자가 놓일 자리만 단순하게
+    const zone = { top: 'upper third', middle: 'central band', bottom: 'lower third' }[textPos] ?? 'lower third';
+    return [
+      'Create a full-frame hero image for one slide of a Korean social media card news series. The image is the main visual of this slide.',
+      `Series topic (Korean, for understanding only): "${title}"`,
+      `This slide's message (Korean, for understanding only - never write it in the image): "${text}"`,
+      'Visualize the core idea as one striking, concrete scene that fills the whole frame.',
+      `A short line of text will be overlaid in the ${zone} of the frame, so keep that area visually simple and uncluttered, and keep the main subject elsewhere.`,
+      STORY_LINE,
       ...seriesLines,
       styleLine,
       ...COMMON_RULES,
@@ -113,6 +134,7 @@ export function buildImagePrompt({
       (strong ? 'that fits the series topic. Stay visually consistent with the rest of the series.'
         : "that fits the series topic. Keep the series' art style, but make this slide's scene clearly different from the other slides."),
     shotLine,
+    STORY_LINE,
     'Wide landscape composition with the main subject near the center; keep important details away from the edges because the image will be cropped.',
     ...seriesLines,
     styleLine,

@@ -1,16 +1,16 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND } from './config.js?v=20261203092553';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261203092553';
-import { getProvider } from './providers/index.js?v=20261203092553';
-import { buildImagePrompt, imageShapeFor, SHOTS } from './prompt.js?v=20261203092553';
-import { loadImage, plainText } from './render.js?v=20261203092553';
-import { extractPalette } from './palette.js?v=20261203092553';
-import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261203092553';
-import { hideNotice, notify } from './app-ui.js?v=20261203092553';
-import { toggleSettings } from './app-settings.js?v=20261203092553';
-import { scheduleRender } from './app-cards.js?v=20261203092553';
-import { downloadZip } from './app-export.js?v=20261203092553';
+import { BRAND, IMAGE_STYLES } from './config.js?v=20261203141652';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261203141652';
+import { getProvider } from './providers/index.js?v=20261203141652';
+import { buildImagePrompt, imageShapeFor, SHOTS } from './prompt.js?v=20261203141652';
+import { loadImage, plainText } from './render.js?v=20261203141652';
+import { extractPalette } from './palette.js?v=20261203141652';
+import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261203141652';
+import { hideNotice, notify } from './app-ui.js?v=20261203141652';
+import { toggleSettings } from './app-settings.js?v=20261203141652';
+import { scheduleRender } from './app-cards.js?v=20261203141652';
+import { downloadZip } from './app-export.js?v=20261203141652';
 
 // ── 이미지 생성 ─────────────────────────────────
 
@@ -184,11 +184,12 @@ export async function generateOne(provider, slide, width, height) {
     title: plainText(state.title),
     text: slide.kind === 'body' ? plainText(slot.text) : '',
     bodies: state.bodies.map((b) => plainText(b.text)),
-    style: BRAND.imageStyle,
+    style: (IMAGE_STYLES.find((st) => st.id === state.settings.imageStyle) ?? IMAGE_STYLES[0]).text,
     palette,
     withReference,
     referenceKind: base?.kind ?? 'ai',
     strength: refStrength(),
+    textPos: slide.textPos ?? 'bottom',
     shot: slide.kind === 'body' && slide.layout === 'basic'
       ? SHOTS[((slide.index - 2) + (slot.shotShift ?? 0)) % SHOTS.length]
       : null,
