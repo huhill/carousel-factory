@@ -3,14 +3,14 @@
 //  - 만든 음성은 메모리에 보관. 대본·목소리·말투가 그대로면 다시 만들지 않음 (비용 절약)
 //  - 읽은 문장을 원문과 비교해서 많이 다르면 '확인 필요' 표시
 
-import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261203091401';
-import { plainText } from './render.js?v=20261203091401';
-import { $, slides, state, touched } from './app-state.js?v=20261203091401';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261203091401';
-import { notify } from './app-ui.js?v=20261203091401';
-import { updateActions } from './app-generate.js?v=20261203091401';
-import { sameness, speak } from './providers/openai-voice.js?v=20261203091401';
-import { shortenPauses } from './voice-align.js?v=20261203091401';
+import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261203091653';
+import { plainText } from './render.js?v=20261203091653';
+import { $, slides, state, touched } from './app-state.js?v=20261203091653';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261203091653';
+import { notify } from './app-ui.js?v=20261203091653';
+import { updateActions } from './app-generate.js?v=20261203091653';
+import { sameness, speak } from './providers/openai-voice.js?v=20261203091653';
+import { shortenPauses } from './voice-align.js?v=20261203091653';
 
 const MATCH_OK = 0.9; // 이보다 덜 같으면 확인 필요
 let changed = () => {}; // 릴스 미리보기·예상 길이 다시 계산
@@ -165,24 +165,49 @@ async function loadSampleList() {
 }
 
 let sampleAudio = null;
-function playSample() {
-  if (!samples.has(sampleName())) return;
-  sampleAudio?.pause();
-  sampleAudio = new Audio(SAMPLE_DIR + sampleName());
-  // 샘플은 보통 속도 녹음 → 고른 말 빠르기로 재생 (목소리 높이는 유지)
-  sampleAudio.preservesPitch = true;
-  sampleAudio.playbackRate = voice.speed;
-  sampleAudio.play().catch(() => notify('샘플을 재생할 수 없습니다.', 'error'));
+const sampleCache = new Map(); // "파일|쉼줄이기" → 재생용 주소
+
+/** Float32 소리 → WAV 파일 (16bit 모노) */
+function toWav(samples, rate) {
+  const buf = new ArrayBuffer(44 + samples.length * 2);
+  const v = new DataView(buf);
+  const str = (o, t) => [...t].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVE');
+  str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, samples.length * 2, true);
+  for (let k = 0; k < samples.length; k++) v.setInt16(44 + k * 2, Math.max(-1, Math.min(1, samples[k])) * 0x7fff, true);
+  return new Blob([buf], { type: 'audio/wav' });
 }
 
-function renderVoiceTags() {
-  const l = VOICE_LABELS[voice.voiceId];
-  $('voiceTags').replaceChildren(...(l?.tags ?? []).map((t) => {
-    const s = document.createElement('span');
-    s.className = 'voice-tag';
-    s.textContent = t;
-    return s;
-  }));
+/** 샘플 주소: 긴 쉼 줄이기가 켜져 있으면 실제 영상과 같게 쉼을 줄인 소리로 */
+async function sampleUrl(name) {
+  const key = `${name}|${voice.trimPauses}`;
+  if (sampleCache.has(key)) return sampleCache.get(key);
+  let url = SAMPLE_DIR + name;
+  if (voice.trimPauses) {
+    const data = await (await fetch(url)).arrayBuffer();
+    const ctx = new OfflineAudioContext(1, 1, 48000);
+    const decoded = await ctx.decodeAudioData(data);
+    const pcm = decoded.getChannelData(0);
+    url = URL.createObjectURL(toWav(shortenPauses(pcm, decoded.sampleRate), decoded.sampleRate));
+  }
+  sampleCache.set(key, url);
+  return url;
+}
+
+async function playSample() {
+  if (!samples.has(sampleName())) return;
+  sampleAudio?.pause();
+  try {
+    sampleAudio = new Audio(await sampleUrl(sampleName()));
+    // 샘플은 보통 속도 녹음 → 고른 말 빠르기로 재생 (목소리 높이는 유지)
+    sampleAudio.preservesPitch = true;
+    sampleAudio.playbackRate = voice.speed;
+    await sampleAudio.play();
+  } catch {
+    notify('샘플을 재생할 수 없습니다.', 'error');
+  }
 }
 
 function renderSampleButton() {

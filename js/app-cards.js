@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261203091401';
-import { formatKrw, formatUsd } from './pricing.js?v=20261203091401';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203091401';
-import { loadGlyphs } from './fonts.js?v=20261203091401';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261203091653';
+import { formatKrw, formatUsd } from './pricing.js?v=20261203091653';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203091653';
+import { loadGlyphs } from './fonts.js?v=20261203091653';
 import {
   touched,
   $,
@@ -23,15 +23,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261203091401';
-import { changed, notify } from './app-ui.js?v=20261203091401';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203091401';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261203091401';
-import { clearLogo, setLogo } from './app-logo.js?v=20261203091401';
-import { drawStickers } from './stickers.js?v=20261203091401';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203091401';
-import { generate, updateActions } from './app-generate.js?v=20261203091401';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203091401';
+} from './app-state.js?v=20261203091653';
+import { changed, notify } from './app-ui.js?v=20261203091653';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203091653';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261203091653';
+import { clearLogo, setLogo } from './app-logo.js?v=20261203091653';
+import { drawStickers } from './stickers.js?v=20261203091653';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203091653';
+import { generate, updateActions } from './app-generate.js?v=20261203091653';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203091653';
 
 // ── 미리보기 ───────────────────────────────────
 
