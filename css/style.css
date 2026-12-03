@@ -479,5 +479,6 @@ button.reels-open { border-color: var(--accent); color: var(--accent); }
 .effort-note { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.4; }
 
 /* 맨 아래 카피라이트 */
-.site-footer { padding: 28px 16px 36px; text-align: center; color: var(--muted); font-size: 11px; }
+.site-footer { display: flex; flex-direction: column; gap: 2px; padding: 28px 16px 36px; text-align: center; color: var(--muted); font-size: 11px; }
+.site-footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .export-format { margin-top: 10px; }
