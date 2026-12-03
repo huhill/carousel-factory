@@ -1,9 +1,9 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261203103035';
-import { formatKrw, formatUsd } from './pricing.js?v=20261203103035';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203103035';
-import { loadGlyphs } from './fonts.js?v=20261203103035';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, SLIDE_LAYOUTS } from './config.js?v=20261203103517';
+import { formatKrw, formatUsd } from './pricing.js?v=20261203103517';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203103517';
+import { loadGlyphs } from './fonts.js?v=20261203103517';
 import {
   touched,
   $,
@@ -23,15 +23,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261203103035';
-import { changed, notify } from './app-ui.js?v=20261203103035';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203103035';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261203103035';
-import { clearLogo, setLogo } from './app-logo.js?v=20261203103035';
-import { drawStickers } from './stickers.js?v=20261203103035';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203103035';
-import { generate, updateActions } from './app-generate.js?v=20261203103035';
-import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203103035';
+} from './app-state.js?v=20261203103517';
+import { changed, notify } from './app-ui.js?v=20261203103517';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203103517';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261203103517';
+import { clearLogo, setLogo } from './app-logo.js?v=20261203103517';
+import { drawStickers } from './stickers.js?v=20261203103517';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203103517';
+import { generate, updateActions } from './app-generate.js?v=20261203103517';
+import { canvasBlob, downloadBlob, fileName } from './app-export.js?v=20261203103517';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -608,7 +608,7 @@ export function updateCard(card, slide) {
   const base = toneBase();
   const isBase = Boolean(base && base.slot === slot);
   // 톤 기준 카드는 테두리에 이름표 (CSS 가 data-base 를 표시)
-  if (isBase) card.root.dataset.base = base.manual ? '톤 기준 · 직접 지정' : '톤 기준';
+  if (isBase) card.root.dataset.base = base.manual ? '톤기준·직접' : '톤기준';
   else delete card.root.dataset.base;
   card.clear.disabled = loading;
   const f = card.imageFrame;
