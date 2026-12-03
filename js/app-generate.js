@@ -1,16 +1,16 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND, IMAGE_STYLES } from './config.js?v=20261203144329';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261203144329';
-import { getProvider } from './providers/index.js?v=20261203144329';
-import { buildImagePrompt, imageShapeFor, SHOTS } from './prompt.js?v=20261203144329';
-import { loadImage, plainText } from './render.js?v=20261203144329';
-import { extractPalette } from './palette.js?v=20261203144329';
-import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261203144329';
-import { hideNotice, notify } from './app-ui.js?v=20261203144329';
-import { toggleSettings } from './app-settings.js?v=20261203144329';
-import { scheduleRender } from './app-cards.js?v=20261203144329';
-import { downloadZip } from './app-export.js?v=20261203144329';
+import { BRAND, IMAGE_STYLES } from './config.js?v=20261203144703';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261203144703';
+import { getProvider } from './providers/index.js?v=20261203144703';
+import { buildImagePrompt, imageShapeFor, SHOTS } from './prompt.js?v=20261203144703';
+import { loadImage, plainText } from './render.js?v=20261203144703';
+import { extractPalette } from './palette.js?v=20261203144703';
+import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261203144703';
+import { hideNotice, notify } from './app-ui.js?v=20261203144703';
+import { toggleSettings } from './app-settings.js?v=20261203144703';
+import { scheduleRender } from './app-cards.js?v=20261203144703';
+import { downloadZip } from './app-export.js?v=20261203144703';
 
 // ── 이미지 생성 ─────────────────────────────────
 
@@ -30,7 +30,8 @@ export function qualityFor(slide) {
 /** 톤 기준 이미지 참고 강도 (예전 체크박스 설정도 읽음) */
 export const refStrength = () => state.settings.refStrength
   ?? (state.settings.coverReference === false ? 'weak' : 'medium');
-const attachesReference = () => refStrength() !== 'weak';
+// 썸네일(톤 기준) 그림 자체를 함께 보내는 건 '강'일 때만. 첨부하면 배경·구도까지 따라 그려서 장면이 반복되기 쉬움
+const attachesReference = () => refStrength() === 'strong';
 
 export function sizeKeyFor(slide, willHaveBase = Boolean(toneBase())) {
   const { width, height } = currentSize();
@@ -142,7 +143,7 @@ export function renderToneStrip() {
   if (!base) return;
   const what = base.kind === 'photo' ? '직접 넣은 사진' : 'AI 이미지';
   const where = base.slide.kind === 'cover' ? '#1 썸네일' : `#${base.slide.index}`;
-  const mode = { strong: '그림체 최대한 맞춤', medium: '그림체만 참고 · 장면은 다르게', weak: '색감만 반영' }[refStrength()];
+  const mode = { strong: '그림체 최대한 맞춤', medium: '색감만 참고 · 장면은 다르게', weak: '그림체 프리셋만' }[refStrength()];
   $('toneLabel').textContent = `톤 기준: ${where} ${what} · ${mode}${base.manual ? ' · 직접 지정' : ''}`;
   $('toneChips').innerHTML = extractPalette(base.slot.image)
     .map((c) => `<span class="chip" style="background:${c}" title="${c}"></span>`).join('');
@@ -176,7 +177,8 @@ export async function generateOne(provider, slide, width, height) {
   // 톤 기준 이미지: 대표 색은 항상(무료), 그림 자체는 설정이 켜져 있을 때만 참고 이미지로 함께 보냄
   const base = toneBase();
   const baseImage = base && base.slot !== slot ? base.slot.image : null;
-  const palette = baseImage ? extractPalette(baseImage) : [];
+  // 대표 색(컬러칩)은 '강'·'중'에서만 반영 ('약'은 그림체 프리셋만)
+  const palette = baseImage && refStrength() !== 'weak' ? extractPalette(baseImage) : [];
   const withReference = usesReference(slide, provider, base);
   const prompt = buildImagePrompt({
     kind: slide.kind,

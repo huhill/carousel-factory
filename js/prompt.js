@@ -20,6 +20,10 @@ const COVER_HINTS = {
   split: 'Wide landscape composition. The headline sits on a separate color panel below the image, so the full image stays visible.',
 };
 
+// 시리즈 주제가 같다고 모든 장이 같은 배경(랜드마크·하늘·해·산)으로 가지 않도록
+const SETTING_LINE = "Choose a setting that is specific to this slide's message rather than a generic backdrop for the series topic. "
+  + 'Avoid defaulting to the same landmark, skyline, sun, moon or mountain range that other slides in the series might use.';
+
 // 빈 정물만 반복되지 않도록, 약하게: 차분함은 유지하고 이야기가 느껴지는 순간을 담게
 const STORY_LINE = 'Prefer a quiet moment with a sense of story over an empty still life: for example a trace of human presence '
   + '(hands, a figure seen from behind, an object just put down) or a gentle change of light. Keep it natural, not dramatic.';
@@ -105,6 +109,7 @@ export function buildImagePrompt({
       `This slide's message (Korean, for understanding only - never write it in the image): "${text}"`,
       'Visualize the core idea as one striking, concrete scene that fills the whole frame.',
       `A short line of text will be overlaid in the ${zone} of the frame, so keep that area visually simple and uncluttered, and keep the main subject elsewhere.`,
+      strong ? '' : SETTING_LINE,
       STORY_LINE,
       ...seriesLines,
       styleLine,
@@ -134,6 +139,7 @@ export function buildImagePrompt({
       (strong ? 'that fits the series topic. Stay visually consistent with the rest of the series.'
         : "that fits the series topic. Keep the series' art style, but make this slide's scene clearly different from the other slides."),
     shotLine,
+    strong ? '' : SETTING_LINE,
     STORY_LINE,
     'Wide landscape composition with the main subject near the center; keep important details away from the edges because the image will be cropped.',
     ...seriesLines,
