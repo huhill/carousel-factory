@@ -141,7 +141,9 @@ button:not(.primary):not(.link):hover:not(:disabled) { border-color: var(--sub);
   width: min(420px, 100%); background: #fff; border: 1px solid var(--sub); border-radius: var(--radius);
   padding: 20px 24px 22px; text-align: center; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
 }
-.loader-card video { display: block; width: 100%; height: auto; margin: 0 auto 8px; }
+.loader-card { position: relative; }
+.loader-card .loader-src { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.loader-card canvas { display: block; width: 100%; height: auto; margin: 0 auto 8px; background: #fff url("../assets/loading-poster.webp") center / cover no-repeat; }
 .loader-title { margin: 0; font-size: 17px; font-weight: 800; }
 .loader-progress { margin: 6px 0 10px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .loader-bar { height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; }
