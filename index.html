@@ -8,9 +8,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261208091215">
+  <link rel="stylesheet" href="css/style.css?v=20261208100423">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
-  <script type="module" src="js/app.js?v=20261208091215"></script>
+  <script type="module" src="js/app.js?v=20261208100423"></script>
 </head>
 <body>
   <header class="topbar">
@@ -78,12 +78,12 @@
         <label class="field">
           <span>톤 기준 이미지 참고 강도</span>
           <select id="refStrength">
-            <option value="strong">강 · 썸네일 그림을 함께 보내 최대한 똑같이</option>
-            <option value="medium">중 · 그림체 프리셋 + 썸네일 색감, 장면은 다르게 (추천)</option>
+            <option value="strong">강 · 기준 그림을 함께 보내 최대한 똑같이</option>
+            <option value="medium">중 · 그림체 프리셋 + 기준 색감, 장면은 다르게 (추천)</option>
             <option value="weak">약 · 그림체 프리셋만</option>
           </select>
         </label>
-        <small class="hint">톤 기준은 직접 넣은 사진 → 썸네일 순으로 자동 선택됩니다. '중'은 그 대표 색만 반영하고(무료), 그림 자체는 '강'에서만 함께 보냅니다(장당 비용 약간 증가, 배경이 반복되기 쉬움).</small>
+        <small class="hint">카드의 '톤 기준'을 체크한 이미지가 기준이고, 체크가 없으면 처음 생성된 AI 이미지를 씁니다. 그림 자체는 '강'에서만 함께 보냅니다(장당 비용 약간 증가, 배경이 반복되기 쉬움). 직접 넣은 사진을 체크하면 강·중 모두 색감·복장·사물 느낌만 가볍게 반영합니다(사진마다 처음 한 번 OpenAI 글 모델로 보내 특징을 읽음, 약 5원).</small>
       </div>
 
       <div class="panel">

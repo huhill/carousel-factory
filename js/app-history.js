@@ -3,11 +3,11 @@
 //  - 상태가 바뀌면 입력이 1초 멈추면 한 단계로 기록 → 타이핑·끌기는 묶여서 한 단계
 //  - 이미지는 다시 만들지 않고 메모리에 있는 것을 그대로 다시 씀 (비용 없음). 새로고침하면 기록은 사라짐
 
-import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261208091215';
-import { scheduleRender } from './app-cards.js?v=20261208091215';
-import { renderCaption } from './app-compose.js?v=20261208091215';
-import { updateActions } from './app-generate.js?v=20261208091215';
-import { notify } from './app-ui.js?v=20261208091215';
+import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261208100423';
+import { scheduleRender } from './app-cards.js?v=20261208100423';
+import { renderCaption } from './app-compose.js?v=20261208100423';
+import { updateActions } from './app-generate.js?v=20261208100423';
+import { notify } from './app-ui.js?v=20261208100423';
 
 const LIMIT = 30;
 const WAIT = 1000; // 입력이 이만큼 멈추면 한 단계로 기록
@@ -28,7 +28,7 @@ const imageKey = (img) => {
 };
 
 const slotPart = (s) => ({
-  image: s.image, source: s.source, check: s.check ?? [], focus: { ...s.focus }, stickers: (s.stickers ?? []).map((st) => ({ ...st })),
+  image: s.image, source: s.source, check: s.check ?? [], isBase: Boolean(s.isBase), aiAt: s.aiAt ?? 0, focus: { ...s.focus }, stickers: (s.stickers ?? []).map((st) => ({ ...st })),
 });
 
 function snapshot() {
@@ -55,6 +55,8 @@ function applySlot(slot, part) {
   slot.image = part.image;
   slot.source = part.source;
   slot.check = part.check;
+  slot.isBase = part.isBase;
+  slot.aiAt = part.aiAt;
   slot.focus = { ...part.focus };
   slot.stickers = part.stickers.map((st) => ({ ...st }));
   slot.status = part.image ? 'done' : 'idle';

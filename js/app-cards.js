@@ -1,10 +1,10 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { issueText, liveIssues } from './fact-check.js?v=20261208091215';
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261208091215';
-import { formatKrw, formatUsd } from './pricing.js?v=20261208091215';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261208091215';
-import { loadGlyphs } from './fonts.js?v=20261208091215';
+import { issueText, liveIssues } from './fact-check.js?v=20261208100423';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261208100423';
+import { formatKrw, formatUsd } from './pricing.js?v=20261208100423';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261208100423';
+import { loadGlyphs } from './fonts.js?v=20261208100423';
 import {
   touched,
   $,
@@ -21,19 +21,21 @@ import {
   layoutById,
   slides,
   state,
+  canPickBase,
   checkedText,
+  setToneBase,
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261208091215';
-import { changed, notify } from './app-ui.js?v=20261208091215';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261208091215';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261208091215';
-import { clearLogo, setLogo } from './app-logo.js?v=20261208091215';
-import { drawStickers } from './stickers.js?v=20261208091215';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261208091215';
-import { generate, updateActions } from './app-generate.js?v=20261208091215';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261208091215';
+} from './app-state.js?v=20261208100423';
+import { changed, notify } from './app-ui.js?v=20261208100423';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261208100423';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261208100423';
+import { clearLogo, setLogo } from './app-logo.js?v=20261208100423';
+import { drawStickers } from './stickers.js?v=20261208100423';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261208100423';
+import { generate, updateActions } from './app-generate.js?v=20261208100423';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261208100423';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -138,6 +140,7 @@ export function createCard(slot) {
           스티커<input type="file" accept="image/*" multiple hidden>
         </label>
         <button type="button" class="ghost icon" data-act="save">PNG 저장</button>
+        <label class="base-check" title="이 이미지를 톤 기준으로 씁니다. 모두 해제하면 처음 생성된 AI 이미지가 기준" hidden><input type="checkbox">톤 기준</label>
         <select class="imgtext-pos imgtext-sel" aria-label="글자 위치" title="글자 위치" hidden></select>
         <select class="imgtext-style imgtext-sel" aria-label="글자 처리" title="글자 처리" hidden></select>
       </div>
@@ -154,6 +157,7 @@ export function createCard(slot) {
     creditInput: root.querySelector('.credit-input'),
     creditField: root.querySelector('.credit-field'),
     factRow: root.querySelector('.fact-row'),
+    baseCheck: root.querySelector('.base-check'),
     zoomRow: root.querySelector('.zoom-row'),
     zoomInput: root.querySelector('.zoom-row input'),
     zoomOut: root.querySelector('.zoom-row output'),
@@ -191,6 +195,11 @@ export function createCard(slot) {
   // 이미지 강조형: 글자 위치(상단·중단·하단)와 처리(그림자·띠)
   card.imgTextPos.innerHTML = IMAGE_TEXT_POS.map((o) => `<option value="${o.id}">글자 ${o.label}</option>`).join('');
   card.imgTextStyle.innerHTML = IMAGE_TEXT_STYLES.map((o) => `<option value="${o.id}">${o.label}</option>`).join('');
+  card.baseCheck.firstElementChild.addEventListener('change', (e) => {
+    setToneBase(e.target.checked ? slot : null);
+    changed();
+    updateActions();
+  });
   card.factRow.lastElementChild.addEventListener('click', () => { slot.check = []; changed(); });
   card.imgTextPos.addEventListener('change', () => { slot.textPos = card.imgTextPos.value; changed(); });
   card.imgTextStyle.addEventListener('change', () => { slot.textStyle = card.imgTextStyle.value; changed(); });
@@ -342,6 +351,7 @@ export function createCard(slot) {
   card.clear.addEventListener('click', () => {
     slot.image = null;
     slot.source = null;
+    slot.isBase = false;
     slot.focus = CENTER();
     slot.lastUsage = null;
     slot.status = 'idle';
@@ -659,6 +669,9 @@ export function updateCard(card, slide) {
   card.clear.hidden = !holdable || !uploaded;
   const base = toneBase();
   const isBase = Boolean(base && base.slot === slot);
+  card.baseCheck.hidden = !canPickBase(slide);
+  card.baseCheck.firstElementChild.checked = Boolean(slot.isBase);
+  card.baseCheck.firstElementChild.disabled = state.busy;
   // 톤 기준 카드는 테두리에 이름표 (CSS 가 data-base 를 표시)
   const frame = card.canvas.parentElement; // 이름표는 사진 틀 옆에 붙음 (사진 윗선 기준)
   if (isBase) card.root.dataset.base = frame.dataset.base = base.manual ? '톤기준·직접' : '톤기준';
@@ -711,7 +724,7 @@ export function updateCard(card, slide) {
     const tokens = `출력 ${(u.outputTokens ?? 0).toLocaleString('ko-KR')}토큰`;
     card.usage.textContent = u.usd == null
       ? `실사용: 단가 정보 없음 · ${tokens}`
-      : `실사용 ${formatUsd(u.usd)} (${formatKrw(u.usd)}) · ${u.quality}${u.reference ? ' · 썸네일 참고' : ''} · ${tokens}`;
+      : `실사용 ${formatUsd(u.usd)} (${formatKrw(u.usd)}) · ${u.quality}${u.reference ? ' · 기준 그림 참고' : ''} · ${tokens}`;
   }
 }
 

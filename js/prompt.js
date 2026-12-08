@@ -35,8 +35,8 @@ const COMMON_RULES = [
 
 /**
  * palette: 톤 기준 이미지에서 뽑은 대표 색 ['#RRGGBB', ...] (무료)
- * withReference: 톤 기준 이미지를 참고 이미지로 함께 보낼 때 true
- * referenceKind: 'ai'(AI로 만든 썸네일 등) | 'photo'(직접 넣은 사진)
+ * withReference: 톤 기준 AI 이미지를 참고 이미지로 함께 보낼 때 true
+ * photo: 직접 넣은 사진이 기준일 때 그 특징 메모 { mood, objects, person } (사진 자체는 보내지 않음)
  */
 /** 본문(기본형) 장마다 돌아가며 권하는 구도. 장면이 서로 비슷해지지 않도록 */
 export const SHOTS = [
@@ -48,23 +48,34 @@ export const SHOTS = [
   { ko: '디테일·질감', en: 'an extreme macro detail of a surface or texture' },
 ];
 
+/** 사진 특징 메모 → 가벼운 참고 문장. 인물은 닮은 느낌만, 정면 얼굴은 금지 */
+function photoLine(note, layout) {
+  const lines = ['Loose inspiration taken from a photo. Use it lightly: keep the series visual style and create a completely new scene.'];
+  if (note.mood) lines.push(`Mood and light: ${note.mood}.`);
+  if (layout === 'emphasis') return lines.join(' '); // 흐리게 깔리는 배경이라 분위기만
+  if (note.objects) lines.push(`Objects that may appear where they fit the message: ${note.objects}.`);
+  if (note.person) {
+    lines.push(`If this slide's message calls for a person, hint at a similar figure: ${note.person}. `
+      + 'Show that figure only from behind, in side silhouette, at a distance, or through hands and clothing. '
+      + 'Never show a front-facing or recognizable face. If the message does not need a person, leave the figure out.');
+  }
+  return lines.join(' ');
+}
+
 /**
  * strength: 'strong'(최대한 똑같이) | 'medium'(그림체·색감만, 장면은 다르게) | 'weak'(첨부 없이 색감만)
  * shot: SHOTS 중 이 장에 권하는 구도 (기본형 본문 · strong 이 아닐 때만)
  */
 export function buildImagePrompt({
-  kind, layout, title, text, bodies, style, palette = [], withReference = false, referenceKind = 'ai',
+  kind, layout, title, text, bodies, style, palette = [], withReference = false, photo = null,
   strength = 'medium', shot = null, textPos = 'bottom',
 }) {
   const summary = bodies.map((b) => b.trim()).filter(Boolean).join(' / ').slice(0, 500);
   const styleLine = `Visual style for the whole series: ${style}.`;
   const strong = strength === 'strong';
   let referenceLine = '';
-  if (withReference && referenceKind === 'photo') {
-    // 실사 사진이 기준이면 사진을 그대로 베끼지 않고 색·빛·분위기만 따르도록 약하게
-    referenceLine = 'The attached image is a reference photo from the brand. Follow its color palette, lighting and overall mood, '
-      + 'but keep the series visual style described below and create a completely new scene. '
-      + 'Do not copy its subjects, composition, people or any text.';
+  if (photo) {
+    referenceLine = photoLine(photo, layout);
   } else if (withReference && strong) {
     referenceLine = 'The attached image is from this series. Match its art style, rendering technique, line quality, '
       + 'texture, lighting and color palette as closely as possible, but create a completely new scene for this slide. '
