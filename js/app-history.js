@@ -3,11 +3,11 @@
 //  - 상태가 바뀌면 입력이 1초 멈추면 한 단계로 기록 → 타이핑·끌기는 묶여서 한 단계
 //  - 이미지는 다시 만들지 않고 메모리에 있는 것을 그대로 다시 씀 (비용 없음). 새로고침하면 기록은 사라짐
 
-import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261203174151';
-import { scheduleRender } from './app-cards.js?v=20261203174151';
-import { renderCaption } from './app-compose.js?v=20261203174151';
-import { updateActions } from './app-generate.js?v=20261203174151';
-import { notify } from './app-ui.js?v=20261203174151';
+import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261208103407';
+import { scheduleRender } from './app-cards.js?v=20261208103407';
+import { renderCaption } from './app-compose.js?v=20261208103407';
+import { updateActions } from './app-generate.js?v=20261208103407';
+import { notify } from './app-ui.js?v=20261208103407';
 
 const LIMIT = 30;
 const WAIT = 1000; // 입력이 이만큼 멈추면 한 단계로 기록
@@ -28,7 +28,7 @@ const imageKey = (img) => {
 };
 
 const slotPart = (s) => ({
-  image: s.image, source: s.source, focus: { ...s.focus }, stickers: (s.stickers ?? []).map((st) => ({ ...st })),
+  image: s.image, source: s.source, check: s.check ?? [], isBase: Boolean(s.isBase), aiAt: s.aiAt ?? 0, focus: { ...s.focus }, stickers: (s.stickers ?? []).map((st) => ({ ...st })),
 });
 
 function snapshot() {
@@ -37,6 +37,7 @@ function snapshot() {
     cta: state.cta,
     ctaAccount: state.ctaAccount,
     caption: state.caption,
+    captionCheck: state.captionCheck,
     hashtags: state.hashtags,
     cover: { layout: state.cover.layout, credit: state.cover.credit, creditMark: state.cover.creditMark, ...slotPart(state.cover) },
     ctaSlot: { layout: state.ctaLayout, ...slotPart(state.ctaSlot) },
@@ -53,6 +54,9 @@ const keyOf = (snap) => JSON.stringify(snap, (k, v) => (k === 'image' ? imageKey
 function applySlot(slot, part) {
   slot.image = part.image;
   slot.source = part.source;
+  slot.check = part.check;
+  slot.isBase = part.isBase;
+  slot.aiAt = part.aiAt;
   slot.focus = { ...part.focus };
   slot.stickers = part.stickers.map((st) => ({ ...st }));
   slot.status = part.image ? 'done' : 'idle';
@@ -64,6 +68,7 @@ function restore(snap) {
   state.cta = snap.cta;
   state.ctaAccount = snap.ctaAccount;
   state.caption = snap.caption;
+  state.captionCheck = snap.captionCheck;
   state.hashtags = snap.hashtags;
   state.cover.layout = snap.cover.layout;
   state.cover.credit = snap.cover.credit;

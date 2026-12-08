@@ -8,9 +8,10 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261203174151';
-import { contrastText } from './render.js?v=20261203174151';
-import { fontById } from './fonts.js?v=20261203174151';
+} from './config.js?v=20261208103407';
+import { contrastText } from './render.js?v=20261208103407';
+import { readIssues } from './fact-check.js?v=20261208103407';
+import { fontById } from './fonts.js?v=20261208103407';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -27,7 +28,7 @@ export let uid = 0;
 export const DEFAULT_ALIGN = { title: 'left', body: 'left', cta: 'center', credit: 'left' };
 export const ALIGNS = ['left', 'center', 'right'];
 export const makeSlot = (id) => ({
-  id, image: null, source: null, stickers: [], focus: { x: 0.5, y: 0.5, zoom: 1 }, status: 'idle', error: '', overflow: false, lastUsage: null,
+  id, image: null, source: null, check: [], isBase: false, aiAt: 0, stickers: [], focus: { x: 0.5, y: 0.5, zoom: 1 }, status: 'idle', error: '', overflow: false, lastUsage: null,
 });
 export const CENTER = () => ({ x: 0.5, y: 0.5, zoom: 1 });
 export const UPSCALE_WARN = 1.6; // 원본 1픽셀이 이보다 크게 늘어나면 화질 경고
@@ -66,8 +67,8 @@ export const state = {
   apiKey: '',
   logo: null,
   busy: false,
-  baseSlotId: null, // 사용자가 '기준으로' 지정한 장 (없으면 자동)
   caption: '',
+  captionCheck: [], // 원문 대조에서 걸린 항목 (장마다는 slot.check)
   hashtags: '',
 };
 
@@ -88,6 +89,7 @@ export function loadDraft() {
       textPos: ['top', 'middle', 'bottom'].includes(b.textPos) ? b.textPos : 'bottom',
       textStyle: b.textStyle === 'band' ? 'band' : 'shadow',
       creditMark: b.creditMark !== false,
+      check: readIssues(b.check),
     })));
     state.sizePreset = draft.sizePreset ?? state.sizePreset;
     state.customW = draft.customW ?? state.customW;
@@ -107,6 +109,9 @@ export function loadDraft() {
     state.cover.layout = COVER_LAYOUTS.some((l) => l.id === draft.coverLayout) ? draft.coverLayout : COVER_LAYOUTS[0].id;
     state.cover.credit = draft.coverCredit ?? '';
     state.cover.creditMark = draft.coverCreditMark !== false;
+    state.cover.check = readIssues(draft.coverCheck);
+    state.ctaSlot.check = readIssues(draft.ctaCheck);
+    state.captionCheck = readIssues(draft.captionCheck);
   }
   if (!state.bodies.length) {
     state.bodies = Array.from({ length: DEFAULT_BODY_COUNT }, () => makeBody());
@@ -129,7 +134,7 @@ export function draftData() {
     titleAlts: state.titleAlts,
     fileKeys: state.fileKeys,
     bodies: state.bodies.map((b) => ({
-      text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit, creditMark: b.creditMark, textPos: b.textPos, textStyle: b.textStyle,
+      text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit, creditMark: b.creditMark, textPos: b.textPos, textStyle: b.textStyle, check: b.check,
     })),
     sizePreset: state.sizePreset,
     customW: state.customW,
@@ -140,6 +145,9 @@ export function draftData() {
     coverLayout: state.cover.layout,
     coverCredit: state.cover.credit,
     coverCreditMark: state.cover.creditMark,
+    coverCheck: state.cover.check,
+    ctaCheck: state.ctaSlot.check,
+    captionCheck: state.captionCheck,
   };
 }
 
@@ -178,6 +186,13 @@ export function slides() {
       image: state.ctaSlot.image, focus: state.ctaSlot.focus,
     },
   ];
+}
+
+/** 원문 대조에 쓰는 그 장의 글 전체 */
+export function checkedText(slide) {
+  if (slide.kind === 'cover') return slide.title;
+  if (slide.layout !== 'schedule') return slide.text;
+  return [...slide.schedule.rows.flatMap((r) => [r.label, r.value]), slide.schedule.captions].join('\n');
 }
 
 /** 이 장에 이미지를 넣을 수 있는지 (일정 공지·CTA 는 불가. 도서소개 CTA 의 표지는 스티커로 붙임) */
@@ -224,16 +239,26 @@ export function currentFonts() {
   return { title: fontById(state.settings.titleFont), body: fontById(state.settings.bodyFont) };
 }
 
+const toneImages = () => slides().filter((sl) => canHoldImage(sl) && sl.slot.image);
+
 /**
- * 톤 기준 이미지: ① 직접 지정한 장 → ② 직접 넣은 사진(썸네일 우선, 앞 장부터) → ③ 썸네일
+ * 톤 기준 이미지: ① '톤 기준'을 체크한 장 → ② 가장 먼저 생성된 AI 이미지 (직접 넣은 사진은 체크했을 때만)
  * @returns {{slot:object, slide:object, kind:'photo'|'ai', manual:boolean} | null}
  */
 export function toneBase() {
-  const list = slides().filter((sl) => canHoldImage(sl) && sl.kind !== 'cta' && sl.slot.image);
-  const pick = (sl, manual) => sl && { slot: sl.slot, slide: sl, kind: sl.slot.source === 'upload' ? 'photo' : 'ai', manual };
-  const manual = list.find((sl) => sl.slot.id === state.baseSlotId);
+  const list = toneImages();
+  const pick = (sl, manual) => ({ slot: sl.slot, slide: sl, kind: sl.slot.source === 'upload' ? 'photo' : 'ai', manual });
+  const manual = list.find((sl) => sl.slot.isBase);
   if (manual) return pick(manual, true);
-  const photo = list.find((sl) => sl.slot.source === 'upload');
-  if (photo) return pick(photo, false);
-  return pick(list.find((sl) => sl.kind === 'cover'), false);
+  const ai = list.filter((sl) => sl.slot.source !== 'upload').sort((a, b) => (a.slot.aiAt ?? 0) - (b.slot.aiAt ?? 0));
+  return ai.length ? pick(ai[0], false) : null;
+}
+
+/** 톤 기준 체크박스를 보여줄 장: 이미지가 2장 이상이거나, 직접 넣은 사진 */
+export const canPickBase = (slide) => usesImage(slide) && Boolean(slide.slot.image)
+  && (slide.slot.isBase || isUploaded(slide) || toneImages().length >= 2);
+
+/** 톤 기준은 한 장만. null 이면 모두 해제 */
+export function setToneBase(slot) {
+  for (const s of [state.cover, ...state.bodies]) s.isBase = s === slot;
 }

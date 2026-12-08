@@ -1,9 +1,9 @@
 // 직접 넣는 사진: 파일 선택 · 끌어다 놓기
 
-import { loadImage } from './render.js?v=20261203174151';
-import { CENTER } from './app-state.js?v=20261203174151';
-import { hideNotice, notify } from './app-ui.js?v=20261203174151';
-import { scheduleRender } from './app-cards.js?v=20261203174151';
+import { loadImage } from './render.js?v=20261208103407';
+import { CENTER } from './app-state.js?v=20261208103407';
+import { hideNotice, notify } from './app-ui.js?v=20261208103407';
+import { scheduleRender } from './app-cards.js?v=20261208103407';
 
 // ── 직접 넣은 사진 ─────────────────────────────
 
@@ -31,6 +31,8 @@ export async function setUploadedImage(slot, file) {
       const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
       image = await loadImage(c.toDataURL(type, 0.92));
     }
+    // 사진은 저절로 톤 기준이 되지 않음 (체크해 둔 사진을 다른 사진으로 바꿀 때만 유지)
+    if (slot.source !== 'upload') slot.isBase = false;
     slot.image = image;
     slot.source = 'upload';
     slot.focus = CENTER();
