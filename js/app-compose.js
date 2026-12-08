@@ -1,15 +1,15 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { clearRecords, exportCount, exportRecords, hasDrafts, initDrafts, scoreText, showDrafts } from './app-drafts.js?v=20261208145524';
-import { COMPOSE_MODES, MAX_BODY_COUNT, RIVAL_MODEL, TEST_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261208145524';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261208145524';
-import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261208145524';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261208145524';
-import { requestStructured } from './providers/openai-text.js?v=20261208145524';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261208145524';
-import { changed, notify } from './app-ui.js?v=20261208145524';
-import { toggleSettings } from './app-settings.js?v=20261208145524';
-import { updateActions } from './app-generate.js?v=20261208145524';
+import { clearRecords, exportCount, exportRecords, hasDrafts, initDrafts, newGoesFirst, scoreText, showDrafts } from './app-drafts.js?v=20261208153209';
+import { COMPOSE_MODES, MAX_BODY_COUNT, TEST_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261208153209';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261208153209';
+import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261208153209';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261208153209';
+import { requestStructured } from './providers/openai-text.js?v=20261208153209';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261208153209';
+import { changed, notify } from './app-ui.js?v=20261208153209';
+import { toggleSettings } from './app-settings.js?v=20261208153209';
+import { updateActions } from './app-generate.js?v=20261208153209';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -66,12 +66,13 @@ export async function runCompose() {
   // 시안을 장마다 견주려면 두 시안의 장수가 같아야 함
   const exact = mode !== 'single';
   const count = exact && $('composeCount').value === 'auto' ? String(TEST_BODY_COUNT) : $('composeCount').value;
-  const request = buildComposeRequest({
+  const makeRequest = (guide) => buildComposeRequest({
     source,
     slideCount: count === 'auto' ? 'auto' : Number(count),
     tone: $('composeTone').value,
     allowSchedule: $('composeSchedule').checked,
     exact,
+    guide,
   });
   const effort = $('composeEffort').value || TEXT_MODEL.reasoning;
   const btn = $('composeRun');
@@ -79,17 +80,14 @@ export async function runCompose() {
   btn.textContent = '구성 중… (수십 초 걸릴 수 있어요)';
   try {
     if (mode === 'single') {
-      const { result, usd } = await composeOnce(TEXT_MODEL, effort, request);
+      const { result, usd } = await composeOnce(TEXT_MODEL, effort, makeRequest('now'));
       finishCompose(result, source, usd, count);
       return;
     }
-    const blind = mode === 'blind';
-    const models = blind ? [TEXT_MODEL, RIVAL_MODEL] : [TEXT_MODEL, TEXT_MODEL];
-    if (blind && Math.random() < 0.5) models.reverse();
-    // Sol 은 '낮음'(none)을 지원하지 않아, 시험에서는 둘 다 한 단계 위로 맞춤
-    const same = blind && effort === 'none' ? 'low' : effort;
-    const settled = await Promise.allSettled(models.map((m) => composeOnce(m, same, request)));
-    const drafts = settled.flatMap((r, k) => (r.status === 'fulfilled' ? [{ id: models[k].id, name: models[k].name, result: r.value.result }] : []));
+    const sides = [{ id: 'now', name: '지금 프롬프트' }, { id: 'trial', name: '새 프롬프트' }];
+    if (newGoesFirst()) sides.reverse();
+    const settled = await Promise.allSettled(sides.map((v) => composeOnce(TEXT_MODEL, effort, makeRequest(v.id))));
+    const drafts = settled.flatMap((r, k) => (r.status === 'fulfilled' ? [{ ...sides[k], result: r.value.result }] : []));
     const failed = settled.find((r) => r.status === 'rejected');
     if (!drafts.length) throw failed.reason;
     const usd = settled.reduce((sum, r) => sum + (r.value?.usd ?? r.reason?.usd ?? 0), 0);
@@ -97,11 +95,11 @@ export async function runCompose() {
     showDrafts({
       drafts,
       source,
-      blind,
-      effort: same,
+      blind: true,
+      effort,
       count: Number(count),
       usd,
-      note: failed ? `시안 하나는 만들지 못했어요${blind ? ' (이번은 기록하지 않음)' : ''}: ${failed.reason?.message || failed.reason}` : '',
+      note: failed ? `시안 하나는 만들지 못했어요 (이번은 기록하지 않음): ${failed.reason?.message || failed.reason}` : '',
     });
   } catch (e) {
     showError(e?.message || String(e));

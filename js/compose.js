@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261208145524';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261208153209';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -144,10 +144,27 @@ const SCHEMA = {
   },
 };
 
+// 시안 비교로 시험 중인 지시. 이기면 기본으로 옮기고, 지면 trial 만 지우면 됨
+const GUIDES = {
+  now: {
+    flow: ['  본문 첫 장은 타이틀이 만든 궁금증을 바로 이어받는다. 타이틀을 되풀이하거나 배경 설명부터 늘어놓지 않는다. 타이틀의 답은 본문 안에서 반드시 나온다.'],
+    caption: [],
+  },
+  trial: {
+    flow: [
+      '  본문 첫 장은 이 주제를 처음 듣는 사람도 바로 들어올 수 있게 쓴다. 누가·언제·어디서 겪은 일인지 짧게 알려주거나, 누구나 겪어 본 장면으로 시작한다. '
+        + '낯선 인물이나 용어를 이미 아는 것처럼 꺼내지 않는다. 타이틀을 되풀이하지 않고, 타이틀의 답도 아직 말하지 않는다.',
+      '  순서는 독자가 궁금해하며 따라오게 잡는다. 사건·발견 이야기는 상황 → 시도나 단서 → 밝혀진 사실 → 그 뒤. 개념 이야기는 익숙한 장면 → 개념 → 예시 → 지금 우리. '
+        + '그 밖의 글(행사·공지·제품 등)은 내용에 맞게 정한다. 타이틀의 답은 본문 중반 이후에 반드시 나온다.',
+    ],
+    caption: ['  카드를 소개하거나 요약했다고 알리지 말고("카드에서 확인해 보세요", "함께 짚어봤어요" 금지), 캡션만 읽어도 이야기가 되게 원문의 구체적인 사실로 쓴다.'],
+  },
+};
+
 /**
- * @param {{source:string, slideCount:'auto'|number, tone:string, allowSchedule:boolean, exact?:boolean}} opts  exact: 장수를 정확히 맞춤 (시안 비교용)
+ * @param {{source:string, slideCount:'auto'|number, tone:string, allowSchedule:boolean, exact?:boolean, guide?:'now'|'trial'}} opts  exact: 장수를 정확히 맞춤 (시안 비교용)
  */
-export function buildComposeRequest({ source, slideCount, tone, allowSchedule, exact = false }) {
+export function buildComposeRequest({ source, slideCount, tone, allowSchedule, exact = false, guide = 'now' }) {
   const toneGuide = (TONES.find((t) => t.id === tone) ?? TONES[0]).guide;
   const count = slideCount === 'auto'
     ? `내용에 맞게 3~${Math.min(7, MAX_BODY_COUNT)}장`
@@ -171,7 +188,7 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule, e
     '- title_alternatives: 타이틀 후보 4개. title 과도, 서로도 소재나 방식이 달라야 한다(단어만 바꾼 것 금지). 같은 규칙(24자, 2줄, 사실만)을 지킨다.',
     `- slides: 본문 ${count}. 한 장에 메시지 하나.`,
     '  장마다 역할(도입·전개·반전·정리 등)과 근거(evidence)를 먼저 정하고 글을 쓴다. 모든 역할을 다 채울 필요는 없다.',
-    '  본문 첫 장은 타이틀이 만든 궁금증을 바로 이어받는다. 타이틀을 되풀이하거나 배경 설명부터 늘어놓지 않는다. 타이틀의 답은 본문 안에서 반드시 나온다.',
+    ...GUIDES[guide].flow,
     '  앞 장을 읽은 사람이 자연스럽게 넘어가게 쓴다. "그", "이것"이 가리키는 대상이 앞에 나왔는지, 처음 나오는 인물·용어에 짧은 설명이 있는지 확인한다.',
     '  새로운 내용이 없는 장, 감상이나 교훈만 있는 장, 앞 장을 다시 말하는 장은 만들지 않는다. 장 끝마다 억지 질문이나 예고("과연 그 결과는?")를 붙이지 않는다.',
     `  - layout "basic": 공백 포함 ${limitOf('basic')}자 내외, 3줄 분량. 대부분의 장은 이 형식.`,
@@ -184,6 +201,7 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule, e
     '  - basic/emphasis 는 rows, captions 를 빈 배열로 둔다.',
     '- cta: 마지막 장 행동 유도 문구. 2줄 이내(줄 나눔은 \\n), 공백 포함 30자 이내. 로고는 따로 붙는다.',
     '- caption: 인스타그램 게시글 본문. 3~6문장, 문단 사이 빈 줄. 이모지는 0~3개.',
+    ...GUIDES[guide].caption,
     '- hashtags: 관련 해시태그 6~10개. 각 항목은 # 로 시작, 띄어쓰기 없이.',
     '',
     '[규칙]',

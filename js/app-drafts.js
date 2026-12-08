@@ -1,11 +1,13 @@
 // 시안 비교 시험 (임시): 시안 A·B를 장마다 견줘 고르고, 선택 기록을 md 파일로 내보내기
-//  - 이름 숨긴 시험에서는 '마치기'를 누를 때까지 어느 모델이 썼는지 보이지 않음
+//  - 이름 숨긴 시험에서는 '마치기'를 누를 때까지 어느 프롬프트로 썼는지 보이지 않음
 //  - 시안·선택·메모는 바로 이 브라우저에 저장 (새로고침해도 남음)
 
-import { $, store } from './app-state.js?v=20261208145524';
-import { downloadBlob } from './app-export.js?v=20261208145524';
-import { issueText, makeChecker } from './fact-check.js?v=20261208145524';
+import { $, store } from './app-state.js?v=20261208153209';
+import { downloadBlob } from './app-export.js?v=20261208153209';
+import { issueText, makeChecker } from './fact-check.js?v=20261208153209';
 
+const TEST_ID = 'prompt-1'; // 시험이 바뀌면 새 이름으로 (지난 시험 기록은 합산·내보내기에서 빠짐)
+const BLOCK = 8; // 이만큼 하면 새 프롬프트가 왼쪽·오른쪽에 같은 횟수로 나옴
 const RECORDS_KEY = 'cardnews.draftRecords.v1';
 const CHOICES = [['a', 'A'], ['b', 'B'], ['bad', '둘 다 별로'], ['good', '둘 다 좋다']];
 const choiceName = (id) => CHOICES.find(([c]) => c === id)?.[1] ?? '선택 안 함';
@@ -30,7 +32,15 @@ function save() {
 const last = () => records[records.length - 1];
 const isMarked = (r) => Object.values(r.marks).some((m) => m.pick || m.memo);
 /** 내보낼 기록: 시안이 둘 다 있고 하나라도 고르거나 적은 것 */
-const exportable = () => records.filter((r) => r.drafts.length === 2 && (r.done || isMarked(r)));
+const exportable = () => records.filter((r) => r.test === TEST_ID && r.drafts.length === 2 && (r.done || isMarked(r)));
+
+/** 새 프롬프트를 왼쪽(A)에 둘지: 예측할 수 없게 섞되 8세트 안에서 4:4 */
+export function newGoesFirst() {
+  const list = exportable();
+  const block = list.slice(list.length - (list.length % BLOCK));
+  const first = block.filter((r) => r.drafts[0].id === 'trial').length;
+  return Math.random() < (BLOCK / 2 - first) / (BLOCK - block.length);
+}
 
 // ── 비교할 항목 ────────────────────────────────
 
@@ -53,9 +63,9 @@ function rowsOf(record) {
 
 // ── 점수 ───────────────────────────────────────
 
-/** 마친 이름 숨김 시험만 합산 ('전체 흐름'은 따로) */
+/** 마친 시험만 합산 ('전체 흐름'은 따로) */
 function score() {
-  const done = records.filter((r) => r.blind && r.done && r.drafts.length === 2);
+  const done = exportable().filter((r) => r.done);
   const parts = {};
   const all = {};
   let good = 0;
@@ -73,7 +83,7 @@ function score() {
 export function scoreText() {
   const s = score();
   if (!s.sets) return '아직 마친 시험이 없어요';
-  const vs = (o) => `Terra ${o.Terra ?? 0} : Sol ${o.Sol ?? 0}`;
+  const vs = (o) => `지금 ${o['지금 프롬프트'] ?? 0} : 새것 ${o['새 프롬프트'] ?? 0}`;
   return `${s.sets}세트 · 항목 ${vs(s.parts)} · 둘 다 좋다 ${s.good} · 둘 다 별로 ${s.bad} · 전체 흐름 ${vs(s.all)}`;
 }
 export const exportCount = () => exportable().length;
@@ -98,8 +108,8 @@ export function recordsMarkdown() {
   list.forEach((r, i) => {
     const [a, b] = r.drafts;
     out.push('', '---', '', `## 세트 ${i + 1}: ${a.result.title.replace(/\n/g, ' ')}`, '',
-      `- 만든 때: ${stamp(r.at)}`, `- A = ${a.name} (${a.id}), B = ${b.name} (${b.id})`,
-      `- ${r.blind ? '이름 숨김 시험' : '같은 모델 시안 2개'}${r.done ? '' : ' · 마치지 않음'}`,
+      `- 만든 때: ${stamp(r.at)}`, `- A = ${a.name}, B = ${b.name}`,
+      `- 시험 ${r.test}${r.done ? '' : ' · 마치지 않음'}`,
       `- 생각 깊이(API 값): ${r.effort} · 본문 ${r.count}장 고정 · 버전 ${r.version}`,
       '', '### 선택 요약', '', '| 항목 | 선택 | 메모 |', '|---|---|---|');
     const rows = rowsOf(r);
@@ -215,7 +225,7 @@ function updateFoot() {
   const rows = rowsOf(record);
   const left = rows.filter((r) => !record.marks[r.key]?.pick).length;
   $('draftNote').textContent = record.note || (record.done ? `마친 시험이에요. ${scoreText()}`
-    : `장마다 나은 쪽을 고르세요. ${record.blind ? '모델 이름은 마친 뒤에 나와요. ' : ''}같은 번호라도 다루는 내용이 다를 수 있어요.`);
+    : `장마다 나은 쪽을 고르세요. ${record.blind ? '어느 프롬프트인지는 마친 뒤에 나와요. ' : ''}같은 번호라도 다루는 내용이 다를 수 있어요.`);
   $('draftLeft').textContent = !two || record.done ? '' : left ? `${left}개 남음` : '다 골랐어요';
   $('draftFinish').hidden = !two || record.done;
   $('draftFinish').disabled = left > 0;
@@ -235,7 +245,7 @@ export function showDrafts(data) {
   if (data) {
     // 하나도 고르지 않고 넘어간 지난 시안은 정리
     records = records.filter((r) => r.drafts.length === 2 && (r.done || isMarked(r)));
-    records.push({ at: Date.now(), version: PROMPT_VERSION, note: '', done: false, marks: {}, ...data });
+    records.push({ at: Date.now(), test: TEST_ID, version: PROMPT_VERSION, note: '', done: false, marks: {}, ...data });
     save();
   }
   if (!last()) return;
