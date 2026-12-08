@@ -1,9 +1,10 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261203174151';
-import { formatKrw, formatUsd } from './pricing.js?v=20261203174151';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261203174151';
-import { loadGlyphs } from './fonts.js?v=20261203174151';
+import { issueText, liveIssues } from './fact-check.js?v=20261208091215';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261208091215';
+import { formatKrw, formatUsd } from './pricing.js?v=20261208091215';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261208091215';
+import { loadGlyphs } from './fonts.js?v=20261208091215';
 import {
   touched,
   $,
@@ -20,18 +21,19 @@ import {
   layoutById,
   slides,
   state,
+  checkedText,
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261203174151';
-import { changed, notify } from './app-ui.js?v=20261203174151';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261203174151';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261203174151';
-import { clearLogo, setLogo } from './app-logo.js?v=20261203174151';
-import { drawStickers } from './stickers.js?v=20261203174151';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261203174151';
-import { generate, updateActions } from './app-generate.js?v=20261203174151';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261203174151';
+} from './app-state.js?v=20261208091215';
+import { changed, notify } from './app-ui.js?v=20261208091215';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261208091215';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261208091215';
+import { clearLogo, setLogo } from './app-logo.js?v=20261208091215';
+import { drawStickers } from './stickers.js?v=20261208091215';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261208091215';
+import { generate, updateActions } from './app-generate.js?v=20261208091215';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261208091215';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -100,6 +102,7 @@ export function createCard(slot) {
     </div>
     <div class="slide-meta">
       <span class="msg" hidden></span>
+      <div class="fact-row" hidden><span></span><button type="button" class="ghost icon" title="원문과 비교해 문제가 없으면 표시를 지웁니다">확인함</button></div>
       <span class="usage" hidden></span>
       <label class="credit-row" hidden>
         <span>출처</span>
@@ -150,6 +153,7 @@ export function createCard(slot) {
     creditRow: root.querySelector('.credit-row'),
     creditInput: root.querySelector('.credit-input'),
     creditField: root.querySelector('.credit-field'),
+    factRow: root.querySelector('.fact-row'),
     zoomRow: root.querySelector('.zoom-row'),
     zoomInput: root.querySelector('.zoom-row input'),
     zoomOut: root.querySelector('.zoom-row output'),
@@ -187,6 +191,7 @@ export function createCard(slot) {
   // 이미지 강조형: 글자 위치(상단·중단·하단)와 처리(그림자·띠)
   card.imgTextPos.innerHTML = IMAGE_TEXT_POS.map((o) => `<option value="${o.id}">글자 ${o.label}</option>`).join('');
   card.imgTextStyle.innerHTML = IMAGE_TEXT_STYLES.map((o) => `<option value="${o.id}">${o.label}</option>`).join('');
+  card.factRow.lastElementChild.addEventListener('click', () => { slot.check = []; changed(); });
   card.imgTextPos.addEventListener('change', () => { slot.textPos = card.imgTextPos.value; changed(); });
   card.imgTextStyle.addEventListener('change', () => { slot.textStyle = card.imgTextStyle.value; changed(); });
 
@@ -691,6 +696,10 @@ export function updateCard(card, slide) {
   card.msg.hidden = !msg;
   card.msg.textContent = msg;
   card.msg.className = `msg ${cls}`;
+  // 원문 대조에서 걸린 장 (원문으로 구성한 글만)
+  const issues = liveIssues(slot.check, checkedText(slide));
+  card.factRow.hidden = !issues.length;
+  card.factRow.firstElementChild.textContent = `확인 필요: ${issueText(issues)}`;
 
   // 마지막 생성의 실제 비용 (직접 넣은 사진은 비용 없음)
   const u = slot.lastUsage;
