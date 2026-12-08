@@ -1,14 +1,15 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261208103407';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261208103407';
-import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261208103407';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261208103407';
-import { requestStructured } from './providers/openai-text.js?v=20261208103407';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261208103407';
-import { changed, notify } from './app-ui.js?v=20261208103407';
-import { toggleSettings } from './app-settings.js?v=20261208103407';
-import { updateActions } from './app-generate.js?v=20261208103407';
+import { clearTally, hasDrafts, initDrafts, showDrafts, tallyText } from './app-drafts.js?v=20261208142755';
+import { COMPOSE_MODES, MAX_BODY_COUNT, RIVAL_MODEL, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261208142755';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261208142755';
+import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261208142755';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261208142755';
+import { requestStructured } from './providers/openai-text.js?v=20261208142755';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261208142755';
+import { changed, notify } from './app-ui.js?v=20261208142755';
+import { toggleSettings } from './app-settings.js?v=20261208142755';
+import { updateActions } from './app-generate.js?v=20261208142755';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -23,12 +24,19 @@ export function initCompose() {
   $('composeEffort').innerHTML = TEXT_EFFORTS.map((e) => `<option value="${e.id}">${e.label}</option>`).join('');
   $('composeEffort').value = state.settings.composeEffort ?? TEXT_MODEL.reasoning;
   $('composeEffort').addEventListener('change', () => { state.settings.composeEffort = $('composeEffort').value; saveDraft(); });
+  $('composeMode').innerHTML = COMPOSE_MODES.map((m) => `<option value="${m.id}">${m.label}</option>`).join('');
+  $('composeMode').value = COMPOSE_MODES.some((m) => m.id === state.settings.composeMode) ? state.settings.composeMode : COMPOSE_MODES[0].id;
+  $('composeMode').addEventListener('change', () => { state.settings.composeMode = $('composeMode').value; updateModeInfo(); saveDraft(); });
+  $('tallyClear').addEventListener('click', () => { if (confirm('시험 기록을 지울까요?')) { clearTally(); updateModeInfo(); } });
+  $('draftReopen').addEventListener('click', () => { dialog.close(); showDrafts(); });
+  initDrafts(updateModeInfo);
   const source = $('composeSource');
   const updateLength = () => { $('composeLength').textContent = `${[...source.value].length.toLocaleString('ko-KR')}자`; };
   source.addEventListener('input', updateLength);
   $('composeOpen').addEventListener('click', () => {
     $('composeError').hidden = true;
     updateLength();
+    updateModeInfo();
     dialog.showModal();
     source.focus();
   });
@@ -47,8 +55,8 @@ export async function runCompose() {
     $('apiKey').focus();
     return notify('OpenAI API 키를 먼저 입력하세요.', 'error');
   }
-  const hasText = state.title.trim() || state.bodies.some((b) => b.text.trim() || b.schedule.rows.some((r) => r.value.trim()));
-  if (hasText && !confirm('지금 카드의 글을 새 내용으로 바꿉니다. 진행할까요?')) return;
+  const mode = $('composeMode').value;
+  if (mode === 'single' && !confirmReplace()) return;
 
   const count = $('composeCount').value;
   const request = buildComposeRequest({
@@ -57,37 +65,82 @@ export async function runCompose() {
     tone: $('composeTone').value,
     allowSchedule: $('composeSchedule').checked,
   });
+  const effort = $('composeEffort').value || TEXT_MODEL.reasoning;
   const btn = $('composeRun');
   btn.disabled = true;
   btn.textContent = '구성 중… (수십 초 걸릴 수 있어요)';
   try {
-    const { data, usage } = await requestStructured({
-      apiKey: state.apiKey, model: TEXT_MODEL.id, reasoning: $('composeEffort').value || TEXT_MODEL.reasoning, ...request,
-    });
-    const result = normalizeComposition(data);
-    const usd = usage
-      ? ((usage.input_tokens ?? 0) * TEXT_MODEL.price.input + (usage.output_tokens ?? 0) * TEXT_MODEL.price.output) / 1e6
-      : null;
-    if (usd != null) addSpend(usd);
-    // 원문 정보가 부족하면 카드는 그대로 두고 창에서 안내만
-    if (result.insufficient || !result.slides.length) {
-      throw new Error(`원문 정보가 부족해 카드를 만들지 않았어요. ${result.missing || '기사, 보도자료, 메모처럼 구체적인 내용이 담긴 글을 더 붙여넣어 주세요.'}`
-        + (usd != null ? ` (이번 요청 비용 ${formatKrw(usd)})` : ''));
+    if (mode === 'single') {
+      const { result, usd } = await composeOnce(TEXT_MODEL, effort, request);
+      finishCompose(result, source, usd, count);
+      return;
     }
-    const flagged = applyComposition(result, source);
-    const fewer = count !== 'auto' && result.slides.length < Number(count)
-      ? ` 원문 내용에 맞춰 본문을 ${count}장 대신 ${result.slides.length}장으로 줄였어요.` : '';
-    const review = flagged ? ` '확인 필요' 표시가 ${flagged}곳 있으니 원문과 비교해 보세요.` : '';
-    if (usd != null) {
-      notify(`카드 ${result.slides.length + 2}장과 캡션을 만들었습니다. (실사용 ${formatUsd(usd)} · ${formatKrw(usd)}) 글자를 눌러 다듬은 뒤 이미지를 생성하세요.${fewer}${review}`);
-    }
+    const blind = mode === 'blind';
+    const models = blind ? [TEXT_MODEL, RIVAL_MODEL] : [TEXT_MODEL, TEXT_MODEL];
+    if (blind && Math.random() < 0.5) models.reverse();
+    // Sol 은 '낮음'(none)을 지원하지 않아, 시험에서는 둘 다 한 단계 위로 맞춤
+    const same = blind && effort === 'none' ? 'low' : effort;
+    const settled = await Promise.allSettled(models.map((m) => composeOnce(m, same, request)));
+    const drafts = settled.flatMap((r, k) => (r.status === 'fulfilled' ? [{ model: models[k], result: r.value.result }] : []));
+    const failed = settled.find((r) => r.status === 'rejected');
+    if (!drafts.length) throw failed.reason;
+    const usd = settled.reduce((sum, r) => sum + (r.value?.usd ?? r.reason?.usd ?? 0), 0);
     $('composeDialog').close();
+    showDrafts({
+      drafts,
+      source,
+      blind,
+      note: failed ? `시안 하나는 만들지 못했어요${blind ? ' (이번은 기록하지 않음)' : ''}: ${failed.reason?.message || failed.reason}` : '',
+      onPick: {
+        confirm: confirmReplace,
+        apply: (result, src, reveal) => finishCompose(result, src, usd, count, reveal),
+      },
+    });
   } catch (e) {
     showError(e?.message || String(e));
   } finally {
     btn.disabled = false;
     btn.textContent = '카드 만들기';
+    updateModeInfo();
   }
+}
+
+function confirmReplace() {
+  const hasText = state.title.trim() || state.bodies.some((b) => b.text.trim() || b.schedule.rows.some((r) => r.value.trim()));
+  return !hasText || confirm('지금 카드의 글을 새 내용으로 바꿉니다. 진행할까요?');
+}
+
+/** 글 모델에 한 번 요청하고 비용 기록 */
+async function composeOnce(model, reasoning, request) {
+  const { data, usage } = await requestStructured({ apiKey: state.apiKey, model: model.id, reasoning, ...request });
+  const result = normalizeComposition(data);
+  const usd = usage
+    ? ((usage.input_tokens ?? 0) * model.price.input + (usage.output_tokens ?? 0) * model.price.output) / 1e6
+    : null;
+  if (usd != null) addSpend(usd);
+  // 원문 정보가 부족하면 카드는 그대로 두고 창에서 안내만
+  if (result.insufficient || !result.slides.length) {
+    throw Object.assign(new Error(`원문 정보가 부족해 카드를 만들지 않았어요. ${result.missing || '기사, 보도자료, 메모처럼 구체적인 내용이 담긴 글을 더 붙여넣어 주세요.'}`
+      + (usd != null ? ` (이번 요청 비용 ${formatKrw(usd)})` : '')), { usd });
+  }
+  return { result, usd };
+}
+
+function finishCompose(result, source, usd, count, reveal = '') {
+  const flagged = applyComposition(result, source);
+  const fewer = count !== 'auto' && result.slides.length < Number(count)
+    ? ` 원문 내용에 맞춰 본문을 ${count}장 대신 ${result.slides.length}장으로 줄였어요.` : '';
+  const review = flagged ? ` '확인 필요' 표시가 ${flagged}곳 있으니 원문과 비교해 보세요.` : '';
+  const cost = usd != null ? ` (실사용 ${formatUsd(usd)} · ${formatKrw(usd)})` : '';
+  notify(`${reveal ? `[시험 결과] ${reveal}. ` : ''}카드 ${result.slides.length + 2}장과 캡션을 만들었습니다.${cost} 글자를 눌러 다듬은 뒤 이미지를 생성하세요.${fewer}${review}`);
+  if ($('composeDialog').open) $('composeDialog').close();
+}
+
+/** 원문 구성 창의 시험 기록·지난 시안 버튼 */
+function updateModeInfo() {
+  $('tallyRow').hidden = $('composeMode').value !== 'blind';
+  $('tallyText').textContent = `지금까지 ${tallyText([TEXT_MODEL, RIVAL_MODEL])}`;
+  $('draftReopen').hidden = !hasDrafts();
 }
 
 /** 카드에 반영하고 원문과 대조. @returns {number} 확인이 필요한 곳 수 */

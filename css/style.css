@@ -496,3 +496,22 @@ button.reels-open { border-color: var(--accent); color: var(--accent); }
 .site-footer { display: flex; flex-direction: column; gap: 2px; padding: 28px 16px 36px; text-align: center; color: var(--muted); font-size: 11px; }
 .site-footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .export-format { margin-top: 10px; }
+
+/* 시안 비교 */
+.tally-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--sub); }
+.tally-row[hidden] { display: none; }
+@media (min-width: 861px) { dialog.draft-sheet { width: min(920px, calc(100vw - 32px)); } }
+.draft-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 10px 0 14px; }
+.draft-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
+.draft-col h3 { margin: 0; font-size: 13px; color: var(--sub); }
+.draft-col p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.draft-col .draft-title { font-size: 20px; font-weight: 800; line-height: 1.35; }
+.draft-slides { margin: 0; padding-left: 24px; font-size: 14px; line-height: 1.6; }
+.draft-slides li { margin-bottom: 12px; white-space: pre-line; overflow-wrap: anywhere; }
+.draft-slides li::marker { color: var(--muted); font-size: 12px; }
+.draft-slides .draft-cta { font-weight: 700; }
+.draft-more { font-size: 13px; line-height: 1.5; }
+.draft-more summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.draft-more p { margin-top: 6px; }
+.draft-warn summary { color: var(--warn); }
+.draft-col > button { margin-top: auto; }

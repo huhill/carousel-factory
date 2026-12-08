@@ -187,6 +187,7 @@ API 키는 저장소에 절대 커밋하지 마세요. 페이지는 공개되더
 | `js/app-slides.js` | 장 추가/삭제/순서 · 형식 변경 · 일정 공지 편집 |
 | `js/app-generate.js` | AI 이미지 생성 · 비용 · 톤 기준 · 로딩 화면 |
 | `js/app-compose.js` | 원문으로 구성 · 인스타 캡션 |
+| `js/app-drafts.js` | 시안 2개 비교해 고르기 · 이름 숨긴 모델 시험(임시) |
 | `js/fact-check.js` | 원문 대조 (숫자·인용·근거) |
 | `js/stickers.js` · `js/app-stickers.js` | 스티커 그리기 · 스티커 붙이기/이동/크기·회전/삭제 |
 | `js/voice-align.js` | 음성 속 쉼 찾기 · 글자 위치→시간 어림 (형광펜 맞추기) |

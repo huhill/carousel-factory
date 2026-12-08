@@ -298,6 +298,7 @@ const CHECKS = [
     const src = doc.getElementById('composeSource');
     src.value = '검사용 원문입니다. '.repeat(10);
     src.dispatchEvent(new win.Event('input'));
+    doc.getElementById('composeMode').value = 'single'; // 시안 비교 없이 바로 넣기
     doc.getElementById('composeRun').click();
     for (let i = 0; i < 100 && doc.getElementById('composeDialog').open; i++) await sleep(50);
     await settle(win, 600);

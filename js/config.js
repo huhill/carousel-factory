@@ -204,9 +204,18 @@ export const MODEL_PRICES = {
 // 원문 구성용 글 모델 (OpenAI가 '자연스러운 글쓰기'를 장점으로 소개한 모델)
 export const TEXT_MODEL = {
   id: 'gpt-6.1-terra',
+  name: 'Terra',
   reasoning: 'low', // 기본 생각 깊이 (원문 구성 창에서 낮음/중간 선택)
   price: { input: 1, output: 5 }, // 1M 토큰당 달러
 };
+// 시안 비교 시험 상대 (생각 깊이 none 을 지원하지 않음)
+export const RIVAL_MODEL = { id: 'gpt-6.2-sol', name: 'Sol', price: { input: 2, output: 10 } };
+// 원문 구성 방식
+export const COMPOSE_MODES = [
+  { id: 'blind', label: '시험 · Terra와 Sol, 이름 숨김 (약 80원)' },
+  { id: 'double', label: '시안 2개 · 둘 다 Terra (약 55원)' },
+  { id: 'single', label: '1개 바로 넣기 (약 25원)' },
+];
 // 생각 깊이 선택지와 1회 예상 비용 어림(입력 3천 토큰 기준)
 // 화면 표기는 한 단계씩 올려 보여줌: 낮음 = API 'none', 중간 = 'low'(기본), 높음 = 'medium'
 export const TEXT_EFFORTS = [
