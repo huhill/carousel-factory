@@ -2,8 +2,8 @@
 //  - 이름 숨긴 시험에서는 고르기 전까지 어느 모델이 썼는지 보이지 않고, 첫 선택만 기록
 //  - 창을 닫아도 방금 만든 시안은 새로고침 전까지 남아 있음 (다시 만드는 비용을 아끼려고)
 
-import { $, store } from './app-state.js?v=20261208142755';
-import { issueText, makeChecker } from './fact-check.js?v=20261208142755';
+import { $, store } from './app-state.js?v=20261208144333';
+import { issueText, makeChecker } from './fact-check.js?v=20261208144333';
 
 const TALLY_KEY = 'cardnews.draftTest';
 

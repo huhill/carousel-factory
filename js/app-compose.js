@@ -1,15 +1,15 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { clearTally, hasDrafts, initDrafts, showDrafts, tallyText } from './app-drafts.js?v=20261208142755';
-import { COMPOSE_MODES, MAX_BODY_COUNT, RIVAL_MODEL, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261208142755';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261208142755';
-import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261208142755';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261208142755';
-import { requestStructured } from './providers/openai-text.js?v=20261208142755';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261208142755';
-import { changed, notify } from './app-ui.js?v=20261208142755';
-import { toggleSettings } from './app-settings.js?v=20261208142755';
-import { updateActions } from './app-generate.js?v=20261208142755';
+import { clearTally, hasDrafts, initDrafts, showDrafts, tallyText } from './app-drafts.js?v=20261208144333';
+import { COMPOSE_MODES, MAX_BODY_COUNT, RIVAL_MODEL, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261208144333';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261208144333';
+import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261208144333';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261208144333';
+import { requestStructured } from './providers/openai-text.js?v=20261208144333';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261208144333';
+import { changed, notify } from './app-ui.js?v=20261208144333';
+import { toggleSettings } from './app-settings.js?v=20261208144333';
+import { updateActions } from './app-generate.js?v=20261208144333';
 
 // ── 시작 ───────────────────────────────────────
 
