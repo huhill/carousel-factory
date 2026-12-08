@@ -210,7 +210,7 @@ export const TEXT_MODEL = {
 export const TEST_BODY_COUNT = 6; // 시안 비교에서 본문 장 수가 '자동'일 때
 // 원문 구성 방식
 export const COMPOSE_MODES = [
-  { id: 'prompt', label: '시험 · 새 vs 새새 프롬프트 (약 55원)' },
+  { id: 'prompt', label: '시험 · 새 프롬프트 vs 최종안 (약 55원)' },
   { id: 'single', label: '1개 바로 넣기 (약 25원)' },
 ];
 // 생각 깊이 선택지와 1회 예상 비용 어림(입력 3천 토큰 기준)

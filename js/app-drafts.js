@@ -2,11 +2,11 @@
 //  - 이름 숨긴 시험에서는 '마치기'를 누를 때까지 어느 프롬프트로 썼는지 보이지 않음
 //  - 시안·선택·메모는 바로 이 브라우저에 저장 (새로고침해도 남음)
 
-import { $, store } from './app-state.js?v=20261208155349';
-import { downloadBlob } from './app-export.js?v=20261208155349';
-import { issueText, makeChecker } from './fact-check.js?v=20261208155349';
+import { $, store } from './app-state.js?v=20261208174319';
+import { downloadBlob } from './app-export.js?v=20261208174319';
+import { issueText, makeChecker } from './fact-check.js?v=20261208174319';
 
-const TEST_ID = 'prompt-2'; // 시험이 바뀌면 새 이름으로 (지난 시험 기록은 합산·내보내기에서 빠짐)
+const TEST_ID = 'prompt-3'; // 시험이 바뀌면 새 이름으로 (지난 시험 기록은 합산·내보내기에서 빠짐)
 const RECORDS_KEY = 'cardnews.draftRecords.v1';
 const CHOICES = [['a', 'A'], ['b', 'B'], ['bad', '둘 다 별로'], ['good', '둘 다 좋다']];
 const choiceName = (id) => CHOICES.find(([c]) => c === id)?.[1] ?? '선택 안 함';
@@ -32,6 +32,8 @@ const last = () => records[records.length - 1];
 const isMarked = (r) => Object.values(r.marks).some((m) => m.pick || m.memo);
 /** 내보낼 기록: 시안이 둘 다 있고 하나라도 고르거나 적은 것 */
 const exportable = () => records.filter((r) => r.test === TEST_ID && r.drafts.length === 2 && (r.done || isMarked(r)));
+/** 이번 시험에서 왼쪽(A)에 놓였던 프롬프트들 */
+export const pastLeft = () => records.filter((r) => r.test === TEST_ID && r.drafts.length === 2).map((r) => r.drafts[0].id);
 
 // ── 비교할 항목 ────────────────────────────────
 
@@ -74,7 +76,7 @@ function score() {
 export function scoreText() {
   const s = score();
   if (!s.sets) return '아직 마친 시험이 없어요';
-  const vs = (o) => `새 ${o['새 프롬프트'] ?? 0} : 새새 ${o['새새 프롬프트'] ?? 0}`;
+  const vs = (o) => `새 ${o['새 프롬프트'] ?? 0} : 최종안 ${o['최종안'] ?? 0}`;
   return `${s.sets}세트 · 항목 ${vs(s.parts)} · 둘 다 좋다 ${s.good} · 둘 다 별로 ${s.bad} · 전체 흐름 ${vs(s.all)}`;
 }
 export const exportCount = () => exportable().length;

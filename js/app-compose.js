@@ -1,15 +1,15 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { clearRecords, exportCount, exportRecords, hasDrafts, initDrafts, scoreText, showDrafts } from './app-drafts.js?v=20261208155349';
-import { COMPOSE_MODES, MAX_BODY_COUNT, TEST_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261208155349';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261208155349';
-import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261208155349';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261208155349';
-import { requestStructured } from './providers/openai-text.js?v=20261208155349';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261208155349';
-import { changed, notify } from './app-ui.js?v=20261208155349';
-import { toggleSettings } from './app-settings.js?v=20261208155349';
-import { updateActions } from './app-generate.js?v=20261208155349';
+import { clearRecords, exportCount, exportRecords, hasDrafts, initDrafts, pastLeft, scoreText, showDrafts } from './app-drafts.js?v=20261208174319';
+import { COMPOSE_MODES, MAX_BODY_COUNT, TEST_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261208174319';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261208174319';
+import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261208174319';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261208174319';
+import { requestStructured } from './providers/openai-text.js?v=20261208174319';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261208174319';
+import { changed, notify } from './app-ui.js?v=20261208174319';
+import { toggleSettings } from './app-settings.js?v=20261208174319';
+import { updateActions } from './app-generate.js?v=20261208174319';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -84,8 +84,11 @@ export async function runCompose() {
       finishCompose(result, source, usd, count);
       return;
     }
-    const sides = [{ id: 'now', name: '새 프롬프트' }, { id: 'trial', name: '새새 프롬프트' }];
-    if (Math.random() < 0.5) sides.reverse(); // 좌우는 매번 동전 던지기
+    const sides = [{ id: 'now', name: '새 프롬프트' }, { id: 'trial', name: '최종안' }];
+    // 좌우는 동전 던지기. 단, 세 번 내리 같은 쪽이면 다음은 바꿈 (4:0 방지)
+    const past = pastLeft().slice(-3);
+    const stuck = past.length === 3 && past.every((id) => id === past[0]);
+    if (stuck ? past[0] === 'now' : Math.random() < 0.5) sides.reverse();
     const settled = await Promise.allSettled(sides.map((v) => composeOnce(TEXT_MODEL, effort, makeRequest(v.id))));
     const drafts = settled.flatMap((r, k) => (r.status === 'fulfilled' ? [{ ...sides[k], result: r.value.result }] : []));
     const failed = settled.find((r) => r.status === 'rejected');
