@@ -2,12 +2,11 @@
 //  - 이름 숨긴 시험에서는 '마치기'를 누를 때까지 어느 프롬프트로 썼는지 보이지 않음
 //  - 시안·선택·메모는 바로 이 브라우저에 저장 (새로고침해도 남음)
 
-import { $, store } from './app-state.js?v=20261208153209';
-import { downloadBlob } from './app-export.js?v=20261208153209';
-import { issueText, makeChecker } from './fact-check.js?v=20261208153209';
+import { $, store } from './app-state.js?v=20261208155349';
+import { downloadBlob } from './app-export.js?v=20261208155349';
+import { issueText, makeChecker } from './fact-check.js?v=20261208155349';
 
-const TEST_ID = 'prompt-1'; // 시험이 바뀌면 새 이름으로 (지난 시험 기록은 합산·내보내기에서 빠짐)
-const BLOCK = 8; // 이만큼 하면 새 프롬프트가 왼쪽·오른쪽에 같은 횟수로 나옴
+const TEST_ID = 'prompt-2'; // 시험이 바뀌면 새 이름으로 (지난 시험 기록은 합산·내보내기에서 빠짐)
 const RECORDS_KEY = 'cardnews.draftRecords.v1';
 const CHOICES = [['a', 'A'], ['b', 'B'], ['bad', '둘 다 별로'], ['good', '둘 다 좋다']];
 const choiceName = (id) => CHOICES.find(([c]) => c === id)?.[1] ?? '선택 안 함';
@@ -33,14 +32,6 @@ const last = () => records[records.length - 1];
 const isMarked = (r) => Object.values(r.marks).some((m) => m.pick || m.memo);
 /** 내보낼 기록: 시안이 둘 다 있고 하나라도 고르거나 적은 것 */
 const exportable = () => records.filter((r) => r.test === TEST_ID && r.drafts.length === 2 && (r.done || isMarked(r)));
-
-/** 새 프롬프트를 왼쪽(A)에 둘지: 예측할 수 없게 섞되 8세트 안에서 4:4 */
-export function newGoesFirst() {
-  const list = exportable();
-  const block = list.slice(list.length - (list.length % BLOCK));
-  const first = block.filter((r) => r.drafts[0].id === 'trial').length;
-  return Math.random() < (BLOCK / 2 - first) / (BLOCK - block.length);
-}
 
 // ── 비교할 항목 ────────────────────────────────
 
@@ -83,7 +74,7 @@ function score() {
 export function scoreText() {
   const s = score();
   if (!s.sets) return '아직 마친 시험이 없어요';
-  const vs = (o) => `지금 ${o['지금 프롬프트'] ?? 0} : 새것 ${o['새 프롬프트'] ?? 0}`;
+  const vs = (o) => `새 ${o['새 프롬프트'] ?? 0} : 새새 ${o['새새 프롬프트'] ?? 0}`;
   return `${s.sets}세트 · 항목 ${vs(s.parts)} · 둘 다 좋다 ${s.good} · 둘 다 별로 ${s.bad} · 전체 흐름 ${vs(s.all)}`;
 }
 export const exportCount = () => exportable().length;
