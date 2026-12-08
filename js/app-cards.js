@@ -1,10 +1,10 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { issueText, liveIssues } from './fact-check.js?v=20261208174319';
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261208174319';
-import { formatKrw, formatUsd } from './pricing.js?v=20261208174319';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261208174319';
-import { loadGlyphs } from './fonts.js?v=20261208174319';
+import { issueText, liveIssues } from './fact-check.js?v=20261208181327';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261208181327';
+import { formatKrw, formatUsd } from './pricing.js?v=20261208181327';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261208181327';
+import { loadGlyphs } from './fonts.js?v=20261208181327';
 import {
   touched,
   $,
@@ -27,15 +27,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261208174319';
-import { changed, notify } from './app-ui.js?v=20261208174319';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261208174319';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261208174319';
-import { clearLogo, setLogo } from './app-logo.js?v=20261208174319';
-import { drawStickers } from './stickers.js?v=20261208174319';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261208174319';
-import { generate, updateActions } from './app-generate.js?v=20261208174319';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261208174319';
+} from './app-state.js?v=20261208181327';
+import { changed, notify } from './app-ui.js?v=20261208181327';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261208181327';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261208181327';
+import { clearLogo, setLogo } from './app-logo.js?v=20261208181327';
+import { drawStickers } from './stickers.js?v=20261208181327';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261208181327';
+import { generate, updateActions } from './app-generate.js?v=20261208181327';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261208181327';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -549,33 +549,36 @@ export function drawCard(card, slide, width, height, fonts) {
 }
 
 /**
- * 썸네일 카드: 원문 구성이 준 타이틀 후보를 상단 드롭다운에서 골라 바꿔 끼우기.
- * 닫혀 있을 때는 "후보 1"처럼 짧게, 펼치면 "썸네일 후보" 아래에 전체 문장(지금 쓰는 것에 ✓)
+ * 썸네일·CTA 카드: 원문 구성이 준 문구 후보를 상단 드롭다운에서 골라 바꿔 끼우기.
+ * 닫혀 있을 때는 "후보 1"처럼 짧게, 펼치면 "썸네일 후보"·"문구 후보" 아래에 전체 문장(지금 쓰는 것에 ✓)
  */
-function renderTitleAlts(card, isCover) {
-  const alts = isCover ? state.titleAlts ?? [] : [];
+function renderTitleAlts(card, slide) {
+  // 도서소개형 CTA 에서도 문구는 같은 자리(state.cta)를 씀
+  const [field, listKey, name] = slide.kind === 'cta' ? ['cta', 'ctaAlts', '문구 후보'] : ['title', 'titleAlts', '썸네일 후보'];
+  const alts = slide.kind === 'body' ? [] : state[listKey] ?? [];
   const sel = card.titleSel;
   sel.hidden = alts.length < 2;
   if (alts.length < 2) return;
-  const key = JSON.stringify([alts, state.title]);
+  const key = JSON.stringify([alts, state[field]]);
   if (card.titleAltsKey === key) return;
   card.titleAltsKey = key;
-  const cur = alts.indexOf(state.title);
+  const cur = alts.indexOf(state[field]);
   const full = (k) => `${k === cur ? '✓ ' : ''}${alts[k].replace(/\n/g, ' ')}`;
-  sel.replaceChildren(new Option('썸네일 후보', '', false, cur < 0), ...alts.map((t, k) => new Option(full(k), String(k), false, k === cur)));
+  sel.replaceChildren(new Option(name, '', false, cur < 0), ...alts.map((t, k) => new Option(full(k), String(k), false, k === cur)));
   sel.options[0].disabled = true;
   const shorten = () => { if (sel.selectedIndex > 0) sel.options[sel.selectedIndex].text = `후보 ${sel.selectedIndex}`; };
   const expand = () => { alts.forEach((_, k) => { sel.options[k + 1].text = full(k); }); };
   shorten();
   if (!sel.dataset.wired) {
     sel.dataset.wired = '1';
+    sel.setAttribute('aria-label', name);
     // 펼칠 때만 전체 문장으로, 닫히면 다시 "후보 N"
     sel.addEventListener('mousedown', () => card.titleExpand?.());
     sel.addEventListener('keydown', () => card.titleExpand?.());
     sel.addEventListener('blur', () => card.titleShorten?.());
     sel.addEventListener('change', () => {
-      const t = (state.titleAlts ?? [])[Number(sel.value)];
-      if (t != null) { state.title = t; changed(); }
+      const t = (state[listKey] ?? [])[Number(sel.value)];
+      if (t != null) { state[field] = t; changed(); }
       card.titleShorten?.();
     });
   }
@@ -630,7 +633,7 @@ export function updateCard(card, slide) {
   if (isBody) card.remove.disabled = state.bodies.length <= 1;
   const creditable = isCover || (isBody && CREDIT_LAYOUTS.includes(slide.layout));
   card.creditRow.hidden = !creditable;
-  renderTitleAlts(card, isCover);
+  renderTitleAlts(card, slide);
   card.logoRow.hidden = slide.kind !== 'cta';
   // 도서소개 CTA 는 로고 대신 표지 사진 → 로고 버튼 숨김 (계정 이름은 그대로)
   card.logoRow.classList.toggle('book', slide.layout === 'book');

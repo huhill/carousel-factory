@@ -207,12 +207,6 @@ export const TEXT_MODEL = {
   reasoning: 'low', // 기본 생각 깊이 (원문 구성 창에서 낮음/중간 선택)
   price: { input: 1, output: 5 }, // 1M 토큰당 달러
 };
-export const TEST_BODY_COUNT = 6; // 시안 비교에서 본문 장 수가 '자동'일 때
-// 원문 구성 방식
-export const COMPOSE_MODES = [
-  { id: 'prompt', label: '시험 · 새 프롬프트 vs 최종안 (약 55원)' },
-  { id: 'single', label: '1개 바로 넣기 (약 25원)' },
-];
 // 생각 깊이 선택지와 1회 예상 비용 어림(입력 3천 토큰 기준)
 // 화면 표기는 한 단계씩 올려 보여줌: 낮음 = API 'none', 중간 = 'low'(기본), 높음 = 'medium'
 export const TEXT_EFFORTS = [

@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261208174319';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261208181327';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -91,7 +91,7 @@ export const TONES = [
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['insufficient', 'missing', 'hooks', 'title', 'title_alternatives', 'file_keyword', 'slides', 'cta', 'caption', 'hashtags'],
+  required: ['insufficient', 'missing', 'hooks', 'title', 'title_alternatives', 'file_keyword', 'slides', 'cta', 'cta_alternatives', 'caption', 'hashtags'],
   properties: {
     insufficient: { type: 'boolean', description: '원문에 카드뉴스를 만들 구체 정보가 부족하면 true' },
     missing: { type: 'string', description: 'insufficient 일 때 더 필요한 정보를 한 문장으로. 아니면 빈 문자열' },
@@ -138,58 +138,31 @@ const SCHEMA = {
         },
       },
     },
-    cta: { type: 'string', description: '마지막 장 문구. 2줄 이내' },
+    cta: { type: 'string', description: '마지막 장 문구: 독자가 바로 답할 수 있는 질문. 2줄 이내' },
+    cta_alternatives: {
+      type: 'array',
+      description: '마지막 장의 다른 후보 2개: 요즘 우리 일과 엮은 질문, 팔로우 권유 순서',
+      items: { type: 'string' },
+    },
     caption: { type: 'string', description: '인스타그램 게시글 본문' },
     hashtags: { type: 'array', items: { type: 'string' } },
   },
 };
 
-// 시안 비교로 시험 중인 지시. 이기면 기본으로 옮기고, 지면 trial 만 지우면 됨
-const FLOW = [
-  '  본문 첫 장은 이 주제를 처음 듣는 사람도 바로 들어올 수 있게 쓴다. 누가·언제·어디서 겪은 일인지 짧게 알려주거나, 누구나 겪어 본 장면으로 시작한다. '
-    + '낯선 인물이나 용어를 이미 아는 것처럼 꺼내지 않는다. 타이틀을 되풀이하지 않고, 타이틀의 답도 아직 말하지 않는다.',
-  '  순서는 독자가 궁금해하며 따라오게 잡는다. 사건·발견 이야기는 상황 → 시도나 단서 → 밝혀진 사실 → 그 뒤. 개념 이야기는 익숙한 장면 → 개념 → 예시 → 지금 우리. '
-    + '그 밖의 글(행사·공지·제품 등)은 내용에 맞게 정한다. 타이틀의 답은 본문 중반 이후에 반드시 나온다.',
-];
-const CAPTION = '  카드를 소개하거나 요약했다고 알리지 말고("카드에서 확인해 보세요", "함께 짚어봤어요" 금지), 캡션만 읽어도 이야기가 되게 원문의 구체적인 사실로 쓴다.';
-const GUIDES = {
-  now: {
-    title: [],
-    flow: FLOW,
-    cta: ['- cta: 마지막 장 행동 유도 문구. 2줄 이내(줄 나눔은 \\n), 공백 포함 30자 이내. 로고는 따로 붙는다.'],
-    caption: [CAPTION],
-  },
-  trial: {
-    title: [],
-    flow: [
-      ...FLOW,
-      '  내용이 넘치면 이야기에 없어도 되는 여담(자료의 출처 뒷이야기, 덧붙은 오해 정정 등)부터 뺀다. 비교 대상, 핵심 수치, 구체적인 장면은 남긴다. 마지막 본문 장에 남은 내용을 몰아넣지 않는다.',
-      '  뒤 장에 나오는 인물·집단·비교 대상은 앞에서 먼저 소개한다. 앞에서 뺀 대상을 뒤에서 갑자기 꺼내지 않는다.',
-      '  조사나 실험 결과가 여러 개면 무엇을 잰 결과인지 구분해, 서로 어긋나는 말처럼 읽히지 않게 쓴다.',
-    ],
-    cta: [
-      '- cta: 마지막 장 문구. 2줄 이내(줄 나눔은 \\n), 한 줄은 공백 포함 16자 이내. 로고는 따로 붙는다.',
-      '  이 이야기에서만 나올 수 있는 질문이나 생각할 거리 하나로 끝낸다. 댓글·저장·공유·팔로우를 부탁하는 말은 붙이지 않는다. '
-        + '행사·공지·제품 글은 예외로, 신청·참여·구매 같은 다음 행동을 안내한다.',
-    ],
-    caption: [CAPTION, '  사실만 나열하고 끝내지 않는다. 마지막 문장은 이 이야기가 지금 우리에게 주는 의미나 질문으로 맺는다(행사·공지·제품 글은 제외). 원문에서 벗어난 교훈을 지어내지 않는다.'],
-  },
-};
-
 /**
- * @param {{source:string, slideCount:'auto'|number, tone:string, allowSchedule:boolean, exact?:boolean, guide?:'now'|'trial'}} opts  exact: 장수를 정확히 맞춤 (시안 비교용)
+ * @param {{source:string, slideCount:'auto'|number, tone:string, allowSchedule:boolean}} opts
  */
-export function buildComposeRequest({ source, slideCount, tone, allowSchedule, exact = false, guide = 'now' }) {
+export function buildComposeRequest({ source, slideCount, tone, allowSchedule }) {
   const toneGuide = (TONES.find((t) => t.id === tone) ?? TONES[0]).guide;
   const count = slideCount === 'auto'
     ? `내용에 맞게 3~${Math.min(7, MAX_BODY_COUNT)}장`
-    : exact ? `정확히 ${slideCount}장` : `최대 ${slideCount}장. 내용이 충분하면 ${slideCount}장을 채우고, 모자라면 억지로 늘리지 말고 줄인다`;
+    : `최대 ${slideCount}장. 내용이 충분하면 ${slideCount}장을 채우고, 모자라면 억지로 늘리지 말고 줄인다`;
   const instructions = [
     '너는 한국어 인스타그램 카드뉴스 에디터다. 사용자가 준 원문만 근거로 카드뉴스 원고를 만든다.',
     '',
     '[정보가 부족할 때]',
     '- 원문이 주제나 요청 한 줄뿐이거나, 카드 본문을 채울 구체적인 사실(내용, 사례, 날짜, 인물, 수치 등)이 거의 없으면 insufficient 를 true 로 하고,',
-    '  missing 에 어떤 정보가 더 필요한지 한 문장으로 적는다. 이때 title·cta·caption 은 빈 문자열, hooks·slides·hashtags 는 빈 배열로 둔다.',
+    '  missing 에 어떤 정보가 더 필요한지 한 문장으로 적는다. 이때 title·cta·caption 은 빈 문자열, hooks·slides·cta_alternatives·hashtags 는 빈 배열로 둔다.',
     '- "정보가 부족하다" 같은 안내를 title·본문·CTA 안에 쓰지 않는다.',
     '- 정보가 충분하면 insufficient 는 false, missing 은 빈 문자열.',
     '',
@@ -200,11 +173,17 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule, e
       + '반전·궁금증(예상과 다른 사실), 대비(전과 후, 흔한 생각과 실제), 인용형(원문 속 인상적인 한마디).',
     '  막연한 말("놀라운 이야기", "숨겨진 비밀") 대신 원문 속 구체적인 인물·사물·숫자·행동을 넣는다. 답까지 다 말하지 말고 궁금한 한 가지를 남긴다.',
     '  본문에서 답해 주지 않는 질문이나 사실보다 부풀린 낚시 제목은 쓰지 않는다.',
-    ...GUIDES[guide].title,
     '- title_alternatives: 타이틀 후보 4개. title 과도, 서로도 소재나 방식이 달라야 한다(단어만 바꾼 것 금지). 같은 규칙(24자, 2줄, 사실만)을 지킨다.',
     `- slides: 본문 ${count}. 한 장에 메시지 하나.`,
     '  장마다 역할(도입·전개·반전·정리 등)과 근거(evidence)를 먼저 정하고 글을 쓴다. 모든 역할을 다 채울 필요는 없다.',
-    ...GUIDES[guide].flow,
+    '  본문 첫 장은 이 주제를 처음 듣는 사람도 바로 들어올 수 있게 쓴다. 누가·언제·어디서 겪은 일인지 짧게 알려주거나, 누구나 겪어 본 장면으로 시작한다. '
+      + '낯선 인물이나 용어를 이미 아는 것처럼 꺼내지 않는다. 타이틀을 되풀이하지 않고, 타이틀의 답도 아직 말하지 않는다.',
+    '  순서는 독자가 궁금해하며 따라오게 잡는다. 사건·발견 이야기는 상황 → 시도나 단서 → 밝혀진 사실 → 그 뒤. 개념 이야기는 익숙한 장면 → 개념 → 예시 → 지금 우리. '
+      + '그 밖의 글(행사·공지·제품 등)은 내용에 맞게 정한다. 타이틀의 답은 본문 중반 이후에 반드시 나온다.',
+    '  내용이 넘치면 없어도 이야기가 통하는 곁가지(인물의 나이·출신, 소재에 얽힌 여담 등)부터 뺀다. 비교 대상, 핵심 수치, 구체적인 장면, 반전은 남긴다. '
+      + '낯선 금액이나 시기는 원문에 있는 비교(당시의 벌이, 몇 년 뒤인지)를 함께 써서 감이 오게 한다. 마지막 본문 장에 남은 내용을 몰아넣지 않는다.',
+    '  뒤 장에 나오는 인물·집단·비교 대상은 앞에서 먼저 소개한다. 조사나 실험은 누가 무엇을 살폈는지 먼저 알려주고 결과를 쓴다. 결과가 여러 개면 무엇을 잰 것인지 구분한다.',
+    '  화제를 바꾸거나 앞 이야기로 돌아갈 때는 무엇에 대한 말인지 짧게 이어 준다. 바로 앞 장과 맞서는 내용이 아니면 "하지만"으로 시작하지 않는다.',
     '  앞 장을 읽은 사람이 자연스럽게 넘어가게 쓴다. "그", "이것"이 가리키는 대상이 앞에 나왔는지, 처음 나오는 인물·용어에 짧은 설명이 있는지 확인한다.',
     '  새로운 내용이 없는 장, 감상이나 교훈만 있는 장, 앞 장을 다시 말하는 장은 만들지 않는다. 장 끝마다 억지 질문이나 예고("과연 그 결과는?")를 붙이지 않는다.',
     `  - layout "basic": 공백 포함 ${limitOf('basic')}자 내외, 3줄 분량. 대부분의 장은 이 형식.`,
@@ -214,11 +193,17 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule, e
         + 'rows 의 label 은 2~5자 명사(예: 일시, 장소, 대상, 신청방법), value 는 원문 그대로의 정보. '
         + 'value 에 보조 설명이 있으면 \\n 뒤에 둔다. 유의사항은 captions 에 한 문장씩.'
       : '  - layout "schedule" 은 쓰지 않는다.',
-    '  - basic/emphasis 의 text 는 한 덩어리로 쓰지 않고, 문장이 끝나거나 호흡이 쉬는 곳에서 줄을 나눈다(\\n). basic 은 2~3줄. 단어나 짧은 구절 중간에서는 끊지 않는다.',
+    '  - basic/emphasis 의 text 는 한 덩어리로 쓰지 않는다. 되도록 문장이 끝나는 곳에서 줄을 나누고(\\n), 한 문장이 길 때만 쉼표나 호흡이 쉬는 곳에서 한 번 더 나눈다. basic 은 2~3줄. '
+      + '"거래자는 / 대부분 상인이었죠"처럼 주어만 앞줄에 남기거나, 마지막 한 단어만 다음 줄로 넘기지 않는다.',
     '  - basic/emphasis 는 rows, captions 를 빈 배열로 둔다.',
-    ...GUIDES[guide].cta,
+    '- cta, cta_alternatives: 마지막 장 문구 후보 3개. 각각 2줄 이내(줄 나눔은 \\n), 한 줄은 공백 포함 16자 이내. 로고는 따로 붙는다.',
+    '  cta 는 독자가 바로 답할 수 있는 질문. 내가 그 상황이라면 어떻게 할지, 둘 중 무엇을 고를지처럼 묻는다(예: "당신은 나갈 건가요, / 남을 건가요?"). 내용을 되묻는 질문("무엇을 바꿨을까요?")은 쓰지 않는다.',
+    '  cta_alternatives 첫째는 이 이야기를 요즘 우리가 겪는 일과 엮은 한마디(예: 튤립 투기 이야기라면 가상화폐). 원문에 없는 소재도 여기서만 꺼낼 수 있지만 질문으로만 쓰고, 둘이 같다고 단정하지 않는다.',
+    '  cta_alternatives 둘째는 이런 이야기를 더 보고 싶어지게 하는 팔로우 권유. 이 글의 소재나 분야를 넣고, 있지도 않은 다음 편을 예고하지 않는다.',
+    '  행사·공지·제품 글은 세 후보 모두 신청·참여·구매 같은 다음 행동을 원문에 있는 내용으로 안내한다. 예시 문구를 그대로 가져다 쓰지 않는다.',
     '- caption: 인스타그램 게시글 본문. 3~6문장, 문단 사이 빈 줄. 이모지는 0~3개.',
-    ...GUIDES[guide].caption,
+    '  카드를 소개하거나 요약했다고 알리지 말고("카드에서 확인해 보세요", "함께 짚어봤어요" 금지), 캡션만 읽어도 이야기가 되게 원문의 구체적인 사실로 쓴다.',
+    '  원문에 이 이야기의 의미나 질문이 있으면 그것으로 맺고, 없으면 가장 인상적인 사실로 맺는다. 억지 질문이나 교훈을 만들어 붙이지 않는다.',
     '- hashtags: 관련 해시태그 6~10개. 각 항목은 # 로 시작, 띄어쓰기 없이.',
     '',
     '[규칙]',
@@ -281,6 +266,7 @@ export function normalizeComposition(data) {
     fileKeyword: (data.file_keyword ?? '').trim(),
     slides,
     cta: (data.cta ?? '').trim(),
+    ctaAlternatives: (data.cta_alternatives ?? []).map((t) => (t ?? '').trim()).filter(Boolean).slice(0, 2),
     caption: (data.caption ?? '').trim(),
     hashtags,
   };

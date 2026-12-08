@@ -8,10 +8,10 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261208174319';
-import { contrastText } from './render.js?v=20261208174319';
-import { readIssues } from './fact-check.js?v=20261208174319';
-import { fontById } from './fonts.js?v=20261208174319';
+} from './config.js?v=20261208181327';
+import { contrastText } from './render.js?v=20261208181327';
+import { readIssues } from './fact-check.js?v=20261208181327';
+import { fontById } from './fonts.js?v=20261208181327';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -56,6 +56,7 @@ export const state = {
   ctaAccount: '',
   ctaLayout: 'logo',
   titleAlts: [],   // 원문 구성이 준 타이틀 후보 (썸네일 카드에서 바꿔 끼우기)
+  ctaAlts: [],     // 원문 구성이 준 마지막 장 문구 후보 (CTA 카드에서 바꿔 끼우기)
   fileKeys: {},    // 타이틀 → 파일 이름용 핵심어 (원문 구성 또는 저장할 때 AI가 뽑음)
   bodies: [],
   cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, credit: '', creditMark: true },
@@ -83,6 +84,7 @@ export function loadDraft() {
     state.ctaAccount = draft.ctaAccount ?? '';
     state.ctaLayout = draft.ctaLayout === 'book' ? 'book' : 'logo';
     state.titleAlts = Array.isArray(draft.titleAlts) ? draft.titleAlts.filter((t) => typeof t === 'string') : [];
+    state.ctaAlts = Array.isArray(draft.ctaAlts) ? draft.ctaAlts.filter((t) => typeof t === 'string') : [];
     state.fileKeys = draft.fileKeys && typeof draft.fileKeys === 'object' ? draft.fileKeys : {};
     // 예전 저장 형식(문자열 배열)도 읽을 수 있게
     state.bodies = (draft.bodies ?? []).map((b) => (typeof b === 'string' ? makeBody(b) : Object.assign(makeBody(b.text ?? '', b.layout, b.schedule, b.credit ?? ''), {
@@ -132,6 +134,7 @@ export function draftData() {
     ctaAccount: state.ctaAccount,
     ctaLayout: state.ctaLayout,
     titleAlts: state.titleAlts,
+    ctaAlts: state.ctaAlts,
     fileKeys: state.fileKeys,
     bodies: state.bodies.map((b) => ({
       text: b.text, layout: b.layout, schedule: b.schedule, credit: b.credit, creditMark: b.creditMark, textPos: b.textPos, textStyle: b.textStyle, check: b.check,

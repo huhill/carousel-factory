@@ -8,9 +8,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261208174319">
+  <link rel="stylesheet" href="css/style.css?v=20261208181327">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
-  <script type="module" src="js/app.js?v=20261208174319"></script>
+  <script type="module" src="js/app.js?v=20261208181327"></script>
 </head>
 <body>
   <header class="topbar">
@@ -278,14 +278,10 @@
           <span>본문 장 수</span>
           <select id="composeCount"></select>
         </label>
-        <!-- 기본 프롬프트를 다듬는 동안 숨김 (항상 '기본'). 되살리려면 hidden 만 지우기 -->
+        <!-- 말투 옵션은 다시 만드는 중이라 숨김 (항상 '기본'). 되살리려면 hidden 만 지우기 -->
         <label class="field" hidden>
           <span>말투</span>
           <select id="composeTone"></select>
-        </label>
-        <label class="field">
-          <span>시안</span>
-          <select id="composeMode"></select>
         </label>
         <label class="field">
           <span>생각 깊이</span>
@@ -294,28 +290,9 @@
         </label>
       </div>
       <label class="check"><input type="checkbox" id="composeSchedule" checked> 일정·행사 정보가 있으면 일정 공지 장 만들기</label>
-      <p class="hint compose-note">썸네일 타이틀, 본문, CTA, 인스타 캡션을 한 번에 만듭니다. 지금 카드의 글은 새 내용으로 바뀌고, 썸네일 이미지는 그대로 둡니다. 원문과 안 맞는 숫자·인용은 '확인 필요'로 표시합니다. 비용은 시안 1개에 약 20~45원이고, 2개를 만들거나 시험하면 그만큼 늘어납니다.</p>
+      <p class="hint compose-note">썸네일 타이틀, 본문, CTA, 인스타 캡션을 한 번에 만듭니다. 지금 카드의 글은 새 내용으로 바뀌고, 썸네일 이미지는 그대로 둡니다. 원문과 안 맞는 숫자·인용은 '확인 필요'로 표시합니다. 비용은 생각 깊이에 따라 1회 약 20~45원입니다.</p>
       <p class="notice error" id="composeError" hidden></p>
-      <div class="tally-row" id="tallyRow" hidden><span id="tallyText"></span><button type="button" class="ghost icon" id="tallyExport">기록 내보내기</button><button type="button" class="ghost icon" id="tallyClear">기록 지우기</button></div>
       <button type="button" class="primary wide" id="composeRun">카드 만들기</button>
-      <button type="button" class="ghost" id="draftReopen" hidden>마지막 시안 다시 보기 (무료)</button>
-    </div>
-  </dialog>
-
-  <dialog class="sheet draft-sheet" id="draftDialog" aria-labelledby="draftDialogTitle">
-    <div class="sheet-head">
-      <h2 id="draftDialogTitle">시안 고르기</h2>
-      <button type="button" class="ghost" id="draftClose">닫기</button>
-    </div>
-    <div class="sheet-body" id="draftBody">
-      <p class="hint" id="draftNote"></p>
-      <p class="notice error" id="draftSaveError" hidden>브라우저 저장 공간이 부족해 기록을 저장하지 못했어요. 기록을 내보낸 뒤 지워 주세요.</p>
-      <div id="draftRows"></div>
-    </div>
-    <div class="draft-foot">
-      <span id="draftLeft"></span>
-      <button type="button" class="primary" id="draftFinish">마치고 결과 보기</button>
-      <button type="button" class="primary" id="draftApply" hidden>고른 글을 카드에 넣기</button>
     </div>
   </dialog>
 
