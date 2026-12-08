@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261208144333';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261208145524';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -145,13 +145,13 @@ const SCHEMA = {
 };
 
 /**
- * @param {{source:string, slideCount:'auto'|number, tone:string, allowSchedule:boolean}} opts
+ * @param {{source:string, slideCount:'auto'|number, tone:string, allowSchedule:boolean, exact?:boolean}} opts  exact: 장수를 정확히 맞춤 (시안 비교용)
  */
-export function buildComposeRequest({ source, slideCount, tone, allowSchedule }) {
+export function buildComposeRequest({ source, slideCount, tone, allowSchedule, exact = false }) {
   const toneGuide = (TONES.find((t) => t.id === tone) ?? TONES[0]).guide;
   const count = slideCount === 'auto'
     ? `내용에 맞게 3~${Math.min(7, MAX_BODY_COUNT)}장`
-    : `최대 ${slideCount}장. 내용이 충분하면 ${slideCount}장을 채우고, 모자라면 억지로 늘리지 말고 줄인다`;
+    : exact ? `정확히 ${slideCount}장` : `최대 ${slideCount}장. 내용이 충분하면 ${slideCount}장을 채우고, 모자라면 억지로 늘리지 말고 줄인다`;
   const instructions = [
     '너는 한국어 인스타그램 카드뉴스 에디터다. 사용자가 준 원문만 근거로 카드뉴스 원고를 만든다.',
     '',

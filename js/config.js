@@ -210,6 +210,7 @@ export const TEXT_MODEL = {
 };
 // 시안 비교 시험 상대 (생각 깊이 none 을 지원하지 않음)
 export const RIVAL_MODEL = { id: 'gpt-6.2-sol', name: 'Sol', price: { input: 2, output: 10 } };
+export const TEST_BODY_COUNT = 6; // 시안 비교에서 본문 장 수가 '자동'일 때
 // 원문 구성 방식
 export const COMPOSE_MODES = [
   { id: 'blind', label: '시험 · Terra와 Sol, 이름 숨김 (약 80원)' },
