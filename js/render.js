@@ -1,10 +1,10 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261209101847';
-import { fontStack } from './fonts.js?v=20261209101847';
-import { isPixel, pixelCell, pixelGrid } from './pixel.js?v=20261209101847';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261209101847';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261209104239';
+import { fontStack } from './fonts.js?v=20261209104239';
+import { isPixel, nativeFit, pixelCell, pixelGrid } from './pixel.js?v=20261209104239';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261209104239';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -118,7 +118,7 @@ function addTextBox(box) {
 let imageFrame = null;
 
 /** 픽셀아트 그림의 한 칸 크기 (이번 렌더) */
-let cell = 5;
+let cell = 8;
 
 function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
   canvas.width = width;
@@ -344,13 +344,14 @@ function drawCoverCollage(ctx, W, H, s, fonts, { title, credit, image, focus, se
   ctx.fillRect(0, 0, W, H);
 
   // 사진: 제목 조각 아래쪽에 살짝 겹침
-  const px = m * 0.9;
+  const px = Math.round(m * 0.9);
+  const pixel = isPixel(image); // 픽셀아트는 칸이 비뚤어지지 않게 반듯하게, 늘 원래 색으로
   const py = Math.round(top + fit.height - 46 * s);
   const pw = Math.round(W - px * 2);
   const ph = Math.round(bottom - py);
   ctx.save();
   ctx.translate(px + pw / 2, py + ph / 2);
-  ctx.rotate((seed % 2 ? 1 : -1) * 0.022);
+  if (!pixel) ctx.rotate((seed % 2 ? 1 : -1) * 0.022);
   tornPath(ctx, pw + 30 * s, ph + 30 * s, { seed, n: 902, depth: 14 * s, step: 22 * s });
   paperShadow(ctx, s);
   ctx.fillStyle = '#FFFFFF';
@@ -358,7 +359,7 @@ function drawCoverCollage(ctx, W, H, s, fonts, { title, credit, image, focus, se
   ctx.shadowColor = 'transparent';
   tornPath(ctx, pw, ph, { seed, n: 903, depth: 14 * s, step: 18 * s });
   ctx.clip();
-  ctx.drawImage(collagePhoto(s, fonts, image, focus, pw, ph, photoColor), -pw / 2, -ph / 2);
+  ctx.drawImage(collagePhoto(s, fonts, image, focus, pw, ph, photoColor || pixel), -pw / 2, -ph / 2);
   ctx.restore();
   if (imageFrame) imageFrame = { ...imageFrame, x: px, y: py };
 
@@ -1242,8 +1243,10 @@ function drawImageCover(ctx, img, x, y, w, h, focus = null, track = false, pixel
   const ih = img.naturalHeight || img.height;
   const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, focus?.zoom ?? 1));
   const scale = Math.max(w / iw, h / ih) * zoom;
-  const dw = iw * scale;
-  const dh = ih * scale;
+  // 픽셀아트: AI 가 그린 한 칸을 카드의 한 칸에 그대로 찍을 수 있으면 그 크기로
+  const native = pixel ? nativeFit(img, w, h, cell, zoom) : null;
+  const dw = native ? native.cols * cell : iw * scale;
+  const dh = native ? native.rows * cell : ih * scale;
   const dx = x + (w - dw) * clamp01(focus?.x ?? 0.5);
   const dy = y + (h - dh) * clamp01(focus?.y ?? 0.5);
 
@@ -1257,7 +1260,7 @@ function drawImageCover(ctx, img, x, y, w, h, focus = null, track = false, pixel
     // 같은 자리를 일정한 격자로 다시 찍어 덮음
     try {
       const grid = pixelGrid(img, {
-        w, h, cell, id: [dx - x, dy - y, dw, dh].map((v) => v.toFixed(1)).join(),
+        w, h, cell, native, focus, id: [dx - x, dy - y, dw, dh].map((v) => v.toFixed(1)).join(),
         paint: (g) => drawImageCover(g, img, 0, 0, w, h, focus, false, false),
       });
       ctx.imageSmoothingEnabled = false;

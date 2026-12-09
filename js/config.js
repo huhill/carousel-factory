@@ -298,10 +298,10 @@ export const IMAGE_STYLES = [
     // pixel: 받은 그림을 앱이 일정한 격자로 다시 찍음 (js/pixel.js)
     id: 'pixel', label: '8비트 게임', pixel: true,
     text: 'In-game screenshot look of a late-1980s 8-bit console side-scrolling action platformer. Strict side view with no perspective. '
-      + 'Chunky, uniform, perfectly square pixels on one grid about 216 pixels wide, with no anti-aliasing, gradients, blur, glow or lighting effects. '
-      + 'Very limited bright palette of flat colors. The background is extremely simple: one flat solid color with at most a few plain blocks, platforms or cloud shapes. '
+      + 'Chunky, uniform, perfectly square pixels on one strict grid about 140 art pixels across the width of the image, with no anti-aliasing, gradients, blur, glow or lighting effects. '
+      + 'Very limited bright palette of flat colors. The background is extremely simple: one bright flat solid color, such as sky blue, with at most a few plain blocks, platforms or cloud shapes. '
       + 'Only the characters, their action and one or two key objects are drawn as sprites: simple two-to-three-heads-tall original characters '
-      + 'with thick dark outlines and dot eyes, in a clear readable pose. Sprites are large, about one third of the frame height, with no tiny details. '
+      + 'with thick dark outlines and dot eyes, in a clear readable pose. Sprites are large, about one third of the frame height, with no tiny details, and fully inside the frame, away from every edge. '
       + 'No health bars, score, menus or other interface elements, and no characters from existing games',
   },
 ];

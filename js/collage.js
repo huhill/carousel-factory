@@ -1,7 +1,7 @@
 // 콜라주 썸네일: 제목을 종이 조각으로 나누고 배치합니다.
 // 모양(색·기울기·글꼴·가위질)은 seed 로만 정해져서, 같은 seed 면 언제 그려도 같은 그림이 나옵니다.
 
-import { fontById, fontStack } from './fonts.js?v=20261209101847';
+import { fontById, fontStack } from './fonts.js?v=20261209104239';
 
 /** 제목 글꼴과 번갈아 쓰는 글꼴 */
 export const COLLAGE_FONTS = [fontById('notoserif'), fontById('blackhansans')];

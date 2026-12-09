@@ -1,18 +1,18 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND, IMAGE_STYLES } from './config.js?v=20261209101847';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261209101847';
-import { getProvider } from './providers/index.js?v=20261209101847';
-import { markPixel } from './pixel.js?v=20261209101847';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261209101847';
-import { loadImage, plainText } from './render.js?v=20261209101847';
-import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261209101847';
-import { extractPalette } from './palette.js?v=20261209101847';
-import { $, brandColor, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261209101847';
-import { hideNotice, notify } from './app-ui.js?v=20261209101847';
-import { toggleSettings } from './app-settings.js?v=20261209101847';
-import { scheduleRender } from './app-cards.js?v=20261209101847';
-import { downloadZip } from './app-export.js?v=20261209101847';
+import { BRAND, IMAGE_STYLES } from './config.js?v=20261209104239';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261209104239';
+import { getProvider } from './providers/index.js?v=20261209104239';
+import { markPixel } from './pixel.js?v=20261209104239';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261209104239';
+import { loadImage, plainText } from './render.js?v=20261209104239';
+import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261209104239';
+import { extractPalette } from './palette.js?v=20261209104239';
+import { $, brandColor, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261209104239';
+import { hideNotice, notify } from './app-ui.js?v=20261209104239';
+import { toggleSettings } from './app-settings.js?v=20261209104239';
+import { scheduleRender } from './app-cards.js?v=20261209104239';
+import { downloadZip } from './app-export.js?v=20261209104239';
 
 // ── 이미지 생성 ─────────────────────────────────
 
@@ -220,7 +220,7 @@ export async function generateOne(provider, slide, width, height) {
     style: (isPlainCover(slide) ? style.plain : style.text).replace('{accent}', brandColor('accent')),
     pixel: Boolean(style.pixel),
     mono: Boolean(style.mono),
-    photoColor: Boolean(slide.photoColor),
+    photoColor: Boolean(slide.photoColor || style.pixel),
     palette,
     withReference,
     photo: base?.kind === 'photo' && baseImage && refStrength() !== 'weak' ? photoNote(baseImage) : null,
