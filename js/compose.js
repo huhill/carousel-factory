@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261209165031';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261209171743';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -134,23 +134,33 @@ const SCHEMA_WITH_PALETTE = { ...SCHEMA, required: [...SCHEMA.required, 'palette
 // ── 요즘 이야기 연결 ───────────────────────────
 // 원문(옛 이야기·개념)을 요즘 독자의 일과 잇는 후보를 AI 가 제안 → 사람이 확인해 고르면 구성 자료로 붙임
 
+export const LINK_RELATIONS = {
+  source: '원문 속 사례',
+  same: '같은 현상',
+  belief: '뒤집을 흔한 생각',
+  analogy: '다른 분야 비유',
+};
+
 const LINK_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['none', 'links'],
+  required: ['core', 'heavy', 'none', 'links'],
   properties: {
-    none: { type: 'boolean', description: '억지 없이 이어지는 요즘 이야기가 없으면 true' },
+    core: { type: 'string', description: '원문이 결국 말하는 핵심 주장 한 문장. 사실 요약이 아니라 이 이야기가 독자에게 주는 의미. 원문에 반전이 있으면 반전 뒤의 결론' },
+    heavy: { type: 'boolean', description: '학살·전쟁·테러·재난·죽음·중대 범죄 피해처럼 무거운 일이 원문의 중심이면 true' },
+    none: { type: 'boolean', description: '핵심 주장에 맞게 억지 없이 이어지는 요즘 이야기가 없으면 true' },
     links: {
       type: 'array',
-      description: '요즘 이야기 후보 2~3개 (none 이면 빈 배열). 연결이 센 순서로',
+      description: '요즘 이야기 후보 0~3개 (none 이면 빈 배열). 좋은 순서로',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['title', 'story', 'why', 'check'],
+        required: ['relation', 'title', 'story', 'why', 'check'],
         properties: {
+          relation: { type: 'string', enum: Object.keys(LINK_RELATIONS), description: 'source=원문에 이미 나온 요즘 사례, same=같은 현상이 오늘 일어나는 일, belief=원문이 뒤집는 흔한 생각을 보여 주는 요즘 일, analogy=다른 분야에서 빌려온 비슷한 구조' },
           title: { type: 'string', description: '후보 이름. 공백 포함 20자 이내' },
           story: { type: 'string', description: '카드에 쓸 요즘 이야기의 사실 2~4문장. 널리 확인된 사실만' },
-          why: { type: 'string', description: '원문 이야기와 어떻게 이어지는지 한 문장' },
+          why: { type: 'string', description: '이 요즘 이야기가 원문의 핵심 주장을 어떻게 받치는지 한 문장' },
           check: { type: 'string', description: '사람이 확인해야 할 부분(연도·수치·이름 등). 없으면 빈 문자열' },
         },
       },
@@ -161,17 +171,28 @@ const LINK_SCHEMA = {
 export function buildLinkRequest({ source }) {
   const instructions = [
     '너는 한국어 인스타그램 지식 카드뉴스 에디터다. 사용자가 준 원문(옛 이야기, 실험, 개념 등)을 요즘 독자가 겪거나 듣는 일과 잇는 "요즘 이야기" 후보를 고른다.',
-    '고른 후보는 카드뉴스의 첫 장(훅)과 마지막 장에 쓰인다. 요즘 이야기로 시작해 원문 이야기로 들어갔다가 다시 요즘으로 돌아오는 구성이다.',
+    '고른 후보는 카드뉴스의 첫 장(훅)과 마지막 장에 쓰인다. 요즘 이야기로 시작해 원문 이야기로 들어갔다가 다시 요즘으로 돌아오는 구성이다. 이야기의 중심과 결론은 언제나 원문이다.',
     '',
-    '[좋은 후보]',
-    '- 원문 이야기와 같은 원리·구조가 요즘에도 그대로 일어나는 일. 예: 숫자를 푸는 줄 알았던 말 한스 → AI 가 문제 대신 데이터 속 엉뚱한 단서로 정답을 맞히는 "영리한 한스 효과".',
-    '- 독자가 "어, 이거 내 얘기네" 하거나 "요즘 그 일이 이거였어?" 할 만한 것: 기술·일·돈·관계·건강·뉴스로 널리 알려진 일.',
-    '- 소재만 비슷하거나("고양이" → 고양이 밈), 교훈을 억지로 끼워 맞춘 연결은 고르지 않는다. 그런 것밖에 없으면 none 을 true 로 한다.',
-    '- 일반적인 현상 설명("스포츠팀은 선수가 바뀌어도 같은 팀이다")보다, 이름이 있는 사건·서비스·연구나 누구나 겪어 본 구체적인 장면을 고른다. '
-      + '"그 일이 사실 이 이야기와 같은 원리였어?" 하는 놀라움이 클수록 좋다.',
-    '- 한국 독자가 바로 알아볼 만한 것을 우선한다(국내 서비스·생활·뉴스, 또는 세계적으로 널리 알려진 일). 해외의 좁은 사례는 설명이 길어지므로 뒤 순서로 둔다.',
-    '- story 첫 문장은 카드 첫 장을 열 수 있는 장면이나 사건으로 쓴다(설명으로 시작하지 않는다).',
-    '- 후보끼리는 분야가 달라야 한다.',
+    '[먼저 할 일]',
+    '- core: 원문이 결국 말하는 핵심 주장을 한 문장으로 정한다. 주제어나 사실 요약이 아니라, 이 이야기가 독자에게 주는 의미다(예: 세균을 마신 의사 → "헬리코박터가 궤양의 원인이다"가 아니라 "모두가 믿던 상식도 직접 확인하면 뒤집힐 수 있다"). 원문에 반전이 있으면 반전 뒤의 결론이 핵심이다 '
+      + '(예: 38명의 목격자 이야기라면 "방관자 효과"가 아니라 "38명이 지켜만 봤다는 이야기는 부풀려졌고, 사람들은 생각보다 자주 나선다").',
+    '- heavy: 학살·전쟁·테러·재난·죽음·중대 범죄 피해가 원문의 중심이면 true.',
+    '',
+    '[후보 고르는 기준]',
+    '- 모든 후보는 core 를 받쳐야 한다. 주제어만 같고 core 와 다른 말을 하는 이야기는 고르지 않는다.',
+    '- 좋은 순서:',
+    '  1) same: 원문과 같은 현상·원리가 오늘 실제로 일어나는 일. 예: 숫자를 푸는 줄 알았던 말 한스 → 늑대 대신 눈 덮인 배경을 보고 정답을 맞힌 AI. 가장 좋은 연결이다.',
+    '  2) belief: core 가 흔한 생각을 뒤집는 이야기라면, 그 흔한 생각을 요즘 사람들이 실제로 말하거나 겪는 장면. 카드는 이 장면으로 열고 원문으로 뒤집는다. '
+      + '예: 튤립 광풍이 과장됐다는 원문 → "코인이 폭락하면 튤립 이야기가 꼭 나온다". core 가 무언가를 뒤집는 이야기면 belief 후보를 꼭 하나 넣는다.',
+    '  3) source: 원문 안에 이미 나온 요즘 사례. 후보에 넣되, 원문의 결론이나 반전을 보여 주는 근거(예: 통념을 뒤집은 연구 결과)는 첫 장에 쓰면 반전이 미리 드러나므로 후보로 쓰지 않는다.',
+    '  4) analogy: 다른 분야에서 빌려온 비슷한 구조. 이야기가 두 갈래로 나뉘기 쉬우므로 1~3이 없을 때만, 1개까지.',
+    '- 원문에 없는 오늘의 일(same, belief)을 적어도 하나는 찾아본다. 원문 속 사례만으로 후보를 채우지 않는다.',
+    '- heavy 가 true 면 일상의 가벼운 장면(단톡방, SNS, 회사 생활 등)과 나란히 놓지 않는다. 같은 무게의 오늘 일(예: 같은 종류의 참사·범죄를 다루는 오늘의 제도나 재판)만 고르고, 없으면 none 을 true 로 한다.',
+    '- 희생자가 있는 실제 참사·사고·범죄(예: 국내외 대형 참사, 특정 피해자가 있는 사건)는 원문이 바로 그 일을 다루는 게 아니면 후보로 쓰지 않는다. 남의 비극을 다른 이야기의 소재로 쓰지 않는다.',
+    '- 독자가 "어, 이거 요즘 그 일이네" 할 만한 것: 이름이 있는 사건·서비스·연구나 누구나 겪어 본 구체적인 장면. 일반적인 현상 설명("팀은 선수가 바뀌어도 같은 팀이다")은 고르지 않는다.',
+    '- 한국 독자가 바로 알아볼 만한 것을 우선한다(국내 서비스·생활·뉴스, 또는 세계적으로 널리 알려진 일). 해외의 좁은 사례는 설명이 길어지므로 뒤로 둔다.',
+    '- story 첫 문장은 카드 첫 장을 열 수 있는 장면이나 사건으로 쓴다(설명으로 시작하지 않는다). story 에 core 와 다른 결론이나 조언("~하면 된다")을 넣지 않는다.',
+    '- 후보는 2~3개를 목표로 하고, 서로 분야가 달라야 한다. core 에 맞는 후보가 정말 1개뿐이면 1개만 낸다. 억지 후보로 개수를 채우지 않는다.',
     '',
     '[사실]',
     '- 원문에 없는 요즘 이야기는 너의 지식에서 가져오므로, 널리 확인된 사실만 쓴다. 기억이 흐린 연도·수치·인물·기관 이름은 쓰지 않거나 check 에 적는다.',
@@ -184,36 +205,54 @@ export function buildLinkRequest({ source }) {
 export function normalizeLinks(data) {
   const links = (data?.links ?? [])
     .map((l) => ({
+      relation: LINK_RELATIONS[l.relation] ? l.relation : 'same',
       title: (l.title ?? '').trim(), story: (l.story ?? '').trim(), why: (l.why ?? '').trim(), check: (l.check ?? '').trim(),
     }))
     .filter((l) => l.title && l.story)
     .slice(0, 3);
-  return { none: Boolean(data?.none) || !links.length, links };
+  return { core: (data?.core ?? '').trim(), heavy: Boolean(data?.heavy), none: Boolean(data?.none) || !links.length, links };
 }
 
-/** 고른 요즘 이야기를 원문 뒤에 붙일 자료 (사실 대조에도 같이 씀) */
-export const modernBlock = (story) => (story ? `\n\n[연결할 요즘 이야기 · 사용자가 확인한 자료]\n${story.trim()}` : '');
+const RELATION_GUIDE = {
+  source: '원문에 이미 나온 요즘 사례다. 이 사례로 열고 닫는다. 다른 요즘 사례를 더하지 않는다.',
+  same: '원문과 같은 현상이 오늘 일어나는 일이다. 첫 장에서 이 장면을 보여 주고, 원문으로 그 현상의 뿌리를 보여 준 뒤, 마지막 장에서 다시 이 장면으로 돌아온다.',
+  belief: '원문이 뒤집는 흔한 생각이다. 첫 장에서 이 생각을 "흔히 이렇게들 말하죠"처럼 꺼내고, 원문으로 그것을 뒤집는다. 마지막 장은 뒤집힌 결론(원문의 핵심)으로 맺고, 흔한 생각 쪽 결론이나 조언으로 돌아가지 않는다.',
+  analogy: '다른 분야의 비슷한 구조다. 첫 장에서 짧게 꺼내고 바로 원문으로 들어간다. 마지막 장에서 둘을 한 문장으로 묶고, 원문 쪽 결론으로 맺는다.',
+};
 
-const MODERN_RULES = (fromSource) => [
+/** 고른 요즘 이야기를 원문 뒤에 붙일 자료 (사실 대조에도 같이 씀) */
+export function modernBlock(modern) {
+  if (!modern || typeof modern === 'string') return '';
+  return `\n\n[연결할 요즘 이야기 · 사용자가 확인한 자료]\n${modern.story.trim()}`;
+}
+
+const MODERN_RULES = (modern) => [
   '',
   '[요즘 이야기로 시작]',
-  fromSource
+  modern === 'source'
     ? '- 원문 안에 오늘날의 일(요즘 기술·사회·일상에서 같은 원리가 나타나는 일)이 있으면 그것으로 시작하는 구성으로 쓴다. 원문에 그런 내용이 없으면 이 절을 무시하고 평소대로 쓴다.'
     : '- 입력의 "[연결할 요즘 이야기]"는 사용자가 확인한 자료다. 원문과 마찬가지로 근거로 쓰고, evidence 에도 이 자료의 구절을 복사할 수 있다. 이 자료에 없는 요즘 사실은 덧붙이지 않는다.',
-  '- 순서: 본문 첫 장은 요즘 이야기의 장면으로 연다(누구나 아는 요즘 일로 시작해 원문을 처음 듣는 사람도 들어오게). 둘째 장부터 원문 이야기로 들어간다("이 일은 100여 년 전 베를린의 말 한 마리에서 이름을 땄어요"처럼 이어 준다). '
+  ...(modern !== 'source' && modern?.core ? [`- 원문의 핵심 주장: ${modern.core}`, '  takeaway 는 반드시 이 핵심 주장을 요즘 독자에게 닿게 다듬은 것이다. 요즘 이야기에만 있는 결론·조언은 takeaway·마지막 장·CTA 가 될 수 없다.'] : []),
+  ...(modern !== 'source' ? [`- 요즘 이야기와 원문의 관계: ${LINK_RELATIONS[modern.relation] ?? LINK_RELATIONS.same}. ${RELATION_GUIDE[modern.relation] ?? RELATION_GUIDE.same}`] : []),
+  '- 순서: 본문 첫 장은 요즘 장면으로 연다. 둘째 장부터 원문 이야기로 들어간다("이 일은 100여 년 전 베를린의 말 한 마리에서 이름을 땄어요"처럼 이어 준다). '
     + '원문 이야기를 전개한 뒤, 마지막 본문 장에서 다시 요즘으로 돌아와 takeaway 로 맺는다.',
-  '- 요즘 이야기는 첫 장과 마지막 장을 합쳐 2~3장 안에서만 쓴다. 이야기의 중심은 원문이다.',
+  '- 요즘 이야기는 첫 장과 마지막 장을 합쳐 2장 안에서만 쓴다. 가운데 장들은 원문만 다룬다. 원문의 핵심 장면(사건 경위, 반전, 결정적 수치)은 각각 장을 주고 한 줄로 줄이지 않는다.',
+  '- 원문에 이미 요즘 사례가 있으면 요즘 사례를 둘 넣지 않는다. 고른 요즘 이야기 하나로만 열고 닫는다.',
+  '- 요즘 이야기에 그 나름의 결과나 반전이 있으면(예: 널리 퍼졌다가 재검토된 연구) 첫 장에서 꺼낸 것을 마지막 장에서 한 줄로 마무리한다. 꺼내 놓고 잊지 않는다.',
   '- title 은 요즘 이야기와 원문 이야기를 잇는 궁금증으로 쓴다(예: "AI도 속은 / 100년 전 말의 속임수"). 둘 중 하나만 다루는 타이틀도 후보로는 괜찮다.',
-  '- takeaway 와 CTA 는 요즘 독자의 일에 닿게 쓴다.',
+  '- 마지막 장은 첫 장의 요즘 장면으로 돌아오는 문장으로 시작한다. 바로 앞 장(원문 이야기의 끝)의 문장이나 결론을 되풀이하지 않는다.',
+  '- cta 는 팔로우 유도로 쓰지 않는다(팔로우는 cta_alternatives 둘째에 이미 있다). cta 는 독자가 첫 장의 요즘 장면에서 takeaway 를 직접 확인해 볼 작은 행동이다. '
+    + '예: 단톡방 장면 + "사람들은 생각보다 자주 나선다" → "오늘 단톡방 부탁에 / 먼저 답해 보세요", 재택근무 기록 장면 + "보일지 모른다는 생각이 나를 단속한다" → "오늘 일하며 / 의식한 시선을 세어 봐요", '
+    + '드라마 속 비유 + "유명한 비유도 원래 뜻은 다르다" → "익숙한 비유 하나, / 원래 뜻을 찾아봐요". 무엇을, 언제 할지가 보여야 한다. 예시 문구를 가져다 쓰지 말고, 이 카드 첫 장에 나온 요즘 장면의 소재로 쓴다. 읽자마자 할 수 있는 쉬운 행동이어야 한다.',
 ].join('\n');
 
 /**
- * @param modern  null | 'source'(원문 속 요즘 이야기로) | 사용자가 고른 요즘 이야기 글
+ * @param modern  null | 'source'(원문 속 요즘 이야기로) | { story, relation, core } 사용자가 고른 요즘 이야기
  */
 export function buildComposeRequest({ source, slideCount, tone, allowSchedule, withPalette = false, modern = null }) {
   const toneGuide = (TONES.find((t) => t.id === tone) ?? TONES[0]).guide;
   const count = slideCount === 'auto'
-    ? `내용에 맞게 3~${Math.min(7, MAX_BODY_COUNT)}장`
+    ? (modern && modern !== 'source' ? `내용에 맞게 4~${Math.min(6, MAX_BODY_COUNT)}장 (요즘 이야기 2장 포함)` : `내용에 맞게 3~${Math.min(7, MAX_BODY_COUNT)}장`)
     : `최대 ${slideCount}장. 내용이 충분하면 ${slideCount}장을 채우고, 모자라면 억지로 늘리지 말고 줄인다`;
   const instructions = [
     '너는 한국어 인스타그램 카드뉴스 에디터다. 사용자가 준 원문만 근거로 카드뉴스 원고를 만든다.',
@@ -292,11 +331,11 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule, w
       + '소제목·장 제목, 노래·그림·영화·공연 등 예술 작품의 제목, 상호·법률·규정 이름은 홑화살괄호 〈 〉(예: 〈별 헤는 밤〉, 〈기생충〉). '
       + '원문에서 제목을 『 』, 「 」, 따옴표로 묶었더라도 이 기준으로 바꾼다(말을 옮긴 인용문의 따옴표는 그대로 둔다). 타이틀·본문·CTA·캡션 모두 같은 기준 (해시태그에는 괄호를 쓰지 않는다).',
     '- 강조 표시(==, **, __)나 마크다운 기호(# 제목 등)는 타이틀·본문·CTA 에 쓰지 않는다. 강조는 사용자가 직접 한다. 단, schedule 의 value 안에서 꼭 강조할 이름만 **이름** 으로 감쌀 수 있다.',
-  ].join('\n') + (modern ? MODERN_RULES(modern === 'source') : '');
+  ].join('\n') + (modern ? MODERN_RULES(modern) : '');
 
   return {
     instructions,
-    input: `[원문]\n${source.trim()}${modern && modern !== 'source' ? modernBlock(modern) : ''}`,
+    input: `[원문]\n${source.trim()}${modernBlock(modern)}`,
     schemaName: 'card_news',
     schema: withPalette ? SCHEMA_WITH_PALETTE : SCHEMA,
   };
