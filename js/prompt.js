@@ -63,9 +63,9 @@ export const PIXEL_SHOTS = [
   { ko: '달리기·점프', en: 'a character running or jumping across simple block platforms' },
   { ko: '큰 물건 앞', en: 'a small character standing in front of one huge key object, like meeting a boss' },
   { ko: '나르기·밀기', en: 'a character carrying, pushing or pulling the key object' },
-  { ko: '마주 선 둘', en: 'two characters facing each other from the left and right sides' },
+  { ko: '아이템 획득', en: 'a character holding the key object up overhead, like picking up a new item' },
   { ko: '오르기', en: 'a character climbing a ladder or stacked blocks toward the key object' },
-  { ko: '무리', en: 'a row of three or four simple characters all doing the same action' },
+  { ko: '올려다보기', en: 'a character looking up at the key object floating above' },
 ];
 const PIXEL_LINE = 'Tell the idea through one clear action a game character could perform, readable at a glance. '
   + 'If the topic is tragic or serious, keep the pose calm and respectful instead of playful.';

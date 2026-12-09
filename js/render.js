@@ -1,11 +1,11 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261209105930';
-import { fontStack } from './fonts.js?v=20261209105930';
-import { isPixel, nativeFit, pixelCell, pixelGrid } from './pixel.js?v=20261209105930';
-import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261209105930';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261209105930';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261209110552';
+import { fontStack } from './fonts.js?v=20261209110552';
+import { isPixel } from './pixel.js?v=20261209110552';
+import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261209110552';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261209110552';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -118,9 +118,6 @@ function addTextBox(box) {
 /** 이번 렌더에서 이미지가 그려진 영역: { x, y, w, h, overflowX, overflowY } (캔버스 픽셀) */
 let imageFrame = null;
 
-/** 픽셀아트 그림의 한 칸 크기 (이번 렌더) */
-let cell = 8;
-
 function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
   canvas.width = width;
   canvas.height = height;
@@ -128,7 +125,6 @@ function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
   ctx.clearRect(0, 0, width, height);
   ctx.textBaseline = 'middle';
   const s = Math.min(width, height) / 1080;
-  cell = pixelCell(s);
 
   if (slide.kind === 'cover') return drawCoverLayout(ctx, width, height, s, fonts, slide);
   if (slide.kind === 'body' && slide.layout === 'schedule') {
@@ -1331,15 +1327,13 @@ export const ZOOM_MAX = 3;
  * 축소해서 빈 곳이 생기면 같은 사진을 크게 흐려서 깔아 테두리 색을 자연스럽게 이어줍니다.
  * track: true 면 그려진 영역을 기록 (끌어서 위치 맞추기·확대용)
  */
-function drawImageCover(ctx, img, x, y, w, h, focus = null, track = false, pixel = isPixel(img)) {
+function drawImageCover(ctx, img, x, y, w, h, focus = null, track = false) {
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
   const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, focus?.zoom ?? 1));
   const scale = Math.max(w / iw, h / ih) * zoom;
-  // 픽셀아트: AI 가 그린 한 칸을 카드의 한 칸에 그대로 찍을 수 있으면 그 크기로
-  const native = pixel ? nativeFit(img, w, h, cell, zoom) : null;
-  const dw = native ? native.cols * cell : iw * scale;
-  const dh = native ? native.rows * cell : ih * scale;
+  const dw = iw * scale;
+  const dh = ih * scale;
   const dx = x + (w - dw) * clamp01(focus?.x ?? 0.5);
   const dy = y + (h - dh) * clamp01(focus?.y ?? 0.5);
 
@@ -1349,17 +1343,6 @@ function drawImageCover(ctx, img, x, y, w, h, focus = null, track = false, pixel
   ctx.clip();
   if (dw < w - 0.5 || dh < h - 0.5) drawBlurFill(ctx, img, x, y, w, h, Math.max(w, h) * 0.035);
   ctx.drawImage(img, dx, dy, dw, dh);
-  if (pixel) {
-    // 같은 자리를 일정한 격자로 다시 찍어 덮음
-    try {
-      const grid = pixelGrid(img, {
-        w, h, cell, native, focus, id: [dx - x, dy - y, dw, dh].map((v) => v.toFixed(1)).join(),
-        paint: (g) => drawImageCover(g, img, 0, 0, w, h, focus, false, false),
-      });
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(grid, x, y, grid.width * cell, grid.height * cell);
-    } catch { /* 픽셀을 읽을 수 없으면 원래 그림 그대로 */ }
-  }
   ctx.restore();
 
   if (track) {
@@ -1409,7 +1392,7 @@ function drawBlurredCover(ctx, img, W, H, blur, focus) {
   if ('filter' in ctx) {
     ctx.save();
     ctx.filter = `blur(${blur}px)`;
-    drawImageCover(ctx, img, -bleed, -bleed, W + bleed * 2, H + bleed * 2, focus, true, false);
+    drawImageCover(ctx, img, -bleed, -bleed, W + bleed * 2, H + bleed * 2, focus, true);
     ctx.restore();
     imageFrame = { ...imageFrame, x: 0, y: 0, w: W, h: H };
     return;
@@ -1420,7 +1403,7 @@ function drawBlurredCover(ctx, img, W, H, blur, focus) {
   tmp.height = Math.max(1, Math.round(H / factor));
   const t = tmp.getContext('2d');
   t.imageSmoothingQuality = 'high';
-  drawImageCover(t, img, 0, 0, tmp.width, tmp.height, focus, true, false);
+  drawImageCover(t, img, 0, 0, tmp.width, tmp.height, focus, true);
   imageFrame = {
     x: 0, y: 0, w: W, h: H,
     overflowX: imageFrame.overflowX * (W / tmp.width), overflowY: imageFrame.overflowY * (H / tmp.height),

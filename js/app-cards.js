@@ -1,12 +1,12 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { issueText, liveIssues } from './fact-check.js?v=20261209105930';
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261209105930';
-import { formatKrw, formatUsd } from './pricing.js?v=20261209105930';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261209105930';
-import { loadGlyphs } from './fonts.js?v=20261209105930';
-import { COLLAGE_FONTS } from './collage.js?v=20261209105930';
-import { isPixel } from './pixel.js?v=20261209105930';
+import { issueText, liveIssues } from './fact-check.js?v=20261209110552';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261209110552';
+import { formatKrw, formatUsd } from './pricing.js?v=20261209110552';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261209110552';
+import { loadGlyphs } from './fonts.js?v=20261209110552';
+import { COLLAGE_FONTS } from './collage.js?v=20261209110552';
+import { isPixel } from './pixel.js?v=20261209110552';
 import {
   touched,
   $,
@@ -29,15 +29,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261209105930';
-import { changed, notify } from './app-ui.js?v=20261209105930';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261209105930';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261209105930';
-import { clearLogo, setLogo } from './app-logo.js?v=20261209105930';
-import { drawStickers } from './stickers.js?v=20261209105930';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261209105930';
-import { generate, updateActions } from './app-generate.js?v=20261209105930';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261209105930';
+} from './app-state.js?v=20261209110552';
+import { changed, notify } from './app-ui.js?v=20261209110552';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261209110552';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261209110552';
+import { clearLogo, setLogo } from './app-logo.js?v=20261209110552';
+import { drawStickers } from './stickers.js?v=20261209110552';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261209110552';
+import { generate, updateActions } from './app-generate.js?v=20261209110552';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261209110552';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -711,7 +711,7 @@ export function updateCard(card, slide) {
 
   let msg = '';
   let cls = '';
-  const upscaled = Boolean(slot.image && !isPixel(slot.image) && card.imageFrame && slide.layout !== 'emphasis'
+  const upscaled = Boolean(slot.image && card.imageFrame && slide.layout !== 'emphasis'
     && (slot.focus.zoom ?? 1) > 1 && card.imageFrame.scale > UPSCALE_WARN);
   if (slot.status === 'error') { msg = `생성 실패: ${slot.error}`; cls = 'error'; }
   else if (upscaled) { msg = '사진을 원본보다 크게 확대해서 화질이 떨어질 수 있어요.'; cls = 'warn'; }
