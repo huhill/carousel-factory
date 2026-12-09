@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261209181734';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261210085238';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -288,6 +288,7 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule, w
     '  본문에서 답해 주지 않는 질문이나 사실보다 부풀린 낚시 제목은 쓰지 않는다.',
     '- title_alternatives: 타이틀 후보 4개. title 과도, 서로도 소재나 방식이 달라야 한다(단어만 바꾼 것 금지). 같은 규칙(24자, 2줄, 사실만)을 지킨다.',
     `- slides: 본문 ${count}. 한 장에 메시지 하나.`,
+    '  원문의 곁가지(takeaway 와 핵심 장면을 받치지 않는 보조 일화, 세부 수치, 덧붙인 사례)는 뺀다. 넣으면 독자가 "이건 왜 나왔지?" 하게 되는 정보는 쓰지 않는다. 장 수는 원문의 길이가 아니라 핵심을 전하는 데 필요한 장면 수로 정한다.',
     '  장마다 역할(도입·전개·반전·정리 등)과 근거(evidence)를 먼저 정하고 글을 쓴다. 모든 역할을 다 채울 필요는 없다.',
     '  본문 첫 장은 이 주제를 처음 듣는 사람도 바로 들어올 수 있게 쓴다. 누가·언제·어디서 겪은 일인지 짧게 알려주거나, 누구나 겪어 본 장면으로 시작한다. '
       + '낯선 인물이나 용어를 이미 아는 것처럼 꺼내지 않는다. 타이틀을 되풀이하지 않고, 타이틀의 답도 아직 말하지 않는다.',
@@ -312,7 +313,7 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule, w
         + 'rows 의 label 은 2~5자 명사(예: 일시, 장소, 대상, 신청방법), value 는 원문 그대로의 정보. '
         + 'value 에 보조 설명이 있으면 \\n 뒤에 둔다. 유의사항은 captions 에 한 문장씩.'
       : '  - layout "schedule" 은 쓰지 않는다.',
-    '  - basic/emphasis 의 text 는 한 덩어리로 쓰지 않는다. 되도록 문장이 끝나는 곳에서 줄을 나누고(\\n), 한 문장이 24자를 많이 넘으면 쉼표나 호흡이 쉬는 곳에서 한 번 더 나눈다. 나눈 줄까지 세어 basic 은 2~3줄. '
+    '  - basic/emphasis 의 text 는 한 덩어리로 쓰지 않는다. 되도록 문장이 끝나는 곳에서 줄을 나누고(\\n), 한 문장이 24자를 많이 넘으면 쉼표나 호흡이 쉬는 곳에서 한 번 더 나눈다. 나눈 줄까지 세어 basic 은 2~3줄. 나눈 한 줄은 공백 포함 20자 안팎으로 쓰고 26자를 넘기지 않는다. '
       + '"거래자는 / 대부분 상인이었죠"처럼 주어만 앞줄에 남기거나, 마지막 한 단어만 다음 줄로 넘기지 않는다.',
     '  - basic/emphasis 는 rows, captions 를 빈 배열로 둔다.',
     '- cta, cta_alternatives: 마지막 장 문구 후보 3개. 각각 2줄 이내(줄 나눔은 \\n), 한 줄은 공백 포함 16자 이내. 로고는 따로 붙는다.',
