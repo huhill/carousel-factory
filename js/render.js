@@ -1,9 +1,9 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261209100457';
-import { fontStack } from './fonts.js?v=20261209100457';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261209100457';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261209101026';
+import { fontStack } from './fonts.js?v=20261209101026';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261209101026';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -321,7 +321,7 @@ function drawCoverSplit(ctx, W, H, s, fonts, { title, credit, image, focus }) {
   return { overflow: fit.overflow };
 }
 
-/** 콜라주: 색종이 배경 + 찢은 종이 모양의 흑백 사진 + 오려 붙인 제목 조각 */
+/** 콜라주: 단색 배경(썸네일 면 색) + 찢은 종이 모양의 흑백 사진 + 오려 붙인 제목 조각 */
 function drawCoverCollage(ctx, W, H, s, fonts, { title, credit, image, focus, seed = 0 }) {
   const m = 72 * s;
   const w = W - m * 2;
@@ -334,17 +334,9 @@ function drawCoverCollage(ctx, W, H, s, fonts, { title, credit, image, focus, se
     size: 118 * s, minSize: 40 * s, align: align.title,
   });
 
-  // 배경: 썸네일 면 색 + 위쪽에 찢어 붙인 형광펜 색 종이
+  // 배경: 전체를 썸네일 면 색으로
   ctx.fillStyle = C.coverPanel;
   ctx.fillRect(0, 0, W, H);
-  const sheetH = top + fit.height * 0.72;
-  ctx.save();
-  ctx.translate(W / 2, sheetH / 2 - 30 * s);
-  tornPath(ctx, W + 80 * s, sheetH + 60 * s, { seed, n: 901, depth: 26 * s, step: 34 * s });
-  paperShadow(ctx, s);
-  ctx.fillStyle = C.mark;
-  ctx.fill();
-  ctx.restore();
 
   // 사진: 제목 조각 아래쪽에 살짝 겹침
   const px = m * 0.9;
