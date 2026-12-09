@@ -1,13 +1,13 @@
 // PNG · ZIP 다운로드
 
-import { saveDraft, slides, state } from './app-state.js?v=20261209114508';
-import { EXPORT_FORMATS, TEXT_MODEL } from './config.js?v=20261209114508';
-import { addSpend } from './pricing.js?v=20261209114508';
-import { requestStructured } from './providers/openai-text.js?v=20261209114508';
-import { plainText } from './render.js?v=20261209114508';
-import { notify } from './app-ui.js?v=20261209114508';
-import { cards, renderNow } from './app-cards.js?v=20261209114508';
-import { captionForCopy } from './app-compose.js?v=20261209114508';
+import { saveDraft, slides, state } from './app-state.js?v=20261209115958';
+import { EXPORT_FORMATS, TEXT_MODEL } from './config.js?v=20261209115958';
+import { addSpend } from './pricing.js?v=20261209115958';
+import { requestStructured } from './providers/openai-text.js?v=20261209115958';
+import { plainText } from './render.js?v=20261209115958';
+import { notify } from './app-ui.js?v=20261209115958';
+import { cards, renderNow } from './app-cards.js?v=20261209115958';
+import { captionForCopy } from './app-compose.js?v=20261209115958';
 
 // ── 다운로드 ───────────────────────────────────
 

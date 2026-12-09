@@ -1,0 +1,290 @@
+// 자동 제작 화면: 원문 여러 개 → 세트마다 글은 바로, 그림은 배치(반값)로 맡기고, 완성되면 보관함에 넣습니다.
+
+import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261209115958';
+import { TONES } from './compose.js?v=20261209115958';
+import { formatKrw } from './pricing.js?v=20261209115958';
+import { cancelBatch } from './providers/openai-batch.js?v=20261209115958';
+import { $, draftData, state, store } from './app-state.js?v=20261209115958';
+import { notify } from './app-ui.js?v=20261209115958';
+import { toggleSettings } from './app-settings.js?v=20261209115958';
+import { updateActions } from './app-generate.js?v=20261209115958';
+import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261209115958';
+import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261209115958';
+
+const MAX_SOURCES = 10;
+const MIN_LENGTH = 30;
+const PARALLEL = 2;        // 글을 동시에 만드는 수
+const CHECK_EVERY = 60000; // 그림이 다 됐는지 확인하는 간격 (무료)
+const SOURCES_KEY = 'cardnews.auto.sources';
+
+let sources = [''];
+let jobs = [];
+const running = new Set(); // 이 창에서 처리 중인 작업
+
+// 같은 작업을 두 창에서 동시에 처리하지 않게 잠금
+const lockName = (id) => `cardnews-auto-${id}`;
+const withLock = (id, fn) => (navigator.locks
+  ? navigator.locks.request(lockName(id), { ifAvailable: true }, (lock) => (lock ? fn() : null)) : fn());
+async function lockedIds() {
+  const held = navigator.locks ? (await navigator.locks.query()).held : [];
+  return new Set(held.map((l) => l.name));
+}
+
+// ── 원문 입력 ─────────────────────────────────
+
+const saveSources = () => store.set(SOURCES_KEY, JSON.stringify(sources));
+const ready = () => sources.map((s) => s.trim()).filter((s) => [...s].length >= MIN_LENGTH);
+
+function renderSources() {
+  $('autoSources').replaceChildren(...sources.map((text, i) => {
+    const row = document.createElement('div');
+    row.className = 'auto-source';
+    row.innerHTML = `<textarea rows="3" aria-label="원문 ${i + 1}" placeholder="원문 ${i + 1} (세트 하나)"></textarea>
+      <button type="button" class="ghost icon" aria-label="원문 ${i + 1} 빼기">✕</button>`;
+    const area = row.querySelector('textarea');
+    area.value = text;
+    area.addEventListener('input', () => { sources[i] = area.value; saveSources(); renderCost(); });
+    const remove = row.querySelector('button');
+    remove.hidden = sources.length === 1;
+    remove.addEventListener('click', () => {
+      if (sources[i].trim() && !confirm('이 원문을 뺄까요?')) return;
+      sources.splice(i, 1);
+      saveSources();
+      renderSources();
+    });
+    return row;
+  }));
+  $('autoAdd').disabled = sources.length >= MAX_SOURCES;
+  renderCost();
+}
+
+/** 지금 설정에 창에서 고른 값을 얹은 세트 바탕. 지금 작업의 글·출처·도서 CTA 는 가져오지 않음 */
+function baseDraft() {
+  const draft = JSON.parse(JSON.stringify(draftData()));
+  draft.settings.imageStyle = $('autoStyle').value;
+  return {
+    ...draft, coverLayout: $('autoCover').value, coverSeed: 0, coverPhotoColor: false, coverCredit: '', coverCreditMark: true, ctaLayout: 'logo',
+  };
+}
+
+function renderCost() {
+  const n = ready().length;
+  const count = $('autoCount').value;
+  const usd = estimateSet(baseDraft(), count === 'auto' ? 5 : Number(count));
+  const short = sources.filter((s) => s.trim() && [...s.trim()].length < MIN_LENGTH).length;
+  $('autoCost').textContent = (usd == null ? '예상 비용은 첫 생성 후 표시'
+    : `1세트 약 ${formatKrw(usd)}${n > 1 ? ` · ${n}세트 약 ${formatKrw(usd * n)}` : ''} (본문 ${count === 'auto' ? 5 : count}장 기준)`)
+    + (short ? ` · ${MIN_LENGTH}자보다 짧은 원문 ${short}개는 빼고 시작해요` : '');
+  $('autoRun').disabled = !n;
+  $('autoRun').textContent = n ? `${n}세트 만들기 시작` : '만들기 시작';
+}
+
+function needsKey() {
+  if (state.apiKey) return false;
+  $('autoDialog').close();
+  toggleSettings(true);
+  $('apiKey').focus();
+  notify('OpenAI API 키를 먼저 입력하세요.', 'error');
+  return true;
+}
+
+async function start() {
+  if (needsKey()) return;
+  const list = ready();
+  if (!list.length || !confirm(`${list.length}세트를 만듭니다. ${$('autoCost').textContent}\n\n글이 완성되면 확인 없이 바로 그림을 맡깁니다. 시작할까요?`)) return;
+  const now = Date.now();
+  const base = baseDraft();
+  const added = list.map((source, i) => ({
+    id: `${now.toString(36)}${i}`,
+    createdAt: now + i,
+    name: source.replace(/\s+/g, ' ').slice(0, 30),
+    status: 'queued',
+    source,
+    count: $('autoCount').value,
+    tone: $('autoTone').value,
+    base: { ...base, coverSeed: i }, // 콜라주 썸네일은 세트마다 다른 모양
+    attempt: 1,
+    sent: false,
+    error: '',
+  }));
+  $('autoRun').disabled = true;
+  try {
+    for (const job of added) await saveJob(job);
+  } catch (e) {
+    renderCost();
+    return notify(`작업을 저장하지 못해 시작하지 않았습니다: ${e?.message || e}`, 'error');
+  }
+  navigator.storage?.persist?.().catch(() => {});
+  // 시작한 원문만 비우고, 너무 짧은 원문은 남김
+  sources = sources.filter((s) => s.trim() && !list.includes(s.trim()));
+  if (!sources.length) sources = [''];
+  saveSources();
+  renderSources();
+  await run(added.map((job) => job.id));
+}
+
+// ── 처리 ──────────────────────────────────────
+
+/** 글 만들기 + 그림 맡기기 (몇 개씩 동시에). 이때는 창을 닫으면 멈춤 */
+async function run(ids) {
+  const queue = ids.filter((id) => !running.has(id));
+  queue.forEach((id) => running.add(id));
+  await refresh();
+  const worker = async () => {
+    while (queue.length) {
+      const id = queue.shift();
+      try {
+        await withLock(id, async () => {
+          const job = await getJob(id); // 다른 창에서 이미 처리했을 수 있어 다시 읽음
+          if (job && ['queued', 'submitting', 'failed'].includes(job.status)) await startJob(job, state.apiKey, refresh);
+        });
+      } catch (e) {
+        console.warn('자동 제작 실패', e);
+      }
+      running.delete(id);
+      await refresh();
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, worker));
+  updateActions(); // 누적 비용 표시
+}
+
+let checking = false;
+/** now = 사람이 창을 열거나 버튼을 눌렀을 때: 미뤄둔 확인도 바로 */
+async function checkAll(now = false) {
+  if (checking || !state.apiKey) return;
+  checking = true;
+  try {
+    const finished = [];
+    for (const { id } of (await listJobs()).filter((j) => j.status === 'waiting' && (now || !(j.holdUntil > Date.now())))) {
+      await withLock(id, async () => {
+        const job = await getJob(id);
+        if (job?.status === 'waiting' && await checkJob(job, state.apiKey, refresh)) finished.push(job);
+      });
+    }
+    if (finished.length) {
+      notify(`자동 제작: ${finished.map((j) => `“${j.name}”`).join(', ')} 완성! 보관함에 넣었습니다.`);
+      updateActions();
+    }
+  } catch (e) {
+    console.warn('자동 제작 확인 실패', e);
+  } finally {
+    checking = false;
+    await refresh();
+  }
+}
+
+// ── 진행 목록 ─────────────────────────────────
+
+const fmt = (ms) => new Date(ms).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+function statusText(job, active) {
+  if (job.status === 'done') return `완성 · 보관함에 있어요${job.missing ? ` · 그림 ${job.missing}장은 실패해서 열어서 다시 만들어야 해요` : ''}`;
+  if (job.status === 'failed') return `멈춤 · ${job.error}`;
+  if (job.status === 'waiting') {
+    const now = job.cancelling ? '취소하는 중' : `그림 ${job.progress ?? 0}/${job.requests.length}장 · 창을 닫아도 됩니다 · 늦어도 ${fmt(job.sentAt + 86400000)}`;
+    return `${now}${job.error ? ` · 확인 실패: ${job.error}` : ''}`;
+  }
+  if (!active) return '중간에 창이 닫혀 멈췄어요';
+  return job.status === 'submitting' ? '그림 맡기는 중 · 창을 닫지 마세요' : '글 만드는 중 · 창을 닫지 마세요';
+}
+
+const ACTIONS = {
+  open: { label: '열기', run: async (job) => {
+    if (!confirm(`“${job.name}” 세트를 엽니다. 지금 작업은 이 세트로 바뀌니, 남겨둘 작업이면 먼저 보관함에 저장하세요. 열까요?`)) return;
+    try { await openSet(job.setId); } catch { notify('보관함에서 지워진 세트입니다.', 'error'); }
+  } },
+  retry: { label: '이어서 하기', run: async (job) => { if (!needsKey()) await run([job.id]); } },
+  edit: { label: '원문 고치기', run: async (job) => {
+    if (sources.length >= MAX_SOURCES) return notify(`원문 칸이 가득 찼습니다(최대 ${MAX_SOURCES}개).`, 'error');
+    sources = [...sources.filter((s) => s.trim()), job.source];
+    saveSources();
+    await deleteJob(job.id);
+    renderSources();
+    $('autoSources').lastElementChild.querySelector('textarea').focus();
+  } },
+  cancel: { label: '취소', run: async (job) => {
+    if (needsKey() || !confirm('맡긴 그림을 취소할까요? 이미 완성된 그림은 비용이 나가고, 그 그림만 넣어 보관함에 저장합니다.')) return;
+    try {
+      await cancelBatch(state.apiKey, job.batchId);
+      await checkAll(true);
+    } catch (e) {
+      if (confirm(`취소하지 못했습니다: ${e?.message || e}\n\n목록에서만 지울까요? 지우면 완성된 그림도 받을 수 없습니다.`)) await deleteJob(job.id);
+    }
+  } },
+  remove: { label: '지우기', run: async (job) => {
+    if (job.status !== 'done' && !confirm('이 작업을 목록에서 지울까요? 만든 글도 함께 사라집니다.')) return;
+    await deleteJob(job.id); // 완성된 세트는 보관함에 그대로
+  } },
+};
+
+function actionsFor(job, active) {
+  if (active) return [];
+  if (job.status === 'done') return ['open', 'remove'];
+  if (job.status === 'waiting') return job.cancelling ? [] : ['cancel'];
+  return ['retry', ...(job.draft ? [] : ['edit']), 'remove'];
+}
+
+async function refresh() {
+  jobs = await listJobs();
+  const locked = await lockedIds();
+  const busy = jobs.filter((j) => !['done', 'failed'].includes(j.status)).length;
+  $('autoOpen').textContent = busy ? `자동 제작 (${busy})` : '자동 제작';
+  if (!$('autoDialog').open) return;
+  $('autoJobsTitle').hidden = !jobs.length;
+  $('autoList').replaceChildren(...jobs.map((job) => {
+    // 그림을 기다리는 중의 잠깐 확인은 처리 중으로 보지 않음
+    const active = job.status !== 'waiting' && (running.has(job.id) || locked.has(lockName(job.id)));
+    const li = document.createElement('li');
+    li.className = `auto-job ${job.status}`;
+    li.innerHTML = '<div class="set-info"><b></b><span></span></div><div class="set-actions"></div>';
+    li.querySelector('b').textContent = job.name;
+    li.querySelector('span').textContent = statusText(job, active);
+    li.querySelector('.set-actions').replaceChildren(...actionsFor(job, active).map((key) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ghost icon';
+      btn.textContent = ACTIONS[key].label;
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try { await ACTIONS[key].run(job); } finally { await refresh(); }
+      });
+      return btn;
+    }));
+    return li;
+  }));
+}
+
+export function initAuto() {
+  const options = (list) => list.map((o) => `<option value="${o.id}">${o.label}</option>`).join('');
+  $('autoCount').innerHTML = '<option value="auto">자동 (내용에 맞게)</option>'
+    + Array.from({ length: MAX_BODY_COUNT - 1 }, (_, i) => `<option value="${i + 2}">${i + 2}장</option>`).join('');
+  $('autoTone').innerHTML = options(TONES);
+  $('autoCover').innerHTML = options(COVER_LAYOUTS);
+  $('autoStyle').innerHTML = options(IMAGE_STYLES);
+  try {
+    const saved = JSON.parse(store.get(SOURCES_KEY) || 'null');
+    if (Array.isArray(saved) && saved.length) sources = saved.filter((s) => typeof s === 'string').slice(0, MAX_SOURCES);
+  } catch { /* 저장된 원문 없음 */ }
+  if (!sources.length) sources = [''];
+  $('autoOpen').addEventListener('click', async () => {
+    $('autoCover').value = state.cover.layout;
+    $('autoStyle').value = (IMAGE_STYLES.find((st) => st.id === state.settings.imageStyle) ?? IMAGE_STYLES[0]).id;
+    renderSources();
+    $('autoDialog').showModal();
+    await refresh();
+    checkAll(true);
+  });
+  $('autoClose').addEventListener('click', () => $('autoDialog').close());
+  $('autoAdd').addEventListener('click', () => {
+    sources.push('');
+    renderSources();
+    $('autoSources').lastElementChild.querySelector('textarea').focus();
+  });
+  for (const id of ['autoCount', 'autoCover', 'autoStyle']) $(id).addEventListener('change', renderCost);
+  $('autoRun').addEventListener('click', start);
+  // 글을 만들거나 그림을 맡기는 동안 창을 닫으려 하면 한 번 물어봄
+  window.addEventListener('beforeunload', (e) => { if (running.size) e.preventDefault(); });
+  checkAll();
+  setInterval(() => { if (jobs.some((j) => j.status === 'waiting')) checkAll(); }, CHECK_EVERY);
+}

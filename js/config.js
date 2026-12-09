@@ -196,6 +196,9 @@ export const QUALITY_OPTIONS = {
 // 토큰 단가 (USD / 100만 토큰). OpenAI 가격이 바뀌면 여기만 고치면 됩니다.
 // 2026-12 확인: GPT Image 2.5 공식 가격. GPT Image 2는 같은 단가로 알려져 있으나 공식 페이지에서 재확인 권장.
 // 모델명 앞부분으로 매칭하며, 더 긴(구체적인) 키가 우선합니다.
+// 자동 제작의 그림은 Batch API 로 맡겨 정가의 절반
+export const BATCH_DISCOUNT = 0.5;
+
 export const MODEL_PRICES = {
   'gpt-image-2.5': { textIn: 5, imageIn: 8, imageOut: 30 },
   'gpt-image-2': { textIn: 5, imageIn: 8, imageOut: 30 },

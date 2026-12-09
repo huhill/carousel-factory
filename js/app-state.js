@@ -1,6 +1,6 @@
 // 상태 · 저장 · 장 목록 · 색/톤 계산 (다른 모듈이 공통으로 쓰는 값)
 
-import { isPixel } from './pixel.js?v=20261209114508';
+import { isPixel } from './pixel.js?v=20261209115958';
 import {
   BRAND,
   DEFAULT_BODY_COUNT,
@@ -9,10 +9,10 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261209114508';
-import { contrastText } from './render.js?v=20261209114508';
-import { readIssues } from './fact-check.js?v=20261209114508';
-import { fontById } from './fonts.js?v=20261209114508';
+} from './config.js?v=20261209115958';
+import { contrastText } from './render.js?v=20261209115958';
+import { readIssues } from './fact-check.js?v=20261209115958';
+import { fontById } from './fonts.js?v=20261209115958';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -226,16 +226,16 @@ export const currentModel = () => state.settings.model || IMAGE_DEFAULTS.model;
 
 /** 배경을 바꿨는데 짝이 되는 글자색은 그대로면, 글자색을 대비에 맞춰 자동으로 */
 export const AUTO_TEXT = { text: 'bg', ctaText: 'ctaBg' };
-export const isAutoColor = (key) => key in AUTO_TEXT
-  && !(key in state.settings.colors) && AUTO_TEXT[key] in state.settings.colors;
+export const isAutoColor = (key, custom = state.settings.colors) => key in AUTO_TEXT
+  && !(key in custom) && AUTO_TEXT[key] in custom;
 
-export function effectiveColors() {
-  const colors = { ...BRAND.colors, ...state.settings.colors };
+export function effectiveColors(custom = state.settings.colors) {
+  const colors = { ...BRAND.colors, ...custom };
   for (const key of Object.keys(AUTO_TEXT)) {
-    if (isAutoColor(key)) colors[key] = contrastText(colors[AUTO_TEXT[key]]);
+    if (isAutoColor(key, custom)) colors[key] = contrastText(colors[AUTO_TEXT[key]]);
   }
   // 페이지 번호 '/ 07' 같은 보조 글자도 배경이 어두우면 밝은 회색으로
-  if ('bg' in state.settings.colors && !('sub' in state.settings.colors)) {
+  if ('bg' in custom && !('sub' in custom)) {
     colors.sub = contrastText(colors.bg) === '#FFFFFF' ? '#A9AEB8' : BRAND.colors.sub;
   }
   return colors;

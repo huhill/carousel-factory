@@ -515,6 +515,16 @@ button.reels-open { border-color: var(--accent); color: var(--accent); }
 .site-footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .export-format { margin-top: 10px; }
 
+/* 자동 제작 */
+.auto-sources { display: flex; flex-direction: column; gap: 8px; }
+.auto-source { display: flex; gap: 6px; align-items: flex-start; }
+.auto-source textarea { flex: 1; min-width: 0; min-height: 76px; }
+.auto-title { margin: 10px 0 0; font-size: 14px; }
+.auto-job { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.auto-job.done { border-color: var(--sub); }
+.auto-job.failed { border-color: var(--accent); }
+.auto-job .set-actions:empty { display: none; }
+
 /* 거친 버튼 모양 (js/rough.js 가 크기에 맞춰 모양을 넣음). 원래 테두리는 숨기고, 그 색으로 거친 선을 그림 */
 .rough { clip-path: var(--rough-shape); border-radius: 0; border-image: linear-gradient(transparent, transparent) 1; }
 .rough:not(select) { position: relative; }

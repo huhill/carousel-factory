@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261209114508';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261209115958';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -119,7 +119,15 @@ const SCHEMA = {
 /**
  * @param {{source:string, slideCount:'auto'|number, tone:string, allowSchedule:boolean}} opts
  */
-export function buildComposeRequest({ source, slideCount, tone, allowSchedule }) {
+// 자동 제작용: 그림을 한꺼번에 맡기므로 모든 장이 함께 쓸 색을 글과 같이 정함
+const PALETTE = {
+  type: 'array',
+  description: '이 카드뉴스 그림 전체에 함께 쓸 색 5개. 주제와 분위기에 맞고 서로 어울리게, #RRGGBB 형식으로',
+  items: { type: 'string' },
+};
+const SCHEMA_WITH_PALETTE = { ...SCHEMA, required: [...SCHEMA.required, 'palette'], properties: { ...SCHEMA.properties, palette: PALETTE } };
+
+export function buildComposeRequest({ source, slideCount, tone, allowSchedule, withPalette = false }) {
   const toneGuide = (TONES.find((t) => t.id === tone) ?? TONES[0]).guide;
   const count = slideCount === 'auto'
     ? `내용에 맞게 3~${Math.min(7, MAX_BODY_COUNT)}장`
@@ -196,7 +204,7 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule })
     instructions,
     input: `[원문]\n${source.trim()}`,
     schemaName: 'card_news',
-    schema: SCHEMA,
+    schema: withPalette ? SCHEMA_WITH_PALETTE : SCHEMA,
   };
 }
 
@@ -237,5 +245,6 @@ export function normalizeComposition(data) {
     ctaAlternatives: (data.cta_alternatives ?? []).map((t) => (t ?? '').trim()).filter(Boolean).slice(0, 2),
     caption: (data.caption ?? '').trim(),
     hashtags,
+    palette: (data.palette ?? []).filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 5),
   };
 }

@@ -1,19 +1,19 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND, CUTOUT_STYLE, IMAGE_STYLES } from './config.js?v=20261209114508';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261209114508';
-import { getProvider } from './providers/index.js?v=20261209114508';
-import { removeGreen } from './cutout.js?v=20261209114508';
-import { markPixel } from './pixel.js?v=20261209114508';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261209114508';
-import { loadImage, plainText } from './render.js?v=20261209114508';
-import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261209114508';
-import { extractPalette } from './palette.js?v=20261209114508';
-import { $, brandColor, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261209114508';
-import { hideNotice, notify } from './app-ui.js?v=20261209114508';
-import { toggleSettings } from './app-settings.js?v=20261209114508';
-import { scheduleRender } from './app-cards.js?v=20261209114508';
-import { downloadZip } from './app-export.js?v=20261209114508';
+import { BRAND, CUTOUT_STYLE, IMAGE_STYLES } from './config.js?v=20261209115958';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261209115958';
+import { getProvider } from './providers/index.js?v=20261209115958';
+import { removeGreen } from './cutout.js?v=20261209115958';
+import { markPixel } from './pixel.js?v=20261209115958';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261209115958';
+import { loadImage, plainText } from './render.js?v=20261209115958';
+import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261209115958';
+import { extractPalette } from './palette.js?v=20261209115958';
+import { $, brandColor, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261209115958';
+import { hideNotice, notify } from './app-ui.js?v=20261209115958';
+import { toggleSettings } from './app-settings.js?v=20261209115958';
+import { scheduleRender } from './app-cards.js?v=20261209115958';
+import { downloadZip } from './app-export.js?v=20261209115958';
 
 // ── 이미지 생성 ─────────────────────────────────
 
@@ -24,9 +24,9 @@ export function pendingSlides() {
 export const QUALITY_RANK = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /** 썸네일 옵션이 켜져 있으면 최소 high, 기본 품질이 더 높으면 기본 품질을 따름 */
-export function qualityFor(slide) {
-  const base = state.settings.quality;
-  if (slide.kind !== 'cover' || !state.settings.coverHigh) return base;
+export function qualityFor(slide, settings = state.settings) {
+  const base = settings.quality;
+  if (slide.kind !== 'cover' || !settings.coverHigh) return base;
   return QUALITY_RANK.indexOf(base) > QUALITY_RANK.indexOf('high') ? base : 'high';
 }
 
@@ -52,9 +52,9 @@ const leadOf = (targets) => (toneBase() ? null : targets.find((t) => t.kind === 
 
 const currentStyle = () => IMAGE_STYLES.find((st) => st.id === state.settings.imageStyle) ?? IMAGE_STYLES[0];
 /** 콜라주 썸네일: 주인공만 오려 쓰는 그림 (픽셀아트는 그대로 붙임) */
-const isCutCover = (slide) => Boolean(slide?.kind === 'cover' && slide.layout === 'collage' && !currentStyle().pixel);
+export const isCutCover = (slide, style = currentStyle()) => Boolean(slide?.kind === 'cover' && slide.layout === 'collage' && !style.pixel);
 /** 그중 그림체 대신 또렷한 사진으로 만드는 경우: 흑백이거나 종이 콜라주 그림체 */
-const isPlainCover = (slide) => isCutCover(slide) && Boolean(!slide.photoColor || currentStyle().plain);
+export const isPlainCover = (slide, style = currentStyle()) => isCutCover(slide, style) && Boolean(!slide.photoColor || style.plain);
 
 /** 이 장을 만들 때 톤 기준 이미지를 참고 이미지로 함께 보낼지 (직접 넣은 사진은 보내지 않음) */
 export function usesReference(slide, provider, base = toneBase()) {

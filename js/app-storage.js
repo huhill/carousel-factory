@@ -4,11 +4,11 @@
 //  - 같은 이미지는 한 번만 저장 (여러 세트가 같은 그림을 써도 한 벌)
 //  - 이 브라우저에만 남음. 브라우저의 사이트 데이터를 지우면 함께 사라짐
 
-import { isPixel, markPixel } from './pixel.js?v=20261209114508';
-import { photoNote, setPhotoNote } from './photo-note.js?v=20261209114508';
-import { loadImage } from './render.js?v=20261209114508';
-import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261209114508';
-import { restoreVoice, voiceData } from './app-voice.js?v=20261209114508';
+import { isPixel, markPixel } from './pixel.js?v=20261209115958';
+import { photoNote, setPhotoNote } from './photo-note.js?v=20261209115958';
+import { loadImage } from './render.js?v=20261209115958';
+import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261209115958';
+import { restoreVoice, voiceData } from './app-voice.js?v=20261209115958';
 
 const DB_NAME = new URLSearchParams(location.search).has('selftest') ? 'cardnews-selftest' : 'cardnews';
 const WORK_DELAY = 1500;
@@ -36,7 +36,7 @@ async function run(storeName, mode, fn) {
   return new Promise((resolve, reject) => {
     const tx = d.transaction(storeName, mode);
     const result = fn(tx.objectStore(storeName));
-    tx.oncomplete = () => resolve(result?.result ?? result);
+    tx.oncomplete = () => resolve(result instanceof IDBRequest ? result.result : result);
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error ?? new Error('저장 공간이 부족하거나 저장이 막혔습니다.'));
   });
@@ -298,6 +298,31 @@ async function cleanup() {
   } catch (e) {
     console.warn('정리 실패', e);
   }
+}
+
+// ── 자동 제작 작업 ─────────────────────────────
+// meta 저장소에 'auto:번호'로 보관 (정식·프리뷰가 같은 저장소를 쓰므로 저장소 버전은 올리지 않음)
+
+const JOB = 'auto:';
+const jobRange = () => IDBKeyRange.bound(JOB, `${JOB}\uffff`);
+export const listJobs = async () => (await run('meta', 'readonly', (os) => os.getAll(jobRange()))).sort((a, b) => b.createdAt - a.createdAt);
+export const getJob = (id) => get('meta', JOB + id);
+export const saveJob = (job) => put('meta', job, JOB + job.id);
+export const deleteJob = (id) => del('meta', JOB + id);
+
+/** 완성된 세트를 보관함에 추가. 그림·세트·작업 기록을 한 번에 저장해서 중간에 끊겨도 어긋나지 않음 */
+export async function addFinishedSet(set, blobs, job) {
+  const d = await db();
+  await new Promise((resolve, reject) => {
+    const tx = d.transaction(['blobs', 'sets', 'meta'], 'readwrite');
+    for (const [id, blob] of blobs) tx.objectStore('blobs').put(blob, id);
+    tx.objectStore('sets').put(set);
+    tx.objectStore('meta').put(job, JOB + job.id);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('저장 공간이 부족하거나 저장이 막혔습니다.'));
+  });
+  for (const id of blobs.keys()) stored.add(id);
 }
 
 /** 사용 중인 저장 공간 (MB, 알 수 없으면 null) */

@@ -1,14 +1,14 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261209114508';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261209114508';
-import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261209114508';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261209114508';
-import { requestStructured } from './providers/openai-text.js?v=20261209114508';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261209114508';
-import { changed, notify } from './app-ui.js?v=20261209114508';
-import { toggleSettings } from './app-settings.js?v=20261209114508';
-import { updateActions } from './app-generate.js?v=20261209114508';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261209115958';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261209115958';
+import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261209115958';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261209115958';
+import { requestStructured } from './providers/openai-text.js?v=20261209115958';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261209115958';
+import { changed, notify } from './app-ui.js?v=20261209115958';
+import { toggleSettings } from './app-settings.js?v=20261209115958';
+import { updateActions } from './app-generate.js?v=20261209115958';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -90,27 +90,42 @@ export async function runCompose() {
   }
 }
 
+/** AI 가 준 글을 원문과 대조해 장마다 확인할 곳을 찾음 (화면은 바꾸지 않음) */
+export function checkComposition(result, source = '') {
+  const check = source ? makeChecker(source) : () => [];
+  const titleAlts = [...new Set([result.title, ...(result.titleAlternatives ?? [])].filter(Boolean))];
+  const ctaAlts = result.cta ? [...new Set([result.cta, ...(result.ctaAlternatives ?? [])])] : [];
+  return {
+    titleAlts,
+    ctaAlts,
+    bodies: result.slides.map((sl) => {
+      const text = checkedText({ kind: 'body', layout: sl.layout, text: sl.text, schedule: { rows: sl.rows, captions: sl.captions.join('\n') } });
+      const issues = check(text, sl.evidence);
+      return sl.layout !== 'schedule' && [...sl.text].length < SHORT_TEXT ? [...issues, { type: 'short', value: '' }] : issues;
+    }),
+    // 후보를 바꿔 끼워도 그 타이틀에 있는 문제만 보이도록 후보 전체를 한꺼번에 검사
+    cover: titleAlts.flatMap((t) => check(t)),
+    cta: ctaAlts.flatMap((t) => check(t)),
+    caption: check(result.caption),
+  };
+}
+
 /** 카드에 반영하고 원문과 대조. @returns {number} 확인이 필요한 곳 수 */
 export function applyComposition(result, source = '') {
+  const check = checkComposition(result, source);
   state.title = result.title;
-  state.titleAlts = [...new Set([result.title, ...(result.titleAlternatives ?? [])].filter(Boolean))];
+  state.titleAlts = check.titleAlts;
   // 후보 타이틀 모두 같은 핵심어 (주제가 같으므로)
   if (result.fileKeyword) for (const t of state.titleAlts) state.fileKeys[t] = result.fileKeyword;
   if (result.cta) state.cta = result.cta;
-  state.ctaAlts = result.cta ? [...new Set([result.cta, ...(result.ctaAlternatives ?? [])])] : [];
+  state.ctaAlts = check.ctaAlts;
   state.bodies = result.slides.map((sl) => makeBody(sl.text, sl.layout, sl.layout === 'schedule'
     ? { rows: sl.rows, captions: sl.captions.join('\n') }
     : null));
-  const check = source ? makeChecker(source) : () => [];
-  state.bodies.forEach((b, i) => {
-    const sl = result.slides[i];
-    b.check = check(checkedText({ kind: 'body', ...b }), sl.evidence);
-    if (sl.layout !== 'schedule' && [...sl.text].length < SHORT_TEXT) b.check.push({ type: 'short', value: '' });
-  });
-  // 후보를 바꿔 끼워도 그 타이틀에 있는 문제만 보이도록 후보 전체를 한꺼번에 검사
-  state.cover.check = state.titleAlts.flatMap((t) => check(t));
-  state.ctaSlot.check = [state.cta, ...state.ctaAlts.slice(1)].flatMap((t) => check(t));
-  state.captionCheck = check(result.caption);
+  state.bodies.forEach((b, i) => { b.check = check.bodies[i]; });
+  state.cover.check = check.cover;
+  state.ctaSlot.check = check.cta;
+  state.captionCheck = check.caption;
   state.caption = result.caption;
   state.hashtags = result.hashtags.join(' ');
   renderCaption();
