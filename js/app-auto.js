@@ -1,15 +1,15 @@
 // 자동 제작 화면: 원문 여러 개 → 세트마다 글은 바로, 그림은 배치(반값)로 맡기고, 완성되면 보관함에 넣습니다.
 
-import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261209171743';
-import { TONES } from './compose.js?v=20261209171743';
-import { formatKrw } from './pricing.js?v=20261209171743';
-import { cancelBatch } from './providers/openai-batch.js?v=20261209171743';
-import { $, draftData, state, store } from './app-state.js?v=20261209171743';
-import { notify } from './app-ui.js?v=20261209171743';
-import { toggleSettings } from './app-settings.js?v=20261209171743';
-import { updateActions } from './app-generate.js?v=20261209171743';
-import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261209171743';
-import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261209171743';
+import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261209174607';
+import { TONES } from './compose.js?v=20261209174607';
+import { formatKrw } from './pricing.js?v=20261209174607';
+import { cancelBatch } from './providers/openai-batch.js?v=20261209174607';
+import { $, draftData, state, store } from './app-state.js?v=20261209174607';
+import { notify } from './app-ui.js?v=20261209174607';
+import { toggleSettings } from './app-settings.js?v=20261209174607';
+import { updateActions } from './app-generate.js?v=20261209174607';
+import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261209174607';
+import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261209174607';
 
 const MAX_SOURCES = 10;
 const MIN_LENGTH = 30;
