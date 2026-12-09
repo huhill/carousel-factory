@@ -528,6 +528,7 @@ button.reels-open { border-color: var(--accent); color: var(--accent); }
   .auto-source { grid-template-columns: minmax(0, 1fr) auto; }
   .auto-opts { grid-column: 1; grid-row: 2; }
 }
+.auto-cost-note { color: var(--muted); font-size: 12px; font-weight: 400; }
 .auto-title { margin: 10px 0 0; font-size: 14px; }
 .auto-job { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
 .auto-job.done { border-color: var(--sub); }

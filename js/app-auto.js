@@ -1,15 +1,15 @@
 // 자동 제작 화면: 원문 여러 개 → 세트마다 글은 바로, 그림은 배치(반값)로 맡기고, 완성되면 보관함에 넣습니다.
 
-import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261209152932';
-import { TONES } from './compose.js?v=20261209152932';
-import { formatKrw } from './pricing.js?v=20261209152932';
-import { cancelBatch } from './providers/openai-batch.js?v=20261209152932';
-import { $, draftData, state, store } from './app-state.js?v=20261209152932';
-import { notify } from './app-ui.js?v=20261209152932';
-import { toggleSettings } from './app-settings.js?v=20261209152932';
-import { updateActions } from './app-generate.js?v=20261209152932';
-import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261209152932';
-import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261209152932';
+import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261209153504';
+import { TONES } from './compose.js?v=20261209153504';
+import { formatKrw } from './pricing.js?v=20261209153504';
+import { cancelBatch } from './providers/openai-batch.js?v=20261209153504';
+import { $, draftData, state, store } from './app-state.js?v=20261209153504';
+import { notify } from './app-ui.js?v=20261209153504';
+import { toggleSettings } from './app-settings.js?v=20261209153504';
+import { updateActions } from './app-generate.js?v=20261209153504';
+import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261209153504';
+import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261209153504';
 
 const MAX_SOURCES = 10;
 const MIN_LENGTH = 30;
@@ -112,8 +112,12 @@ function renderCost() {
   const short = sources.filter((s) => s.text.trim() && !isReady(s)).length;
   let text = '원문을 30자 이상 넣으면 예상 비용을 보여줘요';
   if (costs.some((c) => c == null)) text = '예상 비용은 첫 생성 후 표시';
-  else if (costs.length) text = `${costs.length}세트 약 ${formatKrw(costs.reduce((a, c) => a + c, 0))} (장 수가 '자동'이면 본문 5장 기준)`;
-  $('autoCost').textContent = text + (short ? ` · ${MIN_LENGTH}자보다 짧은 원문 ${short}개는 빼고 시작해요` : '');
+  else if (costs.length) text = `${costs.length}세트 약 ${formatKrw(costs.reduce((a, c) => a + c, 0))}`;
+  const note = document.createElement('small');
+  note.className = 'auto-cost-note';
+  note.textContent = '(본문 5장 기준)';
+  $('autoCost').replaceChildren(text, ...(costs.length && !costs.some((c) => c == null) && list.some((s) => s.count === 'auto') ? [' ', note] : []),
+    short ? ` · ${MIN_LENGTH}자보다 짧은 원문 ${short}개는 빼고 시작해요` : '');
   $('autoRun').disabled = !list.length;
   $('autoRun').textContent = list.length ? `${list.length}세트 만들기 시작` : '만들기 시작';
 }

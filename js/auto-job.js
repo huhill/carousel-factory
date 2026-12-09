@@ -3,22 +3,22 @@
 //
 // job.status: queued(글 만들기 전) → submitting(글 완성, 접수 전) → waiting(OpenAI 에서 그리는 중) → done | failed
 
-import { BATCH_DISCOUNT, BRAND, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261209152932';
-import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261209152932';
-import { buildComposeRequest, normalizeComposition } from './compose.js?v=20261209152932';
-import { requestStructured } from './providers/openai-text.js?v=20261209152932';
-import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261209152932';
-import { getProvider } from './providers/index.js?v=20261209152932';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261209152932';
-import { COLLAGE_FONTS } from './collage.js?v=20261209152932';
-import { removeGreen } from './cutout.js?v=20261209152932';
-import { markPixel } from './pixel.js?v=20261209152932';
-import { fontById, loadGlyphs } from './fonts.js?v=20261209152932';
-import { loadImage, plainText, renderSlide } from './render.js?v=20261209152932';
-import { checkComposition } from './app-compose.js?v=20261209152932';
-import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261209152932';
-import { clampSize, effectiveColors, layoutById, normalizeSchedule } from './app-state.js?v=20261209152932';
-import { addFinishedSet, saveJob } from './app-storage.js?v=20261209152932';
+import { BATCH_DISCOUNT, BRAND, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261209153504';
+import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261209153504';
+import { buildComposeRequest, normalizeComposition } from './compose.js?v=20261209153504';
+import { requestStructured } from './providers/openai-text.js?v=20261209153504';
+import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261209153504';
+import { getProvider } from './providers/index.js?v=20261209153504';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261209153504';
+import { COLLAGE_FONTS } from './collage.js?v=20261209153504';
+import { removeGreen } from './cutout.js?v=20261209153504';
+import { markPixel } from './pixel.js?v=20261209153504';
+import { fontById, loadGlyphs } from './fonts.js?v=20261209153504';
+import { loadImage, plainText, renderSlide } from './render.js?v=20261209153504';
+import { checkComposition } from './app-compose.js?v=20261209153504';
+import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261209153504';
+import { clampSize, effectiveColors, layoutById, normalizeSchedule } from './app-state.js?v=20261209153504';
+import { addFinishedSet, saveJob } from './app-storage.js?v=20261209153504';
 
 const DONE = ['completed', 'expired', 'cancelled', 'failed'];
 const TEXT_USD = 0.025; // 글 구성 1회 어림값
