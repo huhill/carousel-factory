@@ -1,15 +1,15 @@
 // 자동 제작 화면: 원문 여러 개 → 세트마다 글은 바로, 그림은 배치(반값)로 맡기고, 완성되면 보관함에 넣습니다.
 
-import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261209163738';
-import { TONES } from './compose.js?v=20261209163738';
-import { formatKrw } from './pricing.js?v=20261209163738';
-import { cancelBatch } from './providers/openai-batch.js?v=20261209163738';
-import { $, draftData, state, store } from './app-state.js?v=20261209163738';
-import { notify } from './app-ui.js?v=20261209163738';
-import { toggleSettings } from './app-settings.js?v=20261209163738';
-import { updateActions } from './app-generate.js?v=20261209163738';
-import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261209163738';
-import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261209163738';
+import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261209165031';
+import { TONES } from './compose.js?v=20261209165031';
+import { formatKrw } from './pricing.js?v=20261209165031';
+import { cancelBatch } from './providers/openai-batch.js?v=20261209165031';
+import { $, draftData, state, store } from './app-state.js?v=20261209165031';
+import { notify } from './app-ui.js?v=20261209165031';
+import { toggleSettings } from './app-settings.js?v=20261209165031';
+import { updateActions } from './app-generate.js?v=20261209165031';
+import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261209165031';
+import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261209165031';
 
 const MAX_SOURCES = 10;
 const MIN_LENGTH = 30;
@@ -36,8 +36,9 @@ let options = {}; // 설정 칸별 <option> 목록
 
 /** 새 원문 칸의 설정: 바로 위 칸을 따르고, 첫 칸은 지금 설정 */
 function defaults(prev) {
-  if (prev) return { count: prev.count, tone: prev.tone, cover: prev.cover, style: prev.style };
+  if (prev) return { count: prev.count, tone: prev.tone, cover: prev.cover, style: prev.style, modern: prev.modern };
   return {
+    modern: false,
     count: 'auto',
     tone: TONES[0].id,
     cover: state.cover.layout,
@@ -50,6 +51,7 @@ function clean(src) {
   const d = defaults();
   return {
     text: typeof src.text === 'string' ? src.text : '',
+    modern: src.modern === true,
     count: src.count === 'auto' || (Number(src.count) >= 2 && Number(src.count) <= MAX_BODY_COUNT) ? String(src.count) : 'auto',
     tone: valid(TONES, src.tone, d.tone),
     cover: valid(COVER_LAYOUTS, src.cover, d.cover),
@@ -74,7 +76,8 @@ function renderSources() {
     const row = document.createElement('div');
     row.className = 'auto-source';
     row.innerHTML = `<textarea rows="4" aria-label="원문 ${i + 1}" placeholder="원문 ${i + 1} (세트 하나)"></textarea>
-      <div class="auto-opts">${FIELDS.map(([key, label]) => `<label class="field"><span>${label}</span><select data-key="${key}" aria-label="원문 ${i + 1} ${label}">${options[key]}</select></label>`).join('')}</div>
+      <div class="auto-opts">${FIELDS.map(([key, label]) => `<label class="field"><span>${label}</span><select data-key="${key}" aria-label="원문 ${i + 1} ${label}">${options[key]}</select></label>`).join('')}
+        <label class="check auto-modern" title="원문에 요즘 사례를 적어 둔 경우에만 그걸로 시작해요. AI가 요즘 이야기를 지어내지는 않아요."><input type="checkbox"> 요즘 이야기로 시작 (원문에 적어 둔 경우)</label></div>
       <button type="button" class="ghost icon" aria-label="원문 ${i + 1} 빼기">✕</button>`;
     const area = row.querySelector('textarea');
     area.value = src.text;
@@ -83,6 +86,9 @@ function renderSources() {
       sel.value = src[sel.dataset.key];
       sel.addEventListener('change', () => { src[sel.dataset.key] = sel.value; saveSources(); renderCost(); });
     }
+    const modern = row.querySelector('.auto-modern input');
+    modern.checked = src.modern;
+    modern.addEventListener('change', () => { src.modern = modern.checked; saveSources(); });
     const remove = row.querySelector('button');
     remove.hidden = sources.length === 1;
     remove.addEventListener('click', () => {
@@ -146,6 +152,7 @@ async function start() {
       source,
       count: src.count,
       tone: src.tone,
+      modern: src.modern,
       base: { ...baseDraft(src), coverSeed: i }, // 콜라주 썸네일은 세트마다 다른 모양
       attempt: 1,
       sent: false,
@@ -243,7 +250,7 @@ const ACTIONS = {
   retry: { label: '이어서 하기', run: async (job) => { if (!needsKey()) await run([job.id]); } },
   edit: { label: '원문 고치기', run: async (job) => {
     if (sources.length >= MAX_SOURCES) return notify(`원문 칸이 가득 찼습니다(최대 ${MAX_SOURCES}개).`, 'error');
-    const setting = clean({ count: job.count, tone: job.tone, cover: job.base?.coverLayout, style: job.base?.settings?.imageStyle });
+    const setting = clean({ count: job.count, tone: job.tone, cover: job.base?.coverLayout, style: job.base?.settings?.imageStyle, modern: job.modern });
     sources = [...sources.filter((s) => s.text.trim()), { ...setting, text: job.source }];
     saveSources();
     await deleteJob(job.id);
@@ -326,6 +333,7 @@ export function initAuto() {
   $('autoClose').addEventListener('click', () => $('autoDialog').close());
   $('autoAdd').addEventListener('click', () => {
     sources.push(blank(sources[sources.length - 1]));
+    saveSources();
     renderSources();
     $('autoSources').lastElementChild.querySelector('textarea').focus();
   });

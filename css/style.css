@@ -294,6 +294,17 @@ dialog.sheet::backdrop { background: rgba(29, 29, 31, 0.45); }
 button.compose-open { border-color: var(--sub); color: var(--sub); }
 .compose-body { display: flex; flex-direction: column; gap: 6px; }
 .compose-body textarea { min-height: 200px; }
+.modern-links { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.modern-head { margin: 0; font-size: 13px; font-weight: 600; }
+.modern-head small { display: block; margin-top: 2px; color: var(--muted); font-weight: 400; }
+#composeLinkList { display: flex; flex-direction: column; gap: 8px; }
+.modern-link { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.modern-link input[type="radio"] { width: auto; margin-top: 3px; }
+.modern-link > div { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.compose-body .modern-link textarea { min-height: 0; }
+.modern-check { color: var(--warn); font-size: 12px; }
+.modern-check:empty { display: none; }
+.auto-modern { grid-column: 1 / -1; margin: 0; font-size: 12px; }
 .compose-note { margin: 4px 0 6px; }
 .caption-panel { margin-top: 24px; display: flex; flex-direction: column; gap: 10px; }
 .caption-head { display: flex; align-items: center; justify-content: space-between; }

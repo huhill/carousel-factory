@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261209163738';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261209165031';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -131,7 +131,86 @@ const PALETTE = {
 };
 const SCHEMA_WITH_PALETTE = { ...SCHEMA, required: [...SCHEMA.required, 'palette'], properties: { ...SCHEMA.properties, palette: PALETTE } };
 
-export function buildComposeRequest({ source, slideCount, tone, allowSchedule, withPalette = false }) {
+// ── 요즘 이야기 연결 ───────────────────────────
+// 원문(옛 이야기·개념)을 요즘 독자의 일과 잇는 후보를 AI 가 제안 → 사람이 확인해 고르면 구성 자료로 붙임
+
+const LINK_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['none', 'links'],
+  properties: {
+    none: { type: 'boolean', description: '억지 없이 이어지는 요즘 이야기가 없으면 true' },
+    links: {
+      type: 'array',
+      description: '요즘 이야기 후보 2~3개 (none 이면 빈 배열). 연결이 센 순서로',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['title', 'story', 'why', 'check'],
+        properties: {
+          title: { type: 'string', description: '후보 이름. 공백 포함 20자 이내' },
+          story: { type: 'string', description: '카드에 쓸 요즘 이야기의 사실 2~4문장. 널리 확인된 사실만' },
+          why: { type: 'string', description: '원문 이야기와 어떻게 이어지는지 한 문장' },
+          check: { type: 'string', description: '사람이 확인해야 할 부분(연도·수치·이름 등). 없으면 빈 문자열' },
+        },
+      },
+    },
+  },
+};
+
+export function buildLinkRequest({ source }) {
+  const instructions = [
+    '너는 한국어 인스타그램 지식 카드뉴스 에디터다. 사용자가 준 원문(옛 이야기, 실험, 개념 등)을 요즘 독자가 겪거나 듣는 일과 잇는 "요즘 이야기" 후보를 고른다.',
+    '고른 후보는 카드뉴스의 첫 장(훅)과 마지막 장에 쓰인다. 요즘 이야기로 시작해 원문 이야기로 들어갔다가 다시 요즘으로 돌아오는 구성이다.',
+    '',
+    '[좋은 후보]',
+    '- 원문 이야기와 같은 원리·구조가 요즘에도 그대로 일어나는 일. 예: 숫자를 푸는 줄 알았던 말 한스 → AI 가 문제 대신 데이터 속 엉뚱한 단서로 정답을 맞히는 "영리한 한스 효과".',
+    '- 독자가 "어, 이거 내 얘기네" 하거나 "요즘 그 일이 이거였어?" 할 만한 것: 기술·일·돈·관계·건강·뉴스로 널리 알려진 일.',
+    '- 소재만 비슷하거나("고양이" → 고양이 밈), 교훈을 억지로 끼워 맞춘 연결은 고르지 않는다. 그런 것밖에 없으면 none 을 true 로 한다.',
+    '- 일반적인 현상 설명("스포츠팀은 선수가 바뀌어도 같은 팀이다")보다, 이름이 있는 사건·서비스·연구나 누구나 겪어 본 구체적인 장면을 고른다. '
+      + '"그 일이 사실 이 이야기와 같은 원리였어?" 하는 놀라움이 클수록 좋다.',
+    '- 한국 독자가 바로 알아볼 만한 것을 우선한다(국내 서비스·생활·뉴스, 또는 세계적으로 널리 알려진 일). 해외의 좁은 사례는 설명이 길어지므로 뒤 순서로 둔다.',
+    '- story 첫 문장은 카드 첫 장을 열 수 있는 장면이나 사건으로 쓴다(설명으로 시작하지 않는다).',
+    '- 후보끼리는 분야가 달라야 한다.',
+    '',
+    '[사실]',
+    '- 원문에 없는 요즘 이야기는 너의 지식에서 가져오므로, 널리 확인된 사실만 쓴다. 기억이 흐린 연도·수치·인물·기관 이름은 쓰지 않거나 check 에 적는다.',
+    '- 특정 회사·인물을 깎아내리거나 확인되지 않은 사건을 단정하지 않는다. 최근 1~2년 사이의 일은 바뀌었을 수 있으니 check 에 적는다.',
+    '- story 는 카드에 바로 쓸 수 있게 쉬운 말로, 해요체로 쓴다.',
+  ].join('\n');
+  return { instructions, input: `[원문]\n${source.trim()}`, schemaName: 'modern_links', schema: LINK_SCHEMA };
+}
+
+export function normalizeLinks(data) {
+  const links = (data?.links ?? [])
+    .map((l) => ({
+      title: (l.title ?? '').trim(), story: (l.story ?? '').trim(), why: (l.why ?? '').trim(), check: (l.check ?? '').trim(),
+    }))
+    .filter((l) => l.title && l.story)
+    .slice(0, 3);
+  return { none: Boolean(data?.none) || !links.length, links };
+}
+
+/** 고른 요즘 이야기를 원문 뒤에 붙일 자료 (사실 대조에도 같이 씀) */
+export const modernBlock = (story) => (story ? `\n\n[연결할 요즘 이야기 · 사용자가 확인한 자료]\n${story.trim()}` : '');
+
+const MODERN_RULES = (fromSource) => [
+  '',
+  '[요즘 이야기로 시작]',
+  fromSource
+    ? '- 원문 안에 오늘날의 일(요즘 기술·사회·일상에서 같은 원리가 나타나는 일)이 있으면 그것으로 시작하는 구성으로 쓴다. 원문에 그런 내용이 없으면 이 절을 무시하고 평소대로 쓴다.'
+    : '- 입력의 "[연결할 요즘 이야기]"는 사용자가 확인한 자료다. 원문과 마찬가지로 근거로 쓰고, evidence 에도 이 자료의 구절을 복사할 수 있다. 이 자료에 없는 요즘 사실은 덧붙이지 않는다.',
+  '- 순서: 본문 첫 장은 요즘 이야기의 장면으로 연다(누구나 아는 요즘 일로 시작해 원문을 처음 듣는 사람도 들어오게). 둘째 장부터 원문 이야기로 들어간다("이 일은 100여 년 전 베를린의 말 한 마리에서 이름을 땄어요"처럼 이어 준다). '
+    + '원문 이야기를 전개한 뒤, 마지막 본문 장에서 다시 요즘으로 돌아와 takeaway 로 맺는다.',
+  '- 요즘 이야기는 첫 장과 마지막 장을 합쳐 2~3장 안에서만 쓴다. 이야기의 중심은 원문이다.',
+  '- title 은 요즘 이야기와 원문 이야기를 잇는 궁금증으로 쓴다(예: "AI도 속은 / 100년 전 말의 속임수"). 둘 중 하나만 다루는 타이틀도 후보로는 괜찮다.',
+  '- takeaway 와 CTA 는 요즘 독자의 일에 닿게 쓴다.',
+].join('\n');
+
+/**
+ * @param modern  null | 'source'(원문 속 요즘 이야기로) | 사용자가 고른 요즘 이야기 글
+ */
+export function buildComposeRequest({ source, slideCount, tone, allowSchedule, withPalette = false, modern = null }) {
   const toneGuide = (TONES.find((t) => t.id === tone) ?? TONES[0]).guide;
   const count = slideCount === 'auto'
     ? `내용에 맞게 3~${Math.min(7, MAX_BODY_COUNT)}장`
@@ -213,11 +292,11 @@ export function buildComposeRequest({ source, slideCount, tone, allowSchedule, w
       + '소제목·장 제목, 노래·그림·영화·공연 등 예술 작품의 제목, 상호·법률·규정 이름은 홑화살괄호 〈 〉(예: 〈별 헤는 밤〉, 〈기생충〉). '
       + '원문에서 제목을 『 』, 「 」, 따옴표로 묶었더라도 이 기준으로 바꾼다(말을 옮긴 인용문의 따옴표는 그대로 둔다). 타이틀·본문·CTA·캡션 모두 같은 기준 (해시태그에는 괄호를 쓰지 않는다).',
     '- 강조 표시(==, **, __)나 마크다운 기호(# 제목 등)는 타이틀·본문·CTA 에 쓰지 않는다. 강조는 사용자가 직접 한다. 단, schedule 의 value 안에서 꼭 강조할 이름만 **이름** 으로 감쌀 수 있다.',
-  ].join('\n');
+  ].join('\n') + (modern ? MODERN_RULES(modern === 'source') : '');
 
   return {
     instructions,
-    input: `[원문]\n${source.trim()}`,
+    input: `[원문]\n${source.trim()}${modern && modern !== 'source' ? modernBlock(modern) : ''}`,
     schemaName: 'card_news',
     schema: withPalette ? SCHEMA_WITH_PALETTE : SCHEMA,
   };

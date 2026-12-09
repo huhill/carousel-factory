@@ -1,14 +1,14 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261209163738';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261209163738';
-import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261209163738';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261209163738';
-import { requestStructured } from './providers/openai-text.js?v=20261209163738';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261209163738';
-import { changed, notify } from './app-ui.js?v=20261209163738';
-import { toggleSettings } from './app-settings.js?v=20261209163738';
-import { updateActions } from './app-generate.js?v=20261209163738';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261209165031';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261209165031';
+import { buildComposeRequest, buildLinkRequest, modernBlock, normalizeComposition, normalizeLinks, TONES } from './compose.js?v=20261209165031';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261209165031';
+import { requestStructured } from './providers/openai-text.js?v=20261209165031';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261209165031';
+import { changed, notify } from './app-ui.js?v=20261209165031';
+import { toggleSettings } from './app-settings.js?v=20261209165031';
+import { updateActions } from './app-generate.js?v=20261209165031';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -25,7 +25,8 @@ export function initCompose() {
   $('composeEffort').addEventListener('change', () => { state.settings.composeEffort = $('composeEffort').value; saveDraft(); });
   const source = $('composeSource');
   const updateLength = () => { $('composeLength').textContent = `${[...source.value].length.toLocaleString('ko-KR')}자`; };
-  source.addEventListener('input', updateLength);
+  source.addEventListener('input', () => { updateLength(); resetLinks(); });
+  $('composeModern').addEventListener('change', resetLinks);
   $('composeOpen').addEventListener('click', () => {
     $('composeError').hidden = true;
     updateLength();
@@ -50,14 +51,35 @@ export async function runCompose() {
   const hasText = state.title.trim() || state.bodies.some((b) => b.text.trim() || b.schedule.rows.some((r) => r.value.trim()));
   if (hasText && !confirm('지금 카드의 글을 새 내용으로 바꿉니다. 진행할까요?')) return;
 
+  const btn = $('composeRun');
+  // 요즘 이야기로 시작: 후보를 먼저 받아 보여주고, 고른 뒤 다시 누르면 구성
+  if ($('composeModern').checked && !links) {
+    btn.disabled = true;
+    btn.textContent = '요즘 이야기 찾는 중…';
+    try {
+      const { data, usage } = await requestStructured({ apiKey: state.apiKey, model: TEXT_MODEL.id, reasoning: 'low', ...buildLinkRequest({ source }) });
+      if (usage) addSpend(((usage.input_tokens ?? 0) * TEXT_MODEL.price.input + (usage.output_tokens ?? 0) * TEXT_MODEL.price.output) / 1e6);
+      links = normalizeLinks(data);
+      renderLinks();
+      updateActions();
+    } catch (e) {
+      showError(e?.message || String(e));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = links ? '고른 이야기로 카드 만들기' : '카드 만들기';
+    }
+    return;
+  }
+  const modern = links ? pickedLink() : null;
+
   const count = $('composeCount').value;
   const request = buildComposeRequest({
     source,
     slideCount: count === 'auto' ? 'auto' : Number(count),
     tone: $('composeTone').value,
     allowSchedule: $('composeSchedule').checked,
+    modern,
   });
-  const btn = $('composeRun');
   btn.disabled = true;
   btn.textContent = '구성 중… (수십 초 걸릴 수 있어요)';
   try {
@@ -74,7 +96,7 @@ export async function runCompose() {
       throw new Error(`원문 정보가 부족해 카드를 만들지 않았어요. ${result.missing || '기사, 보도자료, 메모처럼 구체적인 내용이 담긴 글을 더 붙여넣어 주세요.'}`
         + (usd != null ? ` (이번 요청 비용 ${formatKrw(usd)})` : ''));
     }
-    const flagged = applyComposition(result, source);
+    const flagged = applyComposition(result, source + modernBlock(modern));
     const fewer = count !== 'auto' && result.slides.length < Number(count)
       ? ` 원문 내용에 맞춰 본문을 ${count}장 대신 ${result.slides.length}장으로 줄였어요.` : '';
     const review = flagged ? ` '확인 필요' 표시가 ${flagged}곳 있으니 원문과 비교해 보세요.` : '';
@@ -82,12 +104,58 @@ export async function runCompose() {
       notify(`카드 ${result.slides.length + 2}장과 캡션을 만들었습니다. (실사용 ${formatUsd(usd)} · ${formatKrw(usd)}) 글자를 눌러 다듬은 뒤 이미지를 생성하세요.${fewer}${review}`);
     }
     $('composeDialog').close();
+    resetLinks();
   } catch (e) {
     showError(e?.message || String(e));
   } finally {
     btn.disabled = false;
-    btn.textContent = '카드 만들기';
+    btn.textContent = links ? '고른 이야기로 카드 만들기' : '카드 만들기';
   }
+}
+
+// ── 요즘 이야기 후보 ──────────────────────────
+
+let links = null; // { none, links: [{ title, story, why, check }] }
+
+function resetLinks() {
+  links = null;
+  $('composeLinks').hidden = true;
+  $('composeLinkList').replaceChildren();
+  $('composeRun').textContent = '카드 만들기';
+}
+
+function renderLinks() {
+  const list = $('composeLinkList');
+  const item = (value, checked, build) => {
+    const label = document.createElement('label');
+    label.className = 'modern-link';
+    label.innerHTML = `<input type="radio" name="composeLink" value="${value}"${checked ? ' checked' : ''}><div></div>`;
+    build(label.querySelector('div'));
+    return label;
+  };
+  const rows = links.links.map((l, i) => item(i, i === 0, (box) => {
+    box.innerHTML = '<b></b><textarea rows="3"></textarea><small class="hint"></small><small class="modern-check"></small>';
+    box.querySelector('b').textContent = l.title;
+    const area = box.querySelector('textarea');
+    area.value = l.story;
+    area.setAttribute('aria-label', `${l.title} 내용`);
+    area.addEventListener('focus', () => { box.parentElement.querySelector('input').checked = true; });
+    box.querySelector('.hint').textContent = l.why;
+    box.querySelector('.modern-check').textContent = l.check ? `확인 필요: ${l.check}` : '';
+  }));
+  const none = item('none', links.none, (box) => {
+    box.innerHTML = `<b>요즘 이야기 없이 만들기</b>${links.none ? '<small class="hint">억지 없이 이어지는 요즘 이야기를 찾지 못했어요.</small>' : ''}`;
+  });
+  list.replaceChildren(...rows, none);
+  $('composeLinks').hidden = false;
+}
+
+/** 고른 요즘 이야기 글 (없이 만들기면 null) */
+function pickedLink() {
+  const picked = document.querySelector('input[name="composeLink"]:checked');
+  if (!picked || picked.value === 'none') return null;
+  const text = picked.closest('.modern-link').querySelector('textarea').value.trim();
+  return text || null;
 }
 
 /** AI 가 준 글을 원문과 대조해 장마다 확인할 곳을 찾음 (화면은 바꾸지 않음) */
