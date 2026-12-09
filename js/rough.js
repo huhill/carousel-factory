@@ -1,7 +1,7 @@
 // 버튼 모양: 일러스트레이터 "거칠게 하기"(크기 0.5mm · 세부 8/인치 · 각지게)를 흉내 냅니다.
 // 버튼마다 실제 크기에 맞춰 새로 그리므로, 길이가 달라도 거친 정도가 같습니다. 색은 기존 CSS 를 그대로 따릅니다.
 
-const AMP = 0.75;   // 안팎으로 흔드는 크기(px). 위아래 합쳐 약 1.5px = 0.5mm. 더 거칠게 하려면 이 숫자만 키움
+const AMP = 0;      // 안팎으로 흔드는 크기(px). 0 = 끔(원래 버튼 모양). 켜려면 0.3(은은) ~ 0.75(일러스트 0.5mm)
 const STEP = 9;     // 꺾이는 간격(px). 8/인치 = 9px
 const RADIUS = 18;  // 높이 50px 버튼의 모서리 둥글림
 const LINE = 1.2;   // 테두리 두께
@@ -85,6 +85,7 @@ function shape(el) {
 }
 
 export function initRough() {
+  if (!AMP) return;
   const sizes = new ResizeObserver((list) => list.forEach((entry) => shape(entry.target)));
   const watch = (root) => {
     if (root.matches?.(TARGETS)) sizes.observe(root);
