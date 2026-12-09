@@ -514,3 +514,14 @@ button.reels-open { border-color: var(--accent); color: var(--accent); }
 .site-footer { display: flex; flex-direction: column; gap: 2px; padding: 28px 16px 36px; text-align: center; color: var(--muted); font-size: 11px; }
 .site-footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .export-format { margin-top: 10px; }
+
+/* 거친 버튼 모양 (js/rough.js 가 크기에 맞춰 모양을 넣음). 원래 테두리는 숨기고, 그 색으로 거친 선을 그림 */
+.rough { clip-path: var(--rough-shape); border-radius: 0; border-image: linear-gradient(transparent, transparent) 1; }
+.rough:not(select) { position: relative; }
+.rough:not(select)::after {
+  content: ''; position: absolute; top: -1px; left: -1px; width: calc(100% + 2px); height: 0; box-sizing: border-box;
+  border: 0 solid; border-color: inherit; border-top-width: var(--rough-h); clip-path: var(--rough-line); pointer-events: none;
+}
+select.rough { background-image: var(--rough-line); background-origin: border-box; background-repeat: no-repeat; }
+/* 키보드로 선택했을 때는 표시가 잘리지 않게 */
+.rough:focus-visible, .rough:has(:focus-visible), .tone-panel input:focus-visible + .rough { clip-path: none; border-radius: 10px; }
