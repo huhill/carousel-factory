@@ -516,9 +516,18 @@ button.reels-open { border-color: var(--accent); color: var(--accent); }
 .export-format { margin-top: 10px; }
 
 /* 자동 제작 */
+@media (min-width: 861px) { dialog.sheet#autoDialog { width: min(820px, calc(100vw - 32px)); } }
 .auto-sources { display: flex; flex-direction: column; gap: 8px; }
-.auto-source { display: flex; gap: 6px; align-items: flex-start; }
-.auto-source textarea { flex: 1; min-width: 0; min-height: 76px; }
+.auto-source { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: start; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.auto-source textarea { min-width: 0; height: 100%; min-height: 104px; }
+.auto-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.auto-opts .field { gap: 2px; margin: 0; }
+.auto-opts .field span { font-size: 12px; }
+.auto-opts select { min-width: 0; width: 100%; }
+@media (max-width: 600px) {
+  .auto-source { grid-template-columns: minmax(0, 1fr) auto; }
+  .auto-opts { grid-column: 1; grid-row: 2; }
+}
 .auto-title { margin: 10px 0 0; font-size: 14px; }
 .auto-job { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
 .auto-job.done { border-color: var(--sub); }

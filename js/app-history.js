@@ -3,11 +3,11 @@
 //  - 상태가 바뀌면 입력이 1초 멈추면 한 단계로 기록 → 타이핑·끌기는 묶여서 한 단계
 //  - 이미지는 다시 만들지 않고 메모리에 있는 것을 그대로 다시 씀 (비용 없음). 새로고침하면 기록은 사라짐
 
-import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261209115958';
-import { scheduleRender } from './app-cards.js?v=20261209115958';
-import { renderCaption } from './app-compose.js?v=20261209115958';
-import { updateActions } from './app-generate.js?v=20261209115958';
-import { notify } from './app-ui.js?v=20261209115958';
+import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261209152932';
+import { scheduleRender } from './app-cards.js?v=20261209152932';
+import { renderCaption } from './app-compose.js?v=20261209152932';
+import { updateActions } from './app-generate.js?v=20261209152932';
+import { notify } from './app-ui.js?v=20261209152932';
 
 const LIMIT = 30;
 const WAIT = 1000; // 입력이 이만큼 멈추면 한 단계로 기록

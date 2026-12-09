@@ -1,15 +1,15 @@
 // 자동 제작 화면: 원문 여러 개 → 세트마다 글은 바로, 그림은 배치(반값)로 맡기고, 완성되면 보관함에 넣습니다.
 
-import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261209115958';
-import { TONES } from './compose.js?v=20261209115958';
-import { formatKrw } from './pricing.js?v=20261209115958';
-import { cancelBatch } from './providers/openai-batch.js?v=20261209115958';
-import { $, draftData, state, store } from './app-state.js?v=20261209115958';
-import { notify } from './app-ui.js?v=20261209115958';
-import { toggleSettings } from './app-settings.js?v=20261209115958';
-import { updateActions } from './app-generate.js?v=20261209115958';
-import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261209115958';
-import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261209115958';
+import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261209152932';
+import { TONES } from './compose.js?v=20261209152932';
+import { formatKrw } from './pricing.js?v=20261209152932';
+import { cancelBatch } from './providers/openai-batch.js?v=20261209152932';
+import { $, draftData, state, store } from './app-state.js?v=20261209152932';
+import { notify } from './app-ui.js?v=20261209152932';
+import { toggleSettings } from './app-settings.js?v=20261209152932';
+import { updateActions } from './app-generate.js?v=20261209152932';
+import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261209152932';
+import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261209152932';
 
 const MAX_SOURCES = 10;
 const MIN_LENGTH = 30;
@@ -17,7 +17,7 @@ const PARALLEL = 2;        // 글을 동시에 만드는 수
 const CHECK_EVERY = 60000; // 그림이 다 됐는지 확인하는 간격 (무료)
 const SOURCES_KEY = 'cardnews.auto.sources';
 
-let sources = [''];
+let sources = []; // { text, count, tone, cover, style }
 let jobs = [];
 const running = new Set(); // 이 창에서 처리 중인 작업
 
@@ -30,24 +30,63 @@ async function lockedIds() {
   return new Set(held.map((l) => l.name));
 }
 
-// ── 원문 입력 ─────────────────────────────────
+// ── 원문 입력 (원문마다 설정 따로) ─────────────
+
+let options = {}; // 설정 칸별 <option> 목록
+
+/** 새 원문 칸의 설정: 바로 위 칸을 따르고, 첫 칸은 지금 설정 */
+function defaults(prev) {
+  if (prev) return { count: prev.count, tone: prev.tone, cover: prev.cover, style: prev.style };
+  return {
+    count: 'auto',
+    tone: TONES[0].id,
+    cover: state.cover.layout,
+    style: (IMAGE_STYLES.find((st) => st.id === state.settings.imageStyle) ?? IMAGE_STYLES[0]).id,
+  };
+}
+const blank = (prev) => ({ text: '', ...defaults(prev) });
+const valid = (list, id, fallback) => (list.some((o) => o.id === id) ? id : fallback);
+function clean(src) {
+  const d = defaults();
+  return {
+    text: typeof src.text === 'string' ? src.text : '',
+    count: src.count === 'auto' || (Number(src.count) >= 2 && Number(src.count) <= MAX_BODY_COUNT) ? String(src.count) : 'auto',
+    tone: valid(TONES, src.tone, d.tone),
+    cover: valid(COVER_LAYOUTS, src.cover, d.cover),
+    style: valid(IMAGE_STYLES, src.style, d.style),
+  };
+}
 
 const saveSources = () => store.set(SOURCES_KEY, JSON.stringify(sources));
-const ready = () => sources.map((s) => s.trim()).filter((s) => [...s].length >= MIN_LENGTH);
+const isReady = (src) => [...src.text.trim()].length >= MIN_LENGTH;
+const ready = () => sources.filter(isReady);
+const bodyCount = (src) => (src.count === 'auto' ? 5 : Number(src.count));
+
+const FIELDS = [
+  ['count', '본문 장 수'],
+  ['cover', '썸네일 형식'],
+  ['tone', '말투'],
+  ['style', '그림체'],
+];
 
 function renderSources() {
-  $('autoSources').replaceChildren(...sources.map((text, i) => {
+  $('autoSources').replaceChildren(...sources.map((src, i) => {
     const row = document.createElement('div');
     row.className = 'auto-source';
-    row.innerHTML = `<textarea rows="3" aria-label="원문 ${i + 1}" placeholder="원문 ${i + 1} (세트 하나)"></textarea>
+    row.innerHTML = `<textarea rows="4" aria-label="원문 ${i + 1}" placeholder="원문 ${i + 1} (세트 하나)"></textarea>
+      <div class="auto-opts">${FIELDS.map(([key, label]) => `<label class="field"><span>${label}</span><select data-key="${key}" aria-label="원문 ${i + 1} ${label}">${options[key]}</select></label>`).join('')}</div>
       <button type="button" class="ghost icon" aria-label="원문 ${i + 1} 빼기">✕</button>`;
     const area = row.querySelector('textarea');
-    area.value = text;
-    area.addEventListener('input', () => { sources[i] = area.value; saveSources(); renderCost(); });
+    area.value = src.text;
+    area.addEventListener('input', () => { src.text = area.value; saveSources(); renderCost(); });
+    for (const sel of row.querySelectorAll('select')) {
+      sel.value = src[sel.dataset.key];
+      sel.addEventListener('change', () => { src[sel.dataset.key] = sel.value; saveSources(); renderCost(); });
+    }
     const remove = row.querySelector('button');
     remove.hidden = sources.length === 1;
     remove.addEventListener('click', () => {
-      if (sources[i].trim() && !confirm('이 원문을 뺄까요?')) return;
+      if (src.text.trim() && !confirm('이 원문을 뺄까요?')) return;
       sources.splice(i, 1);
       saveSources();
       renderSources();
@@ -58,25 +97,25 @@ function renderSources() {
   renderCost();
 }
 
-/** 지금 설정에 창에서 고른 값을 얹은 세트 바탕. 지금 작업의 글·출처·도서 CTA 는 가져오지 않음 */
-function baseDraft() {
+/** 지금 설정에 원문 칸에서 고른 값을 얹은 세트 바탕. 지금 작업의 글·출처·도서 CTA 는 가져오지 않음 */
+function baseDraft(src) {
   const draft = JSON.parse(JSON.stringify(draftData()));
-  draft.settings.imageStyle = $('autoStyle').value;
+  draft.settings.imageStyle = src.style;
   return {
-    ...draft, coverLayout: $('autoCover').value, coverSeed: 0, coverPhotoColor: false, coverCredit: '', coverCreditMark: true, ctaLayout: 'logo',
+    ...draft, coverLayout: src.cover, coverSeed: 0, coverPhotoColor: false, coverCredit: '', coverCreditMark: true, ctaLayout: 'logo',
   };
 }
 
 function renderCost() {
-  const n = ready().length;
-  const count = $('autoCount').value;
-  const usd = estimateSet(baseDraft(), count === 'auto' ? 5 : Number(count));
-  const short = sources.filter((s) => s.trim() && [...s.trim()].length < MIN_LENGTH).length;
-  $('autoCost').textContent = (usd == null ? '예상 비용은 첫 생성 후 표시'
-    : `1세트 약 ${formatKrw(usd)}${n > 1 ? ` · ${n}세트 약 ${formatKrw(usd * n)}` : ''} (본문 ${count === 'auto' ? 5 : count}장 기준)`)
-    + (short ? ` · ${MIN_LENGTH}자보다 짧은 원문 ${short}개는 빼고 시작해요` : '');
-  $('autoRun').disabled = !n;
-  $('autoRun').textContent = n ? `${n}세트 만들기 시작` : '만들기 시작';
+  const list = ready();
+  const costs = list.map((src) => estimateSet(baseDraft(src), bodyCount(src)));
+  const short = sources.filter((s) => s.text.trim() && !isReady(s)).length;
+  let text = '원문을 30자 이상 넣으면 예상 비용을 보여줘요';
+  if (costs.some((c) => c == null)) text = '예상 비용은 첫 생성 후 표시';
+  else if (costs.length) text = `${costs.length}세트 약 ${formatKrw(costs.reduce((a, c) => a + c, 0))} (장 수가 '자동'이면 본문 5장 기준)`;
+  $('autoCost').textContent = text + (short ? ` · ${MIN_LENGTH}자보다 짧은 원문 ${short}개는 빼고 시작해요` : '');
+  $('autoRun').disabled = !list.length;
+  $('autoRun').textContent = list.length ? `${list.length}세트 만들기 시작` : '만들기 시작';
 }
 
 function needsKey() {
@@ -91,22 +130,24 @@ function needsKey() {
 async function start() {
   if (needsKey()) return;
   const list = ready();
-  if (!list.length || !confirm(`${list.length}세트를 만듭니다. ${$('autoCost').textContent}\n\n글이 완성되면 확인 없이 바로 그림을 맡깁니다. 시작할까요?`)) return;
+  if (!list.length || !confirm(`${$('autoCost').textContent}\n\n글이 완성되면 확인 없이 바로 그림을 맡깁니다. 시작할까요?`)) return;
   const now = Date.now();
-  const base = baseDraft();
-  const added = list.map((source, i) => ({
-    id: `${now.toString(36)}${i}`,
-    createdAt: now + i,
-    name: source.replace(/\s+/g, ' ').slice(0, 30),
-    status: 'queued',
-    source,
-    count: $('autoCount').value,
-    tone: $('autoTone').value,
-    base: { ...base, coverSeed: i }, // 콜라주 썸네일은 세트마다 다른 모양
-    attempt: 1,
-    sent: false,
-    error: '',
-  }));
+  const added = list.map((src, i) => {
+    const source = src.text.trim();
+    return {
+      id: `${now.toString(36)}${i}`,
+      createdAt: now + i,
+      name: source.replace(/\s+/g, ' ').slice(0, 30),
+      status: 'queued',
+      source,
+      count: src.count,
+      tone: src.tone,
+      base: { ...baseDraft(src), coverSeed: i }, // 콜라주 썸네일은 세트마다 다른 모양
+      attempt: 1,
+      sent: false,
+      error: '',
+    };
+  });
   $('autoRun').disabled = true;
   try {
     for (const job of added) await saveJob(job);
@@ -115,9 +156,10 @@ async function start() {
     return notify(`작업을 저장하지 못해 시작하지 않았습니다: ${e?.message || e}`, 'error');
   }
   navigator.storage?.persist?.().catch(() => {});
-  // 시작한 원문만 비우고, 너무 짧은 원문은 남김
-  sources = sources.filter((s) => s.trim() && !list.includes(s.trim()));
-  if (!sources.length) sources = [''];
+  // 시작한 원문만 비우고, 너무 짧은 원문은 남김 (마지막 설정은 빈 칸에 이어감)
+  const last = sources[sources.length - 1];
+  sources = sources.filter((s) => s.text.trim() && !list.includes(s));
+  if (!sources.length) sources = [blank(last)];
   saveSources();
   renderSources();
   await run(added.map((job) => job.id));
@@ -197,7 +239,8 @@ const ACTIONS = {
   retry: { label: '이어서 하기', run: async (job) => { if (!needsKey()) await run([job.id]); } },
   edit: { label: '원문 고치기', run: async (job) => {
     if (sources.length >= MAX_SOURCES) return notify(`원문 칸이 가득 찼습니다(최대 ${MAX_SOURCES}개).`, 'error');
-    sources = [...sources.filter((s) => s.trim()), job.source];
+    const setting = clean({ count: job.count, tone: job.tone, cover: job.base?.coverLayout, style: job.base?.settings?.imageStyle });
+    sources = [...sources.filter((s) => s.text.trim()), { ...setting, text: job.source }];
     saveSources();
     await deleteJob(job.id);
     renderSources();
@@ -256,20 +299,21 @@ async function refresh() {
 }
 
 export function initAuto() {
-  const options = (list) => list.map((o) => `<option value="${o.id}">${o.label}</option>`).join('');
-  $('autoCount').innerHTML = '<option value="auto">자동 (내용에 맞게)</option>'
-    + Array.from({ length: MAX_BODY_COUNT - 1 }, (_, i) => `<option value="${i + 2}">${i + 2}장</option>`).join('');
-  $('autoTone').innerHTML = options(TONES);
-  $('autoCover').innerHTML = options(COVER_LAYOUTS);
-  $('autoStyle').innerHTML = options(IMAGE_STYLES);
-  try {
-    const saved = JSON.parse(store.get(SOURCES_KEY) || 'null');
-    if (Array.isArray(saved) && saved.length) sources = saved.filter((s) => typeof s === 'string').slice(0, MAX_SOURCES);
-  } catch { /* 저장된 원문 없음 */ }
-  if (!sources.length) sources = [''];
+  const list = (items) => items.map((o) => `<option value="${o.id}">${o.label}</option>`).join('');
+  options = {
+    count: '<option value="auto">자동 (내용에 맞게)</option>'
+      + Array.from({ length: MAX_BODY_COUNT - 1 }, (_, i) => `<option value="${i + 2}">${i + 2}장</option>`).join(''),
+    tone: list(TONES),
+    cover: list(COVER_LAYOUTS),
+    style: list(IMAGE_STYLES),
+  };
+  let saved = [];
+  try { saved = JSON.parse(store.get(SOURCES_KEY) || '[]'); } catch { /* 저장된 원문 없음 */ }
+  // 예전에는 원문 글만 저장했음
+  sources = (Array.isArray(saved) ? saved : []).slice(0, MAX_SOURCES)
+    .map((s) => (typeof s === 'string' ? { text: s } : s)).filter((s) => s && typeof s === 'object').map(clean);
+  if (!sources.length) sources = [blank()];
   $('autoOpen').addEventListener('click', async () => {
-    $('autoCover').value = state.cover.layout;
-    $('autoStyle').value = (IMAGE_STYLES.find((st) => st.id === state.settings.imageStyle) ?? IMAGE_STYLES[0]).id;
     renderSources();
     $('autoDialog').showModal();
     await refresh();
@@ -277,11 +321,10 @@ export function initAuto() {
   });
   $('autoClose').addEventListener('click', () => $('autoDialog').close());
   $('autoAdd').addEventListener('click', () => {
-    sources.push('');
+    sources.push(blank(sources[sources.length - 1]));
     renderSources();
     $('autoSources').lastElementChild.querySelector('textarea').focus();
   });
-  for (const id of ['autoCount', 'autoCover', 'autoStyle']) $(id).addEventListener('change', renderCost);
   $('autoRun').addEventListener('click', start);
   // 글을 만들거나 그림을 맡기는 동안 창을 닫으려 하면 한 번 물어봄
   window.addEventListener('beforeunload', (e) => { if (running.size) e.preventDefault(); });
