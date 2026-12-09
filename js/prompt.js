@@ -20,10 +20,14 @@ const COVER_HINTS = {
   band: 'Wide landscape composition. The headline sits in a separate color band above the image, so the full image stays visible.',
   box: 'A text box will cover the center of the image, so place the main subject toward the edges and keep the center simple.',
   split: 'Wide landscape composition. The headline sits on a separate color panel below the image, so the full image stays visible.',
-  collageColor: 'The image will be pasted into a paper collage below large headline pieces, so show one large, clear main subject near the center '
-    + 'with a simple background. Keep the top edge calm because headline pieces overlap it. Do not draw paper, scraps or frames.',
-  collage: 'The image will be converted to black and white and pasted into a paper collage, so show one large, clear main subject near the center '
-    + 'with strong light-dark contrast and a simple background. Keep the top edge calm because headline pieces overlap it. Do not draw paper, scraps or frames.',
+  // 앱이 초록 배경을 지우고 주인공만 오려 씀 (js/cutout.js)
+  collage: 'The subject will be cut out with scissors and pasted into a paper collage. Show one bold main subject, or two or three closely related objects '
+    + 'overlapping as one compact group, with a strong, simple, instantly recognizable silhouette that fills most of the frame. '
+    + 'The entire background must be one perfectly flat, pure chroma green (#00FF00) with no scenery, floor, shadow, gradient or reflection. '
+    + 'Use no bright green on the subject. Keep clear green space at the top, left and right edges; only a hand, arm or body may run off the bottom edge. '
+    + 'Keep the most important part in the upper two thirds because a headline strip covers the bottom. Do not draw paper, outlines or frames.',
+  collagePixel: 'The image will be pasted into a paper collage below large headline pieces, so show one large, clear main subject near the center '
+    + 'with a simple background. Keep the top edge calm because headline pieces overlap it.',
 };
 
 // 시리즈 주제가 같다고 모든 장이 같은 배경(랜드마크·하늘·해·산)으로 가지 않도록
@@ -86,7 +90,7 @@ function photoLine(note, layout) {
  */
 export function buildImagePrompt({
   kind, layout, title, text, bodies, style, palette = [], withReference = false, photo = null,
-  strength = 'medium', shot = null, textPos = 'bottom', pixel = false, mono = false, photoColor = false,
+  strength = 'medium', shot = null, textPos = 'bottom', pixel = false, mono = false,
 }) {
   const summary = bodies.map((b) => b.trim()).filter(Boolean).join(' / ').slice(0, 500);
   const styleLine = `Visual style for the whole series: ${style}.`;
@@ -122,8 +126,8 @@ export function buildImagePrompt({
       summary ? `What the series covers (Korean, for understanding only): "${summary}"` : '',
       'Read the headline and content, decide the single most fitting visual concept yourself, ' +
         'and depict it as one striking, concrete scene or visual metaphor.',
-      (layout === 'collage' && photoColor ? COVER_HINTS.collageColor : COVER_HINTS[layout]) ?? COVER_HINTS.classic,
-      storyLine,
+      (layout === 'collage' && pixel ? COVER_HINTS.collagePixel : COVER_HINTS[layout]) ?? COVER_HINTS.classic,
+      layout === 'collage' && !pixel ? '' : storyLine,
       ...seriesLines,
       styleLine,
       ...COMMON_RULES,

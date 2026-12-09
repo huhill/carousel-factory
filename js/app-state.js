@@ -1,5 +1,6 @@
 // 상태 · 저장 · 장 목록 · 색/톤 계산 (다른 모듈이 공통으로 쓰는 값)
 
+import { isPixel } from './pixel.js?v=20261209105930';
 import {
   BRAND,
   DEFAULT_BODY_COUNT,
@@ -8,10 +9,10 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261209104239';
-import { contrastText } from './render.js?v=20261209104239';
-import { readIssues } from './fact-check.js?v=20261209104239';
-import { fontById } from './fonts.js?v=20261209104239';
+} from './config.js?v=20261209105930';
+import { contrastText } from './render.js?v=20261209105930';
+import { readIssues } from './fact-check.js?v=20261209105930';
+import { fontById } from './fonts.js?v=20261209105930';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -257,7 +258,8 @@ export function toneBase() {
   const pick = (sl, manual) => ({ slot: sl.slot, slide: sl, kind: sl.slot.source === 'upload' ? 'photo' : 'ai', manual });
   const manual = list.find((sl) => sl.slot.isBase);
   if (manual) return pick(manual, true);
-  const ai = list.filter((sl) => sl.slot.source !== 'upload').sort((a, b) => (a.slot.aiAt ?? 0) - (b.slot.aiAt ?? 0));
+  // 콜라주 썸네일의 오려낸 사진은 그림체가 달라서 자동 기준에서 뺌
+  const ai = list.filter((sl) => sl.slot.source !== 'upload' && !(sl.kind === 'cover' && sl.layout === 'collage' && !isPixel(sl.slot.image))).sort((a, b) => (a.slot.aiAt ?? 0) - (b.slot.aiAt ?? 0));
   return ai.length ? pick(ai[0], false) : null;
 }
 

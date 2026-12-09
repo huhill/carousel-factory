@@ -1,18 +1,19 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND, IMAGE_STYLES } from './config.js?v=20261209104239';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261209104239';
-import { getProvider } from './providers/index.js?v=20261209104239';
-import { markPixel } from './pixel.js?v=20261209104239';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261209104239';
-import { loadImage, plainText } from './render.js?v=20261209104239';
-import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261209104239';
-import { extractPalette } from './palette.js?v=20261209104239';
-import { $, brandColor, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261209104239';
-import { hideNotice, notify } from './app-ui.js?v=20261209104239';
-import { toggleSettings } from './app-settings.js?v=20261209104239';
-import { scheduleRender } from './app-cards.js?v=20261209104239';
-import { downloadZip } from './app-export.js?v=20261209104239';
+import { BRAND, CUTOUT_STYLE, IMAGE_STYLES } from './config.js?v=20261209105930';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261209105930';
+import { getProvider } from './providers/index.js?v=20261209105930';
+import { removeGreen } from './cutout.js?v=20261209105930';
+import { markPixel } from './pixel.js?v=20261209105930';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261209105930';
+import { loadImage, plainText } from './render.js?v=20261209105930';
+import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261209105930';
+import { extractPalette } from './palette.js?v=20261209105930';
+import { $, brandColor, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261209105930';
+import { hideNotice, notify } from './app-ui.js?v=20261209105930';
+import { toggleSettings } from './app-settings.js?v=20261209105930';
+import { scheduleRender } from './app-cards.js?v=20261209105930';
+import { downloadZip } from './app-export.js?v=20261209105930';
 
 // ── 이미지 생성 ─────────────────────────────────
 
@@ -47,16 +48,18 @@ export function sizeKeyFor(slide, willHaveBase = Boolean(toneBase())) {
 }
 
 /** 기준이 아직 없을 때 먼저 만들어 기준으로 삼을 장: 썸네일, 없으면 첫 장 */
-const leadOf = (targets) => (toneBase() ? null : targets.find((t) => t.kind === 'cover') ?? targets[0] ?? null);
+const leadOf = (targets) => (toneBase() ? null : targets.find((t) => t.kind === 'cover' && !isCutCover(t)) ?? targets.find((t) => !isCutCover(t)) ?? null);
 
 const currentStyle = () => IMAGE_STYLES.find((st) => st.id === state.settings.imageStyle) ?? IMAGE_STYLES[0];
-/** 콜라주 썸네일 + 종이 콜라주 그림체: 썸네일 그림만 깔끔한 사진으로 만듦 */
-const isPlainCover = (slide) => Boolean(slide?.kind === 'cover' && slide.layout === 'collage' && currentStyle().plain);
+/** 콜라주 썸네일: 주인공만 오려 쓰는 그림 (픽셀아트는 그대로 붙임) */
+const isCutCover = (slide) => Boolean(slide?.kind === 'cover' && slide.layout === 'collage' && !currentStyle().pixel);
+/** 그중 그림체 대신 또렷한 사진으로 만드는 경우: 흑백이거나 종이 콜라주 그림체 */
+const isPlainCover = (slide) => isCutCover(slide) && Boolean(!slide.photoColor || currentStyle().plain);
 
 /** 이 장을 만들 때 톤 기준 이미지를 참고 이미지로 함께 보낼지 (직접 넣은 사진은 보내지 않음) */
 export function usesReference(slide, provider, base = toneBase()) {
   // 썸네일만 그림체가 다를 때는 서로 따라 그리지 않게
-  if (isPlainCover(slide) || isPlainCover(base?.slide)) return false;
+  if (isCutCover(slide) || isCutCover(base?.slide)) return false;
   return Boolean(base && base.kind === 'ai' && base.slot !== slide.slot && attachesReference() && provider?.supportsReference);
 }
 
@@ -210,6 +213,7 @@ export async function generateOne(provider, slide, width, height) {
   const palette = baseImage && refStrength() !== 'weak' ? extractPalette(baseImage) : [];
   const withReference = usesReference(slide, provider, base);
   const style = currentStyle();
+  const cutCover = isCutCover(slide);
   const shots = style.pixel ? PIXEL_SHOTS : SHOTS;
   const prompt = buildImagePrompt({
     kind: slide.kind,
@@ -217,11 +221,10 @@ export async function generateOne(provider, slide, width, height) {
     title: plainText(state.title),
     text: slide.kind === 'body' ? plainText(slot.text) : '',
     bodies: state.bodies.map((b) => plainText(b.text)),
-    style: (isPlainCover(slide) ? style.plain : style.text).replace('{accent}', brandColor('accent')),
+    style: (isPlainCover(slide) ? CUTOUT_STYLE : style.text).replace('{accent}', brandColor('accent')),
     pixel: Boolean(style.pixel),
     mono: Boolean(style.mono),
-    photoColor: Boolean(slide.photoColor || style.pixel),
-    palette,
+    palette: cutCover ? [] : palette,
     withReference,
     photo: base?.kind === 'photo' && baseImage && refStrength() !== 'weak' ? photoNote(baseImage) : null,
     // 사진 기준은 '강'이어도 가볍게만
@@ -239,7 +242,12 @@ export async function generateOne(provider, slide, width, height) {
       prompt, shape, quality, model, apiKey: state.apiKey, reference: withReference ? baseImage : null,
     });
     const { src, usage } = typeof result === 'string' ? { src: result, usage: null } : result;
-    const image = await loadImage(src);
+    let image = await loadImage(src);
+    if (cutCover) {
+      // 배경을 못 지우면 원래 그림 그대로 씀 (찢은 사진으로 붙음)
+      const cut = removeGreen(image);
+      if (cut) image = await loadImage(cut);
+    }
     if (style.pixel) markPixel(image);
     // 처음 생성된 순서 (다시 생성해도 순서는 그대로)
     if (!slot.image || slot.source !== 'ai') slot.aiAt = Date.now();

@@ -150,7 +150,7 @@ export const COVER_LAYOUTS = [
   { id: 'band', label: '상단 띠' },          // 위쪽 색 띠 안에 제목 + 아래 사진
   { id: 'box', label: '박스' },              // 사진 위에 띄운 색 박스 안에 제목
   { id: 'split', label: '반쪽 색면' },       // 위 사진 + 아래 색 면 위 제목
-  { id: 'collage', label: '콜라주' },        // 오려 붙인 제목 조각 + 찢은 종이 모양의 흑백 사진
+  { id: 'collage', label: '콜라주' },        // 포인트 색 도형 + 오려낸 주인공 + 제목 조각
 ];
 
 // 일정 공지 기본값
@@ -291,8 +291,7 @@ export const IMAGE_STYLES = [
     text: 'Handmade cut-and-paste paper collage: black and white vintage photo cut-outs with rough scissor edges combined with torn pieces of plain colored paper, '
       + 'two or three bold paper colors, soft shadows between layers, playful shifts of scale and generous empty space. '
       + 'All paper is blank: no newspaper, book pages, tickets, stamps or printed letters',
-    // 콜라주 썸네일 안에 들어가는 그림은 종이가 두 겹이 되지 않게 깔끔한 사진으로
-    plain: 'Clean high-contrast vintage editorial photograph of one clear subject on a plain, simple background, with no paper, collage or cut-out effects',
+    plain: true, // 콜라주 썸네일 그림은 늘 오려낼 사진으로
   },
   {
     // pixel: 받은 그림을 앱이 일정한 격자로 다시 찍음 (js/pixel.js)
@@ -305,6 +304,9 @@ export const IMAGE_STYLES = [
       + 'No health bars, score, menus or other interface elements, and no characters from existing games',
   },
 ];
+
+// 콜라주 썸네일(흑백)에 들어가는 그림: 앱이 오려서 망점을 입히므로 또렷한 사진으로
+export const CUTOUT_STYLE = 'Crisp studio product-style photograph with strong directional light, deep shadows, clear tonal contrast and sharp edges';
 
 // 카드 이미지 저장 형식 (설정에서 고름)
 export const EXPORT_FORMATS = [
