@@ -1,15 +1,66 @@
 // 설정 서랍: API 키 · 모델/품질 · 사이즈 · 폰트 · 정렬 · 브랜드 컬러
 
-import { BRAND, FONTS, MODEL_OPTIONS, SIZE_LIMIT, SIZE_PRESETS, IMAGE_STYLES, EXPORT_FORMATS } from './config.js?v=20261209110552';
-import { qualityOptionsFor } from './pricing.js?v=20261209110552';
-import { contrastText } from './render.js?v=20261209110552';
-import { fontById, fontStack } from './fonts.js?v=20261209110552';
-import { $, API_KEY_KEY, brandColor, clampSize, currentModel, isAutoColor, state, store } from './app-state.js?v=20261209110552';
-import { changed } from './app-ui.js?v=20261209110552';
-import { scheduleRender } from './app-cards.js?v=20261209110552';
-import { generate, pendingSlides, renderToneStrip } from './app-generate.js?v=20261209110552';
-import { downloadZip } from './app-export.js?v=20261209110552';
-import { initCaption, initCompose } from './app-compose.js?v=20261209110552';
+import { BRAND, FONTS, MODEL_OPTIONS, SIZE_LIMIT, SIZE_PRESETS, IMAGE_STYLES, EXPORT_FORMATS } from './config.js?v=20261209111300';
+import { qualityOptionsFor } from './pricing.js?v=20261209111300';
+import { contrastText } from './render.js?v=20261209111300';
+import { fontById, fontStack } from './fonts.js?v=20261209111300';
+import { $, API_KEY_KEY, brandColor, clampSize, currentModel, isAutoColor, state, store } from './app-state.js?v=20261209111300';
+import { changed } from './app-ui.js?v=20261209111300';
+import { scheduleRender } from './app-cards.js?v=20261209111300';
+import { generate, pendingSlides, renderToneStrip } from './app-generate.js?v=20261209111300';
+import { downloadZip } from './app-export.js?v=20261209111300';
+import { initCaption, initCompose } from './app-compose.js?v=20261209111300';
+
+// ── 이미지 톤 메뉴 (이미지 생성 버튼 옆) ──
+
+const REF_STRENGTHS = [
+  { id: 'strong', label: '강', note: '기준 그림을 함께 보내 최대한 똑같이 그립니다. 장당 비용이 약간 늘고 배경이 반복되기 쉬워요.' },
+  { id: 'medium', label: '중 (추천)', note: '그림체와 기준 색감만 맞추고 장면은 다르게 그립니다.' },
+  { id: 'weak', label: '약', note: '그림체만 맞춥니다.' },
+];
+
+function toggleTone(open = $('tonePanel').hidden) {
+  const panel = $('tonePanel');
+  panel.hidden = !open;
+  $('toneToggle').setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  // 버튼 왼쪽에 맞추되, 화면 오른쪽을 넘으면 당김
+  panel.style.left = '0px';
+  const over = panel.getBoundingClientRect().right - (document.documentElement.clientWidth - 12);
+  if (over > 0) panel.style.left = `${-over}px`;
+}
+
+function initToneMenu() {
+  const radios = (name, list) => list.map((o) => `<label><input type="radio" name="${name}" value="${o.id}"><span>${o.label}</span></label>`).join('');
+  $('imageStyle').innerHTML = radios('imageStyle', IMAGE_STYLES);
+  $('refStrength').innerHTML = radios('refStrength', REF_STRENGTHS);
+  const sync = () => {
+    const style = IMAGE_STYLES.find((st) => st.id === state.settings.imageStyle) ?? IMAGE_STYLES[0];
+    const strength = REF_STRENGTHS.find((r) => r.id === state.settings.refStrength) ?? REF_STRENGTHS[1];
+    $('imageStyle').querySelector(`[value="${style.id}"]`).checked = true;
+    $('refStrength').querySelector(`[value="${strength.id}"]`).checked = true;
+    $('toneName').textContent = `톤: ${style.label}`;
+    $('refNote').textContent = strength.note;
+  };
+  sync();
+  $('imageStyle').addEventListener('change', (e) => { state.settings.imageStyle = e.target.value; sync(); changed(); });
+  $('refStrength').addEventListener('change', (e) => {
+    state.settings.refStrength = e.target.value;
+    state.settings.coverReference = e.target.value !== 'weak';
+    sync();
+    changed();
+    renderToneStrip();
+  });
+  $('toneToggle').addEventListener('click', () => toggleTone());
+  document.addEventListener('pointerdown', (e) => {
+    if (!$('tonePanel').hidden && !e.target.closest('#toneMenu')) toggleTone(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || $('tonePanel').hidden) return;
+    toggleTone(false);
+    $('toneToggle').focus();
+  });
+}
 
 // ── 에디터 ─────────────────────────────────────
 
@@ -102,16 +153,7 @@ export function initEditor() {
   });
   $('coverHigh').checked = state.settings.coverHigh;
   $('coverHigh').addEventListener('change', () => { state.settings.coverHigh = $('coverHigh').checked; changed(); });
-  $('imageStyle').innerHTML = IMAGE_STYLES.map((st) => `<option value="${st.id}">${st.label}</option>`).join('');
-  $('imageStyle').value = state.settings.imageStyle ?? IMAGE_STYLES[0].id;
-  $('imageStyle').addEventListener('change', () => { state.settings.imageStyle = $('imageStyle').value; changed(); });
-  $('refStrength').value = state.settings.refStrength ?? 'medium';
-  $('refStrength').addEventListener('change', () => {
-    state.settings.refStrength = $('refStrength').value;
-    state.settings.coverReference = state.settings.refStrength !== 'weak';
-    changed();
-    renderToneStrip();
-  });
+  initToneMenu();
   $('bodyImages').checked = state.settings.bodyImages;
   $('bodyImages').addEventListener('change', () => { state.settings.bodyImages = $('bodyImages').checked; changed(); });
   if (!state.apiKey) toggleSettings(true);

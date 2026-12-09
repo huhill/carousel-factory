@@ -256,7 +256,7 @@ export const VOICE_STYLES = [
 ];
 export const VOICE_SAMPLE_TEXT = '안녕하세요, 카드뉴스 공장입니다. 오늘의 추천 책을 소개해 드릴게요.';
 
-// AI 이미지 그림체 프리셋 (설정에서 고름). 첫 번째가 기본 = 예전 BRAND.imageStyle
+// AI 이미지 그림체 프리셋 (톤 메뉴에서 고름). 첫 번째가 기본 = 예전 BRAND.imageStyle
 export const IMAGE_STYLES = [
   { id: 'editorial', label: '따뜻한 에디토리얼', text: BRAND.imageStyle },
   {
