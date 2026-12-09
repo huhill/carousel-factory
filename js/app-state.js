@@ -8,10 +8,10 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261209090049';
-import { contrastText } from './render.js?v=20261209090049';
-import { readIssues } from './fact-check.js?v=20261209090049';
-import { fontById } from './fonts.js?v=20261209090049';
+} from './config.js?v=20261209093509';
+import { contrastText } from './render.js?v=20261209093509';
+import { readIssues } from './fact-check.js?v=20261209093509';
+import { fontById } from './fonts.js?v=20261209093509';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
