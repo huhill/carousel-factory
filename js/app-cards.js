@@ -1,10 +1,11 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { issueText, liveIssues } from './fact-check.js?v=20261209093509';
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261209093509';
-import { formatKrw, formatUsd } from './pricing.js?v=20261209093509';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261209093509';
-import { loadGlyphs } from './fonts.js?v=20261209093509';
+import { issueText, liveIssues } from './fact-check.js?v=20261209100457';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261209100457';
+import { formatKrw, formatUsd } from './pricing.js?v=20261209100457';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261209100457';
+import { loadGlyphs } from './fonts.js?v=20261209100457';
+import { COLLAGE_FONTS } from './collage.js?v=20261209100457';
 import {
   touched,
   $,
@@ -27,15 +28,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261209093509';
-import { changed, notify } from './app-ui.js?v=20261209093509';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261209093509';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261209093509';
-import { clearLogo, setLogo } from './app-logo.js?v=20261209093509';
-import { drawStickers } from './stickers.js?v=20261209093509';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261209093509';
-import { generate, updateActions } from './app-generate.js?v=20261209093509';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261209093509';
+} from './app-state.js?v=20261209100457';
+import { changed, notify } from './app-ui.js?v=20261209100457';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261209100457';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261209100457';
+import { clearLogo, setLogo } from './app-logo.js?v=20261209100457';
+import { drawStickers } from './stickers.js?v=20261209100457';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261209100457';
+import { generate, updateActions } from './app-generate.js?v=20261209100457';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261209100457';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -141,6 +142,7 @@ export function createCard(slot) {
         </label>
         <button type="button" class="ghost icon" data-act="save">PNG 저장</button>
         <label class="base-check" title="이 이미지를 톤 기준으로 씁니다. 모두 해제하면 처음 생성된 AI 이미지가 기준" hidden><input type="checkbox">톤 기준</label>
+        <button type="button" class="ghost icon" data-act="shuffle" title="글자 조각의 색·기울기·글꼴만 바꿉니다 (무료)" hidden>다시 섞기</button>
         <select class="imgtext-pos imgtext-sel" aria-label="글자 위치" title="글자 위치" hidden></select>
         <select class="imgtext-style imgtext-sel" aria-label="글자 처리" title="글자 처리" hidden></select>
       </div>
@@ -169,6 +171,7 @@ export function createCard(slot) {
     logoInput: root.querySelector('[data-act="logo"] input'),
     logoClear: root.querySelector('[data-act="logo-clear"]'),
     accountInput: root.querySelector('.account-input'),
+    shuffle: root.querySelector('[data-act="shuffle"]'),
     imgTextPos: root.querySelector('.imgtext-pos'),
     imgTextStyle: root.querySelector('.imgtext-style'),
     stickerBox: root.querySelector('.sticker-box'),
@@ -201,6 +204,7 @@ export function createCard(slot) {
     updateActions();
   });
   card.factRow.lastElementChild.addEventListener('click', () => { slot.check = []; changed(); });
+  card.shuffle.addEventListener('click', () => { slot.seed = (slot.seed ?? 0) + 1; changed(); });
   card.imgTextPos.addEventListener('change', () => { slot.textPos = card.imgTextPos.value; changed(); });
   card.imgTextStyle.addEventListener('change', () => { slot.textStyle = card.imgTextStyle.value; changed(); });
 
@@ -615,6 +619,8 @@ export async function prepareFonts() {
   const results = await Promise.all([
     loadGlyphs(title, [title.weights.heavy, title.weights.bold], titleText),
     loadGlyphs(body, [body.weights.body, body.weights.bold, body.weights.heavy, 400], bodyText),
+    ...(state.cover.layout === 'collage'
+      ? COLLAGE_FONTS.map((f) => loadGlyphs(f, [f.weights.heavy], `가${state.title}${PLACEHOLDERS.title}`)) : []),
     loadGlyphs(CREDIT_FONT, [700], `ⓒ©${state.cover.credit ?? ''}${state.bodies.map((b) => b.credit ?? '').join('')}`),
   ]);
   return results.some(Boolean);
@@ -653,6 +659,7 @@ export function updateCard(card, slide) {
   positionStickerBox(card, slot);
   card.save.textContent = `${exportLabel()} 저장`;
   const imgLayout = isBody && slide.layout === 'image';
+  card.shuffle.hidden = !(isCover && slide.layout === 'collage');
   card.imgTextPos.hidden = !imgLayout;
   card.imgTextStyle.hidden = !imgLayout;
   if (imgLayout) {
@@ -706,6 +713,7 @@ export function updateCard(card, slide) {
     else if (slide.kind === 'body' && slide.layout === 'emphasis') msg = '글이 길어 글자를 작게 줄였습니다. 200자 안팎으로 맞춰주세요.';
     else if (slide.kind === 'body' && slide.layout === 'image') msg = '글이 길어 글자를 작게 줄였습니다. 80자 안팎으로 맞춰주세요.';
     else if (slide.kind === 'body') msg = '3줄을 넘어 4줄로 줄였습니다. 문장을 조금 줄여주세요.';
+    else if (isCover && slide.layout === 'collage') msg = '제목이 길어 조각이 작아졌습니다. 15자 안팎이 가장 보기 좋아요.';
     else msg = '글이 길어 잘릴 수 있습니다.';
     cls = 'warn';
   }

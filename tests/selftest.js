@@ -53,7 +53,7 @@ const SCENARIOS = {
     },
   }),
   book700_noimages: draft({ sizePreset: 'book-700', settings: { bodyImages: false, align: { credit: 'right' } } }),
-  // 썸네일 형식 5종 (출처 포함)
+  // 썸네일 형식 5종 (콜라주는 그림자 픽셀이 매번 미세하게 달라 기능 점검에서 확인) (출처 포함)
   cover_classic_credit: draft({ coverLayout: 'classic', coverCredit: '김영사' }),
   cover_center: draft({ coverLayout: 'center', coverCredit: '김영사', settings: { align: { title: 'center', credit: 'center' } } }),
   cover_band: draft({ coverLayout: 'band', coverCredit: '김영사' }),
@@ -535,6 +535,30 @@ const CHECKS = [
     const n3 = doc.querySelectorAll('.set-item').length;
     doc.getElementById('libraryDialog').close();
     return `새로고침후사진=${kept} 저장=${n1} ${cur} 복제=${n2} 삭제후=${n3}`;
+  }],
+  ['콜라주 썸네일·다시 섞기', async (win, doc) => {
+    const card = doc.querySelector('[data-id="cover"]');
+    const canvas = card.querySelector('canvas');
+    const sel = card.querySelector('.layout-select');
+    const btn = card.querySelector('[data-act="shuffle"]');
+    const before = sel.value;
+    const pick = async (v) => { sel.value = v; sel.dispatchEvent(new win.Event('change')); await settle(win, 500); };
+    const grab = () => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    // 그래픽카드 오차(1~2단계)는 빼고 뚜렷하게 달라진 점만 셈
+    const far = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 24) n += 1; return n > 500; };
+    const hidden = btn.hidden;
+    await pick('collage');
+    await settle(win, 1500); // 조각 글꼴 내려받기
+    const first = grab();
+    btn.click();
+    await settle(win, 500);
+    const mixed = grab();
+    await pick('box');
+    await pick('collage');
+    const again = grab();
+    const shown = !btn.hidden;
+    await pick(before);
+    return `버튼=${hidden && shown && btn.hidden} 섞임=${far(first, mixed)} 유지=${!far(mixed, again)}`;
   }],
 ];
 

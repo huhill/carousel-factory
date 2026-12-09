@@ -7,6 +7,8 @@ export function imageShapeFor(kind, width, height, layout = 'basic') {
   if (kind === 'body' && layout !== 'emphasis' && layout !== 'image') return 'landscape';
   // 상단 띠·반쪽 색면 썸네일은 사진이 가로로 넓은 영역에만 들어감
   if (kind === 'cover' && (layout === 'band' || layout === 'split')) return 'landscape';
+  // 콜라주 썸네일은 제목 조각 아래 남는 자리에 사진이 들어감
+  if (kind === 'cover' && layout === 'collage') return height / width > 1.1 ? 'square' : 'landscape';
   // 썸네일과 텍스트 강조형은 화면 전체를 채움
   return height / width > 1.1 ? 'portrait' : 'square';
 }
@@ -18,6 +20,8 @@ const COVER_HINTS = {
   band: 'Wide landscape composition. The headline sits in a separate color band above the image, so the full image stays visible.',
   box: 'A text box will cover the center of the image, so place the main subject toward the edges and keep the center simple.',
   split: 'Wide landscape composition. The headline sits on a separate color panel below the image, so the full image stays visible.',
+  collage: 'The image will be converted to black and white and pasted into a paper collage, so show one large, clear main subject near the center '
+    + 'with strong light-dark contrast and a simple background. Keep the top edge calm because headline pieces overlap it. Do not draw paper, scraps or frames.',
 };
 
 // 시리즈 주제가 같다고 모든 장이 같은 배경(랜드마크·하늘·해·산)으로 가지 않도록

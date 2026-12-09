@@ -150,6 +150,7 @@ export const COVER_LAYOUTS = [
   { id: 'band', label: '상단 띠' },          // 위쪽 색 띠 안에 제목 + 아래 사진
   { id: 'box', label: '박스' },              // 사진 위에 띄운 색 박스 안에 제목
   { id: 'split', label: '반쪽 색면' },       // 위 사진 + 아래 색 면 위 제목
+  { id: 'collage', label: '콜라주' },        // 오려 붙인 제목 조각 + 찢은 종이 모양의 흑백 사진
 ];
 
 // 일정 공지 기본값
