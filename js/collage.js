@@ -1,7 +1,7 @@
 // 콜라주 썸네일: 제목에서 핵심 단어는 한 글자씩 크게, 나머지는 줄마다 한 조각으로 오려 배치합니다.
 // 모양(색·기울기·글꼴·가위질)은 seed 로만 정해져서, 같은 seed 면 언제 그려도 같은 그림이 나옵니다.
 
-import { fontById, fontStack } from './fonts.js?v=20261209111300';
+import { fontById, fontStack } from './fonts.js?v=20261209113045';
 
 /** 핵심 단어에서 제목 글꼴과 번갈아 쓰는 글꼴 */
 export const COLLAGE_FONTS = [fontById('notoserif'), fontById('blackhansans')];
@@ -136,10 +136,10 @@ function setPieceFont(ctx, p, size) {
 }
 
 /**
- * 제목 배치. 마지막 핵심 단어까지는 위쪽(top), 그 뒤의 글은 주인공 아래쪽에 겹침(bottom)
- * → { top: { pieces, h }, bottom: { pieces, h }, overflow } (조각 좌표는 묶음 왼쪽 위 기준 가운데)
+ * 제목 배치: 위에서 아래로 한 덩어리. 마지막 핵심 단어 뒤의 글은 큰 글자 끝에 살짝 겹쳐 이어 읽히게 함
+ * → { pieces, h, lastH, overflow } (조각 좌표는 묶음 왼쪽 위 기준 가운데)
  */
-export function layoutCollage(ctx, runs, { titleFont, seed, accent, w, topMax, bottomMax, s, flip }) {
+export function layoutCollage(ctx, runs, { titleFont, seed, accent, w, max, s, flip }) {
   const rows = toRows(toWords(runs));
   const r0 = seeded(seed);
   const fonts = [titleFont, ...COLLAGE_FONTS.filter((f) => f.id !== titleFont.id)];
@@ -170,39 +170,41 @@ export function layoutCollage(ctx, runs, { titleFont, seed, accent, w, topMax, b
     row.size = Math.min((row.big ? 250 : row.after ? 126 : 88) * s, (w * (row.big ? 1 : 0.94)) / row.em);
   });
 
-  let overflow = false;
-  const group = (list, max, right) => {
-    const gap = 8 * s;
-    const rowH = (row, k) => row.size * k * (row.big ? 1.2 : 1.4);
-    const full = list.reduce((sum, row) => sum + rowH(row, 1), 0) + gap * list.length;
-    const k = Math.min(1, max / Math.max(1, full));
-    if (list.some((row) => row.size * k < (row.big ? 80 : 44) * s)) overflow = true;
-    const pieces = [];
-    let y = 0;
-    for (const row of list) {
-      const size = row.size * k;
-      const h = rowH(row, k);
-      const rowW = row.em * size;
-      const slack = w - rowW;
-      const inset = row.big ? Math.min(slack / 2, 24 * s) : 0;
-      let x = right ? slack - inset : inset;
-      const mid = x + rowW / 2;
-      for (const p of row.parts) {
-        const pw = p.em * size;
-        x += p.lead * size;
-        const cx = x + pw / 2;
-        pieces.push({ ...p, size, w: pw, h, cx, cy: y + h / 2 + p.dy * size + Math.tan(row.angle) * (cx - mid), angle: p.tilt + row.angle });
-        x += pw;
-      }
-      y += h + gap;
+  const gap = 8 * s;
+  // 앞 줄과의 간격: 핵심 단어 바로 뒤의 글은 큰 글자에 겹침
+  const space = (row, prev, k) => (!prev ? 0 : row.after && prev.big ? -0.12 * prev.size * k : gap);
+  const rowH = (row, k) => row.size * k * (row.big ? 1.2 : 1.4);
+  const full = rows.reduce((sum, row, i) => sum + space(row, rows[i - 1], 1) + rowH(row, 1), 0);
+  const k = Math.min(1, max / Math.max(1, full));
+  const pieces = [];
+  let y = 0;
+  let bigW = 0;
+  rows.forEach((row, i) => {
+    const size = row.size * k;
+    const h = rowH(row, k);
+    const rowW = row.em * size;
+    const slack = w - rowW;
+    const inset = row.big ? Math.min(slack / 2, 24 * s) : 0;
+    // 뒤의 글이 짧으면 큰 글자의 끝에 맞추고, 길면 살짝만 밀어 계단처럼
+    const shift = row.after ? Math.min(slack, Math.max(48 * s, bigW - rowW)) : inset;
+    if (row.big) bigW = inset + rowW;
+    y += space(row, rows[i - 1], k);
+    let x = flip ? slack - shift : shift;
+    const mid = x + rowW / 2;
+    for (const p of row.parts) {
+      const pw = p.em * size;
+      x += p.lead * size;
+      const cx = x + pw / 2;
+      pieces.push({ ...p, size, w: pw, h, cx, cy: y + h / 2 + p.dy * size + Math.tan(row.angle) * (cx - mid), angle: p.tilt + row.angle });
+      x += pw;
     }
-    // 글줄이 큰 글자 위에 얹히도록 나중에 그림
-    return { pieces: [...pieces.filter((p) => p.big), ...pieces.filter((p) => !p.big)], h: Math.max(0, y - gap) };
-  };
+    y += h;
+  });
   return {
-    top: group(rows.filter((row) => !row.after), topMax, flip),
-    bottom: group(rows.filter((row) => row.after), bottomMax, !flip),
-    get overflow() { return overflow; },
+    pieces: [...pieces.filter((p) => p.big), ...pieces.filter((p) => !p.big)], // 글줄이 큰 글자 위에 얹힘
+    h: y,
+    lastH: rows.at(-1)?.after ? rowH(rows.at(-1), k) : 0, // 마지막 글줄 높이 (붙인 사진이 이만큼 뒤로 올라옴)
+    overflow: rows.some((row) => row.size * k < (row.big ? 80 : 44) * s),
   };
 }
 

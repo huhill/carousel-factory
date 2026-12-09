@@ -25,7 +25,7 @@ const COVER_HINTS = {
     + 'overlapping as one compact group, with a strong, simple, instantly recognizable silhouette that fills most of the frame. '
     + 'The entire background must be one perfectly flat, pure chroma green (#00FF00) with no scenery, floor, shadow, gradient or reflection. '
     + 'Use no bright green on the subject. Keep clear green space at the top, left and right edges; only a hand, arm or body may run off the bottom edge. '
-    + 'Keep the most important part in the upper two thirds because a headline strip covers the bottom. Do not draw paper, outlines or frames.',
+    + 'Do not draw paper, outlines or frames.',
   collagePixel: 'The image will be pasted into a paper collage below large headline pieces, so show one large, clear main subject near the center '
     + 'with a simple background. Keep the top edge calm because headline pieces overlap it.',
 };

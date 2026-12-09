@@ -1,11 +1,11 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261209111300';
-import { fontStack } from './fonts.js?v=20261209111300';
-import { isPixel } from './pixel.js?v=20261209111300';
-import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261209111300';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261209111300';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261209113045';
+import { fontStack } from './fonts.js?v=20261209113045';
+import { isPixel } from './pixel.js?v=20261209113045';
+import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261209113045';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261209113045';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -346,16 +346,10 @@ function drawCoverCollage(ctx, W, H, s, fonts, { title, credit, image, focus, se
   const empty = !title.trim();
   const fit = layoutCollage(ctx, parseRich((empty ? PLACEHOLDERS.title : title).replace(/\r/g, '')), {
     titleFont: fonts.title, seed, accent: C.accent, w, s, flip,
-    topMax: (bottom - top) * 0.46, bottomMax: (bottom - top) * 0.24,
+    max: (bottom - top) * 0.52,
   });
-  const topEnd = top + fit.top.h;
+  const topEnd = top + fit.h;
   const editing = hiddenField === 'title';
-  const paint = (group, y) => {
-    if (editing) return;
-    ctx.globalAlpha = empty ? 0.5 : 1;
-    for (const p of group.pieces) drawPiece(ctx, p, m, y, s, contrastText(p.paper));
-    ctx.globalAlpha = 1;
-  };
 
   ctx.fillStyle = C.coverPanel;
   ctx.fillRect(0, 0, W, H);
@@ -370,37 +364,31 @@ function drawCoverCollage(ctx, W, H, s, fonts, { title, credit, image, focus, se
       ctx.fillStyle = contrastText(C.accent);
       ctx.fillText(PLACEHOLDERS.image, W / 2, (topEnd + bottom) / 2);
     }
-    textLayer(ctx);
-    paint(fit.top, top);
-    if (cut) drawCutout(ctx, W, H, s, cut, { focus, color: photoColor, from: topEnd - 24 * s, to: bottom });
+    if (cut) drawCutout(ctx, W, H, s, cut, { focus, color: photoColor, from: topEnd - 56 * s, to: bottom });
   } else {
-    drawTornPhoto(ctx, W, s, fonts, { image, focus, seed, color: photoColor || pixel, pixel, top: topEnd - 40 * s, bottom });
-    textLayer(ctx);
-    paint(fit.top, top);
+    drawTornPhoto(ctx, W, s, fonts, { image, focus, seed, color: photoColor || pixel, pixel, top: topEnd - Math.max(40 * s, fit.lastH * 0.8), bottom });
   }
-  const bottomY = bottom - fit.bottom.h;
-  paint(fit.bottom, bottomY);
+  // 제목은 늘 그림 위에: 그림을 끌어 옮겨도 글자를 가리지 않음
+  textLayer(ctx);
+  if (!editing) {
+    ctx.globalAlpha = empty ? 0.5 : 1;
+    for (const p of fit.pieces) drawPiece(ctx, p, m, top, s, contrastText(p.paper));
+    ctx.globalAlpha = 1;
+  }
 
   const font = fonts.title;
   const edit = fitCoverTitle(ctx, fonts, title, { maxWidth: w, maxLines: 4, size: 72 * s, minSize: 48 * s, lineHeight: 1.3 });
   const lineH = edit.size * 1.3;
-  const box = {
-    field: 'title', x: m, y: top, w, h: fit.top.h,
+  addTextBox({
+    field: 'title', x: m, y: top, w, h: fit.h,
     size: edit.size, lineH, weight: font.weights.heavy, family: fontStack(font), color: '#1D1D1F',
     align: align.title, tracking: -0.03, anchor: 'top', placeholder: PLACEHOLDERS.title,
-  };
-  addTextBox(box);
-  if (fit.bottom.pieces.length) {
-    // 아래 글을 눌러도 같은 제목 입력칸이 열림
-    const left = Math.min(...fit.bottom.pieces.map((p) => p.cx - p.w / 2));
-    const right = Math.max(...fit.bottom.pieces.map((p) => p.cx + p.w / 2));
-    addTextBox({ ...box, x: m + left, y: bottomY, w: right - left, h: fit.bottom.h });
-  }
+  });
   if (editing) {
     // 고치는 동안에는 조각 대신 흰 종이 위에 평범한 글로 보여줌
     const pad = 28 * s;
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(m - pad, top - pad, w + pad * 2, Math.max(fit.top.h, edit.lines.length * lineH) + pad * 2);
+    ctx.fillRect(m - pad, top - pad, w + pad * 2, Math.max(fit.h, edit.lines.length * lineH) + pad * 2);
   }
   const creditBottom = H - CREDIT_STYLE.aboveSlideBottom * s;
   const label = creditLabel(credit);
