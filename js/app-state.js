@@ -8,10 +8,10 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261209101026';
-import { contrastText } from './render.js?v=20261209101026';
-import { readIssues } from './fact-check.js?v=20261209101026';
-import { fontById } from './fonts.js?v=20261209101026';
+} from './config.js?v=20261209101847';
+import { contrastText } from './render.js?v=20261209101847';
+import { readIssues } from './fact-check.js?v=20261209101847';
+import { fontById } from './fonts.js?v=20261209101847';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -59,7 +59,7 @@ export const state = {
   ctaAlts: [],     // 원문 구성이 준 마지막 장 문구 후보 (CTA 카드에서 바꿔 끼우기)
   fileKeys: {},    // 타이틀 → 파일 이름용 핵심어 (원문 구성 또는 저장할 때 AI가 뽑음)
   bodies: [],
-  cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, seed: 0, credit: '', creditMark: true },
+  cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, seed: 0, photoColor: false, credit: '', creditMark: true },
   ctaSlot: makeSlot('cta'),
   sizePreset: SIZE_PRESETS[0].id,
   customW: 1080,
@@ -110,6 +110,7 @@ export function loadDraft() {
     state.hashtags = draft.hashtags ?? '';
     state.cover.layout = COVER_LAYOUTS.some((l) => l.id === draft.coverLayout) ? draft.coverLayout : COVER_LAYOUTS[0].id;
     state.cover.seed = Number.isInteger(draft.coverSeed) ? draft.coverSeed : 0; // 콜라주 조각 모양
+    state.cover.photoColor = draft.coverPhotoColor === true; // 콜라주 사진을 원래 색으로
     state.cover.credit = draft.coverCredit ?? '';
     state.cover.creditMark = draft.coverCreditMark !== false;
     state.cover.check = readIssues(draft.coverCheck);
@@ -148,6 +149,7 @@ export function draftData() {
     hashtags: state.hashtags,
     coverLayout: state.cover.layout,
     coverSeed: state.cover.seed,
+    coverPhotoColor: state.cover.photoColor,
     coverCredit: state.cover.credit,
     coverCreditMark: state.cover.creditMark,
     coverCheck: state.cover.check,
@@ -178,7 +180,7 @@ export function slides() {
   const total = state.bodies.length + 2;
   return [
     {
-      kind: 'cover', slot: state.cover, label: '#1 썸네일', layout: state.cover.layout, seed: state.cover.seed, credit: state.cover.credit, creditMark: state.cover.creditMark,
+      kind: 'cover', slot: state.cover, label: '#1 썸네일', layout: state.cover.layout, seed: state.cover.seed, photoColor: state.cover.photoColor, credit: state.cover.credit, creditMark: state.cover.creditMark,
       title: state.title, image: state.cover.image, focus: state.cover.focus,
     },
     ...state.bodies.map((b, i) => ({

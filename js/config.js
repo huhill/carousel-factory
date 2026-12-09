@@ -279,6 +279,31 @@ export const IMAGE_STYLES = [
     id: 'clay', label: '3D 클레이',
     text: 'Playful 3D clay render with soft rounded shapes, matte materials, soft studio lighting and bright friendly colors',
   },
+  {
+    // {accent} = 설정의 '포인트' 색. mono: 색은 흑백 + 포인트로 정해져 있어 톤 기준 색을 따로 섞지 않음
+    id: 'halftone', label: '흑백 하프톤 + 포인트 컬러', mono: true,
+    text: 'High-contrast black and white photograph printed as a coarse halftone, with clearly visible large round ink dots, gritty film grain '
+      + 'and a vintage newspaper print feel on off-white paper. Everything is black, gray and off-white except exactly one meaningful object or shape, '
+      + 'which is filled with a single flat spot color close to {accent}. Use no other color anywhere. Keep the dots large enough to read on a phone screen',
+  },
+  {
+    id: 'collage', label: '종이 콜라주',
+    text: 'Handmade cut-and-paste paper collage: black and white vintage photo cut-outs with rough scissor edges combined with torn pieces of plain colored paper, '
+      + 'two or three bold paper colors, soft shadows between layers, playful shifts of scale and generous empty space. '
+      + 'All paper is blank: no newspaper, book pages, tickets, stamps or printed letters',
+    // 콜라주 썸네일 안에 들어가는 그림은 종이가 두 겹이 되지 않게 깔끔한 사진으로
+    plain: 'Clean high-contrast vintage editorial photograph of one clear subject on a plain, simple background, with no paper, collage or cut-out effects',
+  },
+  {
+    // pixel: 받은 그림을 앱이 일정한 격자로 다시 찍음 (js/pixel.js)
+    id: 'pixel', label: '8비트 게임', pixel: true,
+    text: 'In-game screenshot look of a late-1980s 8-bit console side-scrolling action platformer. Strict side view with no perspective. '
+      + 'Chunky, uniform, perfectly square pixels on one grid about 216 pixels wide, with no anti-aliasing, gradients, blur, glow or lighting effects. '
+      + 'Very limited bright palette of flat colors. The background is extremely simple: one flat solid color with at most a few plain blocks, platforms or cloud shapes. '
+      + 'Only the characters, their action and one or two key objects are drawn as sprites: simple two-to-three-heads-tall original characters '
+      + 'with thick dark outlines and dot eyes, in a clear readable pose. Sprites are large, about one third of the frame height, with no tiny details. '
+      + 'No health bars, score, menus or other interface elements, and no characters from existing games',
+  },
 ];
 
 // 카드 이미지 저장 형식 (설정에서 고름)

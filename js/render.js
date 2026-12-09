@@ -1,9 +1,10 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261209101026';
-import { fontStack } from './fonts.js?v=20261209101026';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261209101026';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261209101847';
+import { fontStack } from './fonts.js?v=20261209101847';
+import { isPixel, pixelCell, pixelGrid } from './pixel.js?v=20261209101847';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261209101847';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -116,6 +117,9 @@ function addTextBox(box) {
 /** 이번 렌더에서 이미지가 그려진 영역: { x, y, w, h, overflowX, overflowY } (캔버스 픽셀) */
 let imageFrame = null;
 
+/** 픽셀아트 그림의 한 칸 크기 (이번 렌더) */
+let cell = 5;
+
 function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
   canvas.width = width;
   canvas.height = height;
@@ -123,6 +127,7 @@ function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
   ctx.clearRect(0, 0, width, height);
   ctx.textBaseline = 'middle';
   const s = Math.min(width, height) / 1080;
+  cell = pixelCell(s);
 
   if (slide.kind === 'cover') return drawCoverLayout(ctx, width, height, s, fonts, slide);
   if (slide.kind === 'body' && slide.layout === 'schedule') {
@@ -322,7 +327,7 @@ function drawCoverSplit(ctx, W, H, s, fonts, { title, credit, image, focus }) {
 }
 
 /** 콜라주: 단색 배경(썸네일 면 색) + 찢은 종이 모양의 흑백 사진 + 오려 붙인 제목 조각 */
-function drawCoverCollage(ctx, W, H, s, fonts, { title, credit, image, focus, seed = 0 }) {
+function drawCoverCollage(ctx, W, H, s, fonts, { title, credit, image, focus, seed = 0, photoColor = false }) {
   const m = 72 * s;
   const w = W - m * 2;
   const tall = tallBottom(W, H, s);
@@ -353,7 +358,7 @@ function drawCoverCollage(ctx, W, H, s, fonts, { title, credit, image, focus, se
   ctx.shadowColor = 'transparent';
   tornPath(ctx, pw, ph, { seed, n: 903, depth: 14 * s, step: 18 * s });
   ctx.clip();
-  ctx.drawImage(grayPhoto(s, fonts, image, focus, pw, ph), -pw / 2, -ph / 2);
+  ctx.drawImage(collagePhoto(s, fonts, image, focus, pw, ph, photoColor), -pw / 2, -ph / 2);
   ctx.restore();
   if (imageFrame) imageFrame = { ...imageFrame, x: px, y: py };
 
@@ -381,14 +386,15 @@ function drawCoverCollage(ctx, W, H, s, fonts, { title, credit, image, focus, se
   return { overflow: fit.overflow };
 }
 
-/** 사진(없으면 자리 표시)을 흑백으로 바꾼 w×h 그림 */
-function grayPhoto(s, fonts, image, focus, w, h) {
+/** 콜라주에 붙일 w×h 사진(없으면 자리 표시). color 가 아니면 흑백으로 */
+function collagePhoto(s, fonts, image, focus, w, h, color) {
   const c = document.createElement('canvas');
   c.width = Math.max(1, w);
   c.height = Math.max(1, h);
   const g = c.getContext('2d');
   g.textBaseline = 'middle';
   paintCoverImage(g, s, fonts, image, focus, 0, 0, w, h);
+  if (color) return c;
   g.globalCompositeOperation = 'saturation';
   g.fillStyle = '#808080';
   g.fillRect(0, 0, w, h);
@@ -1231,7 +1237,7 @@ export const ZOOM_MAX = 3;
  * 축소해서 빈 곳이 생기면 같은 사진을 크게 흐려서 깔아 테두리 색을 자연스럽게 이어줍니다.
  * track: true 면 그려진 영역을 기록 (끌어서 위치 맞추기·확대용)
  */
-function drawImageCover(ctx, img, x, y, w, h, focus = null, track = false) {
+function drawImageCover(ctx, img, x, y, w, h, focus = null, track = false, pixel = isPixel(img)) {
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
   const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, focus?.zoom ?? 1));
@@ -1247,6 +1253,17 @@ function drawImageCover(ctx, img, x, y, w, h, focus = null, track = false) {
   ctx.clip();
   if (dw < w - 0.5 || dh < h - 0.5) drawBlurFill(ctx, img, x, y, w, h, Math.max(w, h) * 0.035);
   ctx.drawImage(img, dx, dy, dw, dh);
+  if (pixel) {
+    // 같은 자리를 일정한 격자로 다시 찍어 덮음
+    try {
+      const grid = pixelGrid(img, {
+        w, h, cell, id: [dx - x, dy - y, dw, dh].map((v) => v.toFixed(1)).join(),
+        paint: (g) => drawImageCover(g, img, 0, 0, w, h, focus, false, false),
+      });
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(grid, x, y, grid.width * cell, grid.height * cell);
+    } catch { /* 픽셀을 읽을 수 없으면 원래 그림 그대로 */ }
+  }
   ctx.restore();
 
   if (track) {
@@ -1296,7 +1313,7 @@ function drawBlurredCover(ctx, img, W, H, blur, focus) {
   if ('filter' in ctx) {
     ctx.save();
     ctx.filter = `blur(${blur}px)`;
-    drawImageCover(ctx, img, -bleed, -bleed, W + bleed * 2, H + bleed * 2, focus, true);
+    drawImageCover(ctx, img, -bleed, -bleed, W + bleed * 2, H + bleed * 2, focus, true, false);
     ctx.restore();
     imageFrame = { ...imageFrame, x: 0, y: 0, w: W, h: H };
     return;
@@ -1307,7 +1324,7 @@ function drawBlurredCover(ctx, img, W, H, blur, focus) {
   tmp.height = Math.max(1, Math.round(H / factor));
   const t = tmp.getContext('2d');
   t.imageSmoothingQuality = 'high';
-  drawImageCover(t, img, 0, 0, tmp.width, tmp.height, focus, true);
+  drawImageCover(t, img, 0, 0, tmp.width, tmp.height, focus, true, false);
   imageFrame = {
     x: 0, y: 0, w: W, h: H,
     overflowX: imageFrame.overflowX * (W / tmp.width), overflowY: imageFrame.overflowY * (H / tmp.height),

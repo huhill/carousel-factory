@@ -4,10 +4,11 @@
 //  - 같은 이미지는 한 번만 저장 (여러 세트가 같은 그림을 써도 한 벌)
 //  - 이 브라우저에만 남음. 브라우저의 사이트 데이터를 지우면 함께 사라짐
 
-import { photoNote, setPhotoNote } from './photo-note.js?v=20261209101026';
-import { loadImage } from './render.js?v=20261209101026';
-import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261209101026';
-import { restoreVoice, voiceData } from './app-voice.js?v=20261209101026';
+import { isPixel, markPixel } from './pixel.js?v=20261209101847';
+import { photoNote, setPhotoNote } from './photo-note.js?v=20261209101847';
+import { loadImage } from './render.js?v=20261209101847';
+import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261209101847';
+import { restoreVoice, voiceData } from './app-voice.js?v=20261209101847';
 
 const DB_NAME = new URLSearchParams(location.search).has('selftest') ? 'cardnews-selftest' : 'cardnews';
 const WORK_DELAY = 1500;
@@ -96,6 +97,7 @@ async function slotMedia(s) {
     isBase: Boolean(s.isBase),
     aiAt: s.aiAt ?? 0,
     photoNote: photoNote(s.image),
+    pixel: isPixel(s.image),
     focus: { ...s.focus },
     stickers: await Promise.all((s.stickers ?? []).map(async (st) => ({ ...st, image: await saveImage(st.image) }))),
   };
@@ -135,6 +137,7 @@ async function applySlot(slot, m) {
   slot.isBase = Boolean(slot.image && m.isBase);
   slot.aiAt = m.aiAt ?? 0;
   setPhotoNote(slot.image, m.photoNote);
+  if (m.pixel) markPixel(slot.image);
   slot.focus = { x: 0.5, y: 0.5, zoom: 1, ...m.focus };
   slot.status = slot.image ? 'done' : 'idle';
   slot.stickers = (await Promise.all((m.stickers ?? []).map(async (st) => {

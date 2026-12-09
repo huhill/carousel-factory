@@ -1,11 +1,12 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { issueText, liveIssues } from './fact-check.js?v=20261209101026';
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261209101026';
-import { formatKrw, formatUsd } from './pricing.js?v=20261209101026';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261209101026';
-import { loadGlyphs } from './fonts.js?v=20261209101026';
-import { COLLAGE_FONTS } from './collage.js?v=20261209101026';
+import { issueText, liveIssues } from './fact-check.js?v=20261209101847';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261209101847';
+import { formatKrw, formatUsd } from './pricing.js?v=20261209101847';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261209101847';
+import { loadGlyphs } from './fonts.js?v=20261209101847';
+import { COLLAGE_FONTS } from './collage.js?v=20261209101847';
+import { isPixel } from './pixel.js?v=20261209101847';
 import {
   touched,
   $,
@@ -28,15 +29,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261209101026';
-import { changed, notify } from './app-ui.js?v=20261209101026';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261209101026';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261209101026';
-import { clearLogo, setLogo } from './app-logo.js?v=20261209101026';
-import { drawStickers } from './stickers.js?v=20261209101026';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261209101026';
-import { generate, updateActions } from './app-generate.js?v=20261209101026';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261209101026';
+} from './app-state.js?v=20261209101847';
+import { changed, notify } from './app-ui.js?v=20261209101847';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261209101847';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261209101847';
+import { clearLogo, setLogo } from './app-logo.js?v=20261209101847';
+import { drawStickers } from './stickers.js?v=20261209101847';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261209101847';
+import { generate, updateActions } from './app-generate.js?v=20261209101847';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261209101847';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -143,6 +144,7 @@ export function createCard(slot) {
         <button type="button" class="ghost icon" data-act="save">PNG 저장</button>
         <label class="base-check" title="이 이미지를 톤 기준으로 씁니다. 모두 해제하면 처음 생성된 AI 이미지가 기준" hidden><input type="checkbox">톤 기준</label>
         <button type="button" class="ghost icon" data-act="shuffle" title="글자 조각의 색·기울기·글꼴만 바꿉니다 (무료)" hidden>다시 섞기</button>
+        <select class="photo-color imgtext-sel" aria-label="콜라주 사진 색" title="콜라주 사진 색" hidden><option value="">사진 흑백</option><option value="color">사진 컬러</option></select>
         <select class="imgtext-pos imgtext-sel" aria-label="글자 위치" title="글자 위치" hidden></select>
         <select class="imgtext-style imgtext-sel" aria-label="글자 처리" title="글자 처리" hidden></select>
       </div>
@@ -172,6 +174,7 @@ export function createCard(slot) {
     logoClear: root.querySelector('[data-act="logo-clear"]'),
     accountInput: root.querySelector('.account-input'),
     shuffle: root.querySelector('[data-act="shuffle"]'),
+    photoColor: root.querySelector('.photo-color'),
     imgTextPos: root.querySelector('.imgtext-pos'),
     imgTextStyle: root.querySelector('.imgtext-style'),
     stickerBox: root.querySelector('.sticker-box'),
@@ -204,6 +207,7 @@ export function createCard(slot) {
     updateActions();
   });
   card.factRow.lastElementChild.addEventListener('click', () => { slot.check = []; changed(); });
+  card.photoColor.addEventListener('change', () => { slot.photoColor = card.photoColor.value === 'color'; changed(); });
   card.shuffle.addEventListener('click', () => { slot.seed = (slot.seed ?? 0) + 1; changed(); });
   card.imgTextPos.addEventListener('change', () => { slot.textPos = card.imgTextPos.value; changed(); });
   card.imgTextStyle.addEventListener('change', () => { slot.textStyle = card.imgTextStyle.value; changed(); });
@@ -660,6 +664,8 @@ export function updateCard(card, slide) {
   card.save.textContent = `${exportLabel()} 저장`;
   const imgLayout = isBody && slide.layout === 'image';
   card.shuffle.hidden = !(isCover && slide.layout === 'collage');
+  card.photoColor.hidden = card.shuffle.hidden;
+  if (isCover && document.activeElement !== card.photoColor) card.photoColor.value = slot.photoColor ? 'color' : '';
   card.imgTextPos.hidden = !imgLayout;
   card.imgTextStyle.hidden = !imgLayout;
   if (imgLayout) {
@@ -704,7 +710,7 @@ export function updateCard(card, slide) {
 
   let msg = '';
   let cls = '';
-  const upscaled = Boolean(slot.image && card.imageFrame && slide.layout !== 'emphasis'
+  const upscaled = Boolean(slot.image && !isPixel(slot.image) && card.imageFrame && slide.layout !== 'emphasis'
     && (slot.focus.zoom ?? 1) > 1 && card.imageFrame.scale > UPSCALE_WARN);
   if (slot.status === 'error') { msg = `생성 실패: ${slot.error}`; cls = 'error'; }
   else if (upscaled) { msg = '사진을 원본보다 크게 확대해서 화질이 떨어질 수 있어요.'; cls = 'warn'; }

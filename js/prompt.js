@@ -20,6 +20,8 @@ const COVER_HINTS = {
   band: 'Wide landscape composition. The headline sits in a separate color band above the image, so the full image stays visible.',
   box: 'A text box will cover the center of the image, so place the main subject toward the edges and keep the center simple.',
   split: 'Wide landscape composition. The headline sits on a separate color panel below the image, so the full image stays visible.',
+  collageColor: 'The image will be pasted into a paper collage below large headline pieces, so show one large, clear main subject near the center '
+    + 'with a simple background. Keep the top edge calm because headline pieces overlap it. Do not draw paper, scraps or frames.',
   collage: 'The image will be converted to black and white and pasted into a paper collage, so show one large, clear main subject near the center '
     + 'with strong light-dark contrast and a simple background. Keep the top edge calm because headline pieces overlap it. Do not draw paper, scraps or frames.',
 };
@@ -52,6 +54,18 @@ export const SHOTS = [
   { ko: '디테일·질감', en: 'an extreme macro detail of a surface or texture' },
 ];
 
+/** 8비트 게임 그림체에서 본문 장마다 돌아가며 권하는 장면 */
+export const PIXEL_SHOTS = [
+  { ko: '달리기·점프', en: 'a character running or jumping across simple block platforms' },
+  { ko: '큰 물건 앞', en: 'a small character standing in front of one huge key object, like meeting a boss' },
+  { ko: '나르기·밀기', en: 'a character carrying, pushing or pulling the key object' },
+  { ko: '마주 선 둘', en: 'two characters facing each other from the left and right sides' },
+  { ko: '오르기', en: 'a character climbing a ladder or stacked blocks toward the key object' },
+  { ko: '무리', en: 'a row of three or four simple characters all doing the same action' },
+];
+const PIXEL_LINE = 'Tell the idea through one clear action a game character could perform, readable at a glance. '
+  + 'If the topic is tragic or serious, keep the pose calm and respectful instead of playful.';
+
 /** 사진 특징 메모 → 가벼운 참고 문장. 인물은 닮은 느낌만, 정면 얼굴은 금지 */
 function photoLine(note, layout) {
   const lines = ['Loose inspiration taken from a photo. Use it lightly: keep the series visual style and create a completely new scene.'];
@@ -72,7 +86,7 @@ function photoLine(note, layout) {
  */
 export function buildImagePrompt({
   kind, layout, title, text, bodies, style, palette = [], withReference = false, photo = null,
-  strength = 'medium', shot = null, textPos = 'bottom',
+  strength = 'medium', shot = null, textPos = 'bottom', pixel = false, mono = false, photoColor = false,
 }) {
   const summary = bodies.map((b) => b.trim()).filter(Boolean).join(' / ').slice(0, 500);
   const styleLine = `Visual style for the whole series: ${style}.`;
@@ -89,14 +103,15 @@ export function buildImagePrompt({
       + 'so the series feels consistent. The subject, composition, camera angle, setting and layout must be clearly different '
       + 'from the attached image. Do not reuse its objects, scene or any text.';
   }
-  const paletteLine = !palette.length ? ''
+  const storyLine = pixel ? PIXEL_LINE : STORY_LINE;
+  const paletteLine = !palette.length || mono ? ''
     : strong
       ? `Use the same color palette as the series reference image: ${palette.join(', ')}. Keep the overall tone and saturation consistent with it.`
       : `Harmonize with this series color palette: ${palette.join(', ')}. Small accent colors may vary to suit the scene.`;
   const seriesLines = [referenceLine, paletteLine].filter(Boolean);
   const shotLine = shot && !strong
     ? `Preferred framing for this slide: ${shot.en}. Use it unless it clearly does not fit the message; in that case pick another `
-      + 'distinct framing (close-up object, wide scene, top-down view, hands or back view, symbolic metaphor, macro texture). '
+      + `distinct ${pixel ? 'action' : 'framing (close-up object, wide scene, top-down view, hands or back view, symbolic metaphor, macro texture)'}. `
       + "Do not repeat the cover's composition."
     : '';
 
@@ -107,8 +122,8 @@ export function buildImagePrompt({
       summary ? `What the series covers (Korean, for understanding only): "${summary}"` : '',
       'Read the headline and content, decide the single most fitting visual concept yourself, ' +
         'and depict it as one striking, concrete scene or visual metaphor.',
-      COVER_HINTS[layout] ?? COVER_HINTS.classic,
-      STORY_LINE,
+      (layout === 'collage' && photoColor ? COVER_HINTS.collageColor : COVER_HINTS[layout]) ?? COVER_HINTS.classic,
+      storyLine,
       ...seriesLines,
       styleLine,
       ...COMMON_RULES,
@@ -125,7 +140,7 @@ export function buildImagePrompt({
       'Visualize the core idea as one striking, concrete scene that fills the whole frame.',
       `A short line of text will be overlaid in the ${zone} of the frame, so keep that area visually simple and uncluttered, and keep the main subject elsewhere.`,
       strong ? '' : SETTING_LINE,
-      STORY_LINE,
+      storyLine,
       ...seriesLines,
       styleLine,
       ...COMMON_RULES,
@@ -155,7 +170,7 @@ export function buildImagePrompt({
         : "that fits the series topic. Keep the series' art style, but make this slide's scene clearly different from the other slides."),
     shotLine,
     strong ? '' : SETTING_LINE,
-    STORY_LINE,
+    storyLine,
     'Wide landscape composition with the main subject near the center; keep important details away from the edges because the image will be cropped.',
     ...seriesLines,
     styleLine,

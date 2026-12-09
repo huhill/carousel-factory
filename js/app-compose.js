@@ -1,14 +1,14 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261209101026';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261209101026';
-import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261209101026';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261209101026';
-import { requestStructured } from './providers/openai-text.js?v=20261209101026';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261209101026';
-import { changed, notify } from './app-ui.js?v=20261209101026';
-import { toggleSettings } from './app-settings.js?v=20261209101026';
-import { updateActions } from './app-generate.js?v=20261209101026';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261209101847';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261209101847';
+import { buildComposeRequest, normalizeComposition, TONES } from './compose.js?v=20261209101847';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261209101847';
+import { requestStructured } from './providers/openai-text.js?v=20261209101847';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261209101847';
+import { changed, notify } from './app-ui.js?v=20261209101847';
+import { toggleSettings } from './app-settings.js?v=20261209101847';
+import { updateActions } from './app-generate.js?v=20261209101847';
 
 // ── 시작 ───────────────────────────────────────
 

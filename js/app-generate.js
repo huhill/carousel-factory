@@ -1,17 +1,18 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND, IMAGE_STYLES } from './config.js?v=20261209101026';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261209101026';
-import { getProvider } from './providers/index.js?v=20261209101026';
-import { buildImagePrompt, imageShapeFor, SHOTS } from './prompt.js?v=20261209101026';
-import { loadImage, plainText } from './render.js?v=20261209101026';
-import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261209101026';
-import { extractPalette } from './palette.js?v=20261209101026';
-import { $, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261209101026';
-import { hideNotice, notify } from './app-ui.js?v=20261209101026';
-import { toggleSettings } from './app-settings.js?v=20261209101026';
-import { scheduleRender } from './app-cards.js?v=20261209101026';
-import { downloadZip } from './app-export.js?v=20261209101026';
+import { BRAND, IMAGE_STYLES } from './config.js?v=20261209101847';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261209101847';
+import { getProvider } from './providers/index.js?v=20261209101847';
+import { markPixel } from './pixel.js?v=20261209101847';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261209101847';
+import { loadImage, plainText } from './render.js?v=20261209101847';
+import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261209101847';
+import { extractPalette } from './palette.js?v=20261209101847';
+import { $, brandColor, CENTER, currentModel, currentSize, hasContent, slides, state, toneBase, usesImage } from './app-state.js?v=20261209101847';
+import { hideNotice, notify } from './app-ui.js?v=20261209101847';
+import { toggleSettings } from './app-settings.js?v=20261209101847';
+import { scheduleRender } from './app-cards.js?v=20261209101847';
+import { downloadZip } from './app-export.js?v=20261209101847';
 
 // ── 이미지 생성 ─────────────────────────────────
 
@@ -48,8 +49,14 @@ export function sizeKeyFor(slide, willHaveBase = Boolean(toneBase())) {
 /** 기준이 아직 없을 때 먼저 만들어 기준으로 삼을 장: 썸네일, 없으면 첫 장 */
 const leadOf = (targets) => (toneBase() ? null : targets.find((t) => t.kind === 'cover') ?? targets[0] ?? null);
 
+const currentStyle = () => IMAGE_STYLES.find((st) => st.id === state.settings.imageStyle) ?? IMAGE_STYLES[0];
+/** 콜라주 썸네일 + 종이 콜라주 그림체: 썸네일 그림만 깔끔한 사진으로 만듦 */
+const isPlainCover = (slide) => Boolean(slide?.kind === 'cover' && slide.layout === 'collage' && currentStyle().plain);
+
 /** 이 장을 만들 때 톤 기준 이미지를 참고 이미지로 함께 보낼지 (직접 넣은 사진은 보내지 않음) */
 export function usesReference(slide, provider, base = toneBase()) {
+  // 썸네일만 그림체가 다를 때는 서로 따라 그리지 않게
+  if (isPlainCover(slide) || isPlainCover(base?.slide)) return false;
   return Boolean(base && base.kind === 'ai' && base.slot !== slide.slot && attachesReference() && provider?.supportsReference);
 }
 
@@ -202,13 +209,18 @@ export async function generateOne(provider, slide, width, height) {
   // 대표 색(컬러칩)은 '강'·'중'에서만 반영 ('약'은 그림체 프리셋만)
   const palette = baseImage && refStrength() !== 'weak' ? extractPalette(baseImage) : [];
   const withReference = usesReference(slide, provider, base);
+  const style = currentStyle();
+  const shots = style.pixel ? PIXEL_SHOTS : SHOTS;
   const prompt = buildImagePrompt({
     kind: slide.kind,
     layout: slide.layout,
     title: plainText(state.title),
     text: slide.kind === 'body' ? plainText(slot.text) : '',
     bodies: state.bodies.map((b) => plainText(b.text)),
-    style: (IMAGE_STYLES.find((st) => st.id === state.settings.imageStyle) ?? IMAGE_STYLES[0]).text,
+    style: (isPlainCover(slide) ? style.plain : style.text).replace('{accent}', brandColor('accent')),
+    pixel: Boolean(style.pixel),
+    mono: Boolean(style.mono),
+    photoColor: Boolean(slide.photoColor),
     palette,
     withReference,
     photo: base?.kind === 'photo' && baseImage && refStrength() !== 'weak' ? photoNote(baseImage) : null,
@@ -216,7 +228,7 @@ export async function generateOne(provider, slide, width, height) {
     strength: base?.kind === 'photo' && refStrength() === 'strong' ? 'medium' : refStrength(),
     textPos: slide.textPos ?? 'bottom',
     shot: slide.kind === 'body' && slide.layout === 'basic'
-      ? SHOTS[((slide.index - 2) + (slot.shotShift ?? 0)) % SHOTS.length]
+      ? shots[((slide.index - 2) + (slot.shotShift ?? 0)) % shots.length]
       : null,
   });
   const model = currentModel();
@@ -228,6 +240,7 @@ export async function generateOne(provider, slide, width, height) {
     });
     const { src, usage } = typeof result === 'string' ? { src: result, usage: null } : result;
     const image = await loadImage(src);
+    if (style.pixel) markPixel(image);
     // 처음 생성된 순서 (다시 생성해도 순서는 그대로)
     if (!slot.image || slot.source !== 'ai') slot.aiAt = Date.now();
     slot.image = image;
