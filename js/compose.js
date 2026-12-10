@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261210093227';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261210095136';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -220,8 +220,9 @@ export function normalizeLinks(data) {
 const REFINE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['relation', 'title', 'story', 'why', 'check', 'conflict'],
+  required: ['core', 'relation', 'title', 'story', 'why', 'check', 'conflict'],
   properties: {
+    core: { type: 'string', description: '원문이 결국 말하는 핵심 주장 한 문장. [원문의 핵심 주장]이 주어졌으면 그대로 옮긴다' },
     relation: { type: 'string', enum: ['same', 'belief', 'analogy'], description: 'same=같은 현상, belief=원문이 뒤집는 흔한 생각, analogy=다른 분야 비유' },
     title: { type: 'string', description: '후보 이름. 공백 포함 20자 이내' },
     story: { type: 'string', description: '카드에 쓸 요즘 이야기 2~4문장. 사용자가 적은 사실을 바탕으로, 해요체' },
@@ -237,6 +238,7 @@ export function buildRefineRequest({ source, hint, core }) {
     '카드는 이 이야기로 시작해 원문으로 들어갔다가 다시 돌아와 원문의 핵심으로 맺는다.',
     '',
     '[다듬는 법]',
+    '- core: [원문의 핵심 주장]이 주어졌으면 그대로 옮긴다. 정해지지 않았으면 원문이 결국 말하는 핵심 주장을 한 문장으로 먼저 정한다. 사실 요약이 아니라 독자에게 주는 의미이고(예: 세균을 마신 의사 → "모두가 믿던 상식도 직접 확인하면 뒤집힐 수 있다"), 원문에 반전이 있으면 반전 뒤의 결론이다. 아래 판단은 모두 이 core 를 기준으로 한다.',
     '- 사용자가 고른 소재(장면·사건·책·인물)와 방향을 바꾸지 않는다. 다른 소재로 바꾸거나 새 소재를 더하지 않는다.',
     '- 사용자가 적은 사실은 그대로 살린다. 사용자가 적지 않은 사실(연도·수치·책 내용·인물의 말)은 널리 확인된 것만 쓰고, 쓴 것은 모두 check 에 적는다. 기억이 흐리면 쓰지 않는다.',
     '- 사용자가 관계를 적었으면("같은 현상", "뒤집기", "비유" 등) 그 관계를 relation 으로 한다. 적지 않았으면 원문의 핵심 주장을 가장 잘 받치는 관계를 고른다. '
@@ -252,6 +254,7 @@ export function buildRefineRequest({ source, hint, core }) {
 
 export function normalizeRefined(data, hint) {
   return {
+    core: (data?.core ?? '').trim(),
     relation: LINK_RELATIONS[data?.relation] ? data.relation : 'same',
     title: (data?.title ?? '').trim() || '직접 고른 이야기',
     story: (data?.story ?? '').trim(),

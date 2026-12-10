@@ -1,16 +1,16 @@
 // 자동 제작 화면: 원문 여러 개 → 세트마다 글은 바로, 그림은 배치(반값)로 맡기고, 완성되면 보관함에 넣습니다.
 
-import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261210093227';
-import { TONES } from './compose.js?v=20261210093227';
-import { formatKrw } from './pricing.js?v=20261210093227';
-import { cancelBatch } from './providers/openai-batch.js?v=20261210093227';
-import { $, draftData, state, store } from './app-state.js?v=20261210093227';
-import { notify } from './app-ui.js?v=20261210093227';
-import { toggleSettings } from './app-settings.js?v=20261210093227';
-import { updateActions } from './app-generate.js?v=20261210093227';
-import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261210093227';
-import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261210093227';
-import { cleanLinks, fetchLinks, pickedModern, renderPicker } from './modern-picker.js?v=20261210093227';
+import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261210095136';
+import { TONES } from './compose.js?v=20261210095136';
+import { formatKrw } from './pricing.js?v=20261210095136';
+import { cancelBatch } from './providers/openai-batch.js?v=20261210095136';
+import { $, draftData, state, store } from './app-state.js?v=20261210095136';
+import { notify } from './app-ui.js?v=20261210095136';
+import { toggleSettings } from './app-settings.js?v=20261210095136';
+import { updateActions } from './app-generate.js?v=20261210095136';
+import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261210095136';
+import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261210095136';
+import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261210095136';
 
 const MAX_SOURCES = 10;
 const MIN_LENGTH = 30;
@@ -85,42 +85,24 @@ function renderSources() {
     const area = row.querySelector('textarea');
     area.value = src.text;
     const box = row.querySelector('.auto-modern-box');
-    let find = null;
-    // 요즘 이야기: 체크하면 후보 찾기 버튼, 찾은 뒤에는 고르기 화면
+    // 요즘 이야기: 체크하면 고르기 화면(AI 후보 찾기 · 직접 입력)
     const renderModern = () => {
       box.hidden = !src.modern;
       if (!src.modern) return box.replaceChildren();
-      find = document.createElement('button');
-      find.type = 'button';
-      find.className = 'ghost';
-      find.textContent = src.links ? '요즘 이야기 다시 찾기 (약 5원)' : '요즘 이야기 찾기 (약 5원)';
-      find.disabled = !isReady(src);
+      src.links ??= emptyLinks();
       const host = document.createElement('div');
       host.className = 'modern-links';
-      host.hidden = true;
-      find.addEventListener('click', async () => {
-        if (needsKey()) return;
-        find.disabled = true;
-        find.textContent = '요즘 이야기 찾는 중…';
-        try {
-          src.links = await fetchLinks(state.apiKey, src.text.trim());
-          saveSources();
-          updateActions(); // 누적 비용 표시
-        } catch (e) {
-          notify(`요즘 이야기를 찾지 못했습니다: ${e?.message || e}`, 'error');
-        }
-        renderModern();
+      box.replaceChildren(host);
+      renderPicker(host, src.links, {
+        name: `autoLink${i}`, source: () => src.text, apiKey: () => state.apiKey,
+        notReady: () => (isReady(src) ? '' : '원문을 먼저 충분히 적어 주세요.'),
+        onChange: saveSources, onSpend: updateActions, // 누적 비용 표시
       });
-      box.replaceChildren(find, host);
-      if (src.links) {
-        renderPicker(host, src.links, { name: `autoLink${i}`, source: () => src.text, apiKey: () => state.apiKey, onChange: () => { saveSources(); updateActions(); } });
-      }
     };
     renderModern();
     area.addEventListener('input', () => {
       src.text = area.value;
-      if (src.links) { src.links = null; renderModern(); } // 원문이 바뀌면 후보도 다시
-      else if (find) find.disabled = !isReady(src);
+      if (hasChoice(src.links)) { src.links = emptyLinks(src.links.hint); renderModern(); } // 원문이 바뀌면 후보도 다시 (적어 둔 방향은 남김)
       saveSources();
       renderCost();
     });
@@ -182,8 +164,8 @@ function needsKey() {
 async function start() {
   if (needsKey()) return;
   const list = ready();
-  const unpicked = list.filter((s) => s.modern && !s.links).length;
-  if (unpicked) return notify(`요즘 이야기로 시작하는 원문 ${unpicked}개는 '요즘 이야기 찾기'로 먼저 골라 주세요. 요즘 이야기 없이 만들려면 체크를 풀어 주세요.`, 'error');
+  const unpicked = list.filter((s) => s.modern && !hasChoice(s.links)).length;
+  if (unpicked) return notify(`요즘 이야기로 시작하는 원문 ${unpicked}개는 'AI 후보 찾기'나 '직접 입력'으로 먼저 골라 주세요. 요즘 이야기 없이 만들려면 체크를 풀어 주세요.`, 'error');
   if (!list.length || !confirm(`${$('autoCost').textContent}\n\n글이 완성되면 확인 없이 바로 그림을 맡깁니다. 시작할까요?`)) return;
   const now = Date.now();
   const added = list.map((src, i) => {

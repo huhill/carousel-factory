@@ -1,15 +1,15 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261210093227';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261210093227';
-import { buildComposeRequest, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261210093227';
-import { fetchLinks, pickedModern, renderPicker } from './modern-picker.js?v=20261210093227';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261210093227';
-import { requestStructured } from './providers/openai-text.js?v=20261210093227';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261210093227';
-import { changed, notify } from './app-ui.js?v=20261210093227';
-import { toggleSettings } from './app-settings.js?v=20261210093227';
-import { updateActions } from './app-generate.js?v=20261210093227';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261210095136';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261210095136';
+import { buildComposeRequest, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261210095136';
+import { emptyLinks, fetchLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261210095136';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261210095136';
+import { requestStructured } from './providers/openai-text.js?v=20261210095136';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261210095136';
+import { changed, notify } from './app-ui.js?v=20261210095136';
+import { toggleSettings } from './app-settings.js?v=20261210095136';
+import { updateActions } from './app-generate.js?v=20261210095136';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -26,11 +26,13 @@ export function initCompose() {
   $('composeEffort').addEventListener('change', () => { state.settings.composeEffort = $('composeEffort').value; saveDraft(); });
   const source = $('composeSource');
   const updateLength = () => { $('composeLength').textContent = `${[...source.value].length.toLocaleString('ko-KR')}자`; };
-  source.addEventListener('input', () => { updateLength(); resetLinks(); });
+  // 원문이 바뀌면 찾은 후보는 다시 (적어 둔 직접 입력 방향은 남김)
+  source.addEventListener('input', () => { updateLength(); if (hasChoice(links)) resetLinks(); });
   $('composeModern').addEventListener('change', resetLinks);
   $('composeOpen').addEventListener('click', () => {
     $('composeError').hidden = true;
     updateLength();
+    if ($('composeModern').checked && !links) resetLinks();
     dialog.showModal();
     source.focus();
   });
@@ -54,18 +56,18 @@ export async function runCompose() {
 
   const btn = $('composeRun');
   // 요즘 이야기로 시작: 후보를 먼저 받아 보여주고, 고른 뒤 다시 누르면 구성
-  if ($('composeModern').checked && !links) {
+  if ($('composeModern').checked && !hasChoice(links)) {
     btn.disabled = true;
     btn.textContent = '요즘 이야기 찾는 중…';
     try {
-      links = await fetchLinks(state.apiKey, source);
+      links = await fetchLinks(state.apiKey, source, links);
       renderLinks();
       updateActions();
     } catch (e) {
       showError(e?.message || String(e));
     } finally {
       btn.disabled = false;
-      btn.textContent = links ? '고른 이야기로 카드 만들기' : '카드 만들기';
+      runLabel();
     }
     return;
   }
@@ -108,7 +110,7 @@ export async function runCompose() {
     showError(e?.message || String(e));
   } finally {
     btn.disabled = false;
-    btn.textContent = links ? '고른 이야기로 카드 만들기' : '카드 만들기';
+    runLabel();
   }
 }
 
@@ -116,15 +118,25 @@ export async function runCompose() {
 
 let links = null; // 고르기 상태 (modern-picker)
 
+/** 체크하면 빈 고르기 화면(AI 후보 찾기 · 직접 입력), 풀면 숨김 */
 function resetLinks() {
-  links = null;
-  $('composeLinks').hidden = true;
-  $('composeLinks').replaceChildren();
-  $('composeRun').textContent = '카드 만들기';
+  const on = $('composeModern').checked;
+  links = on ? emptyLinks(links?.hint ?? '') : null;
+  if (on) renderLinks();
+  else { $('composeLinks').hidden = true; $('composeLinks').replaceChildren(); }
+  runLabel();
+}
+
+function runLabel() {
+  $('composeRun').textContent = !links ? '카드 만들기' : hasChoice(links) ? '고른 이야기로 카드 만들기' : 'AI 후보 찾기 (약 5원)';
 }
 
 function renderLinks() {
-  renderPicker($('composeLinks'), links, { name: 'composeLink', source: () => $('composeSource').value, apiKey: () => state.apiKey });
+  renderPicker($('composeLinks'), links, {
+    name: 'composeLink', source: () => $('composeSource').value, apiKey: () => state.apiKey,
+    notReady: () => ([...$('composeSource').value.trim()].length < 30 ? '원문을 30자 이상 먼저 붙여넣어 주세요.' : ''),
+    onChange: runLabel, onSpend: updateActions,
+  });
 }
 
 /** AI 가 준 글을 원문과 대조해 장마다 확인할 곳을 찾음 (화면은 바꾸지 않음) */
