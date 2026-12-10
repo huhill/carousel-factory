@@ -1,9 +1,9 @@
 // 요즘 이야기 후보: AI 후보 받기 · 직접 적은 방향 다듬기 · 고르기 화면 ('원문으로 구성'과 자동 제작이 함께 씀)
 
-import { TEXT_MODEL } from './config.js?v=20261210092312';
-import { addSpend } from './pricing.js?v=20261210092312';
-import { buildLinkRequest, buildRefineRequest, LINK_RELATIONS, normalizeLinks, normalizeRefined } from './compose.js?v=20261210092312';
-import { requestStructured } from './providers/openai-text.js?v=20261210092312';
+import { TEXT_MODEL } from './config.js?v=20261210093227';
+import { addSpend } from './pricing.js?v=20261210093227';
+import { buildLinkRequest, buildRefineRequest, LINK_RELATIONS, normalizeLinks, normalizeRefined } from './compose.js?v=20261210093227';
+import { requestStructured } from './providers/openai-text.js?v=20261210093227';
 
 const HINT_PLACEHOLDER = '[무엇] 시작할 장면·사건·책과 저자\n[사실] 확실히 아는 것만 (애매한 연도·수치는 빼기)\n[연결] 같은 현상 / 흔한 생각 뒤집기 / 비유 · 어떻게 맺을지';
 

@@ -8,9 +8,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261210092312">
+  <link rel="stylesheet" href="css/style.css?v=20261210093227">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
-  <script type="module" src="js/app.js?v=20261210092312"></script>
+  <script type="module" src="js/app.js?v=20261210093227"></script>
 </head>
 <body>
   <header class="topbar">
@@ -33,6 +33,15 @@
         <div class="tone-panel" id="tonePanel" role="group" aria-label="이미지 톤 설정" hidden>
           <strong>그림체</strong>
           <div class="tone-styles" id="imageStyle"></div>
+          <div class="tone-spot" id="spotRow" hidden>
+            <strong>하프톤 포인트 색</strong>
+            <div class="tone-spot-opts">
+              <label><input type="radio" name="spotMode" value="follow"><span>카드 포인트 색 따라가기</span></label>
+              <label><input type="radio" name="spotMode" value="custom"><span>직접 고르기</span></label>
+              <input type="color" id="spotColor" aria-label="하프톤 포인트 색">
+            </div>
+            <small class="hint">그림 속 한 곳에만 칠해지는 색이에요. 카드 글자·띠 색은 그대로예요. 비슷한 색으로 그려져요.</small>
+          </div>
           <strong>톤 기준 이미지 참고 강도</strong>
           <div class="tone-strength" id="refStrength"></div>
           <small class="hint" id="refNote"></small>
@@ -177,8 +186,7 @@
     </section>
   </main>
   <footer class="site-footer">
-    <!-- 잠시 숨김: 다시 보이려면 hidden 만 지우기 -->
-    <span hidden>© 2026 IL HUH. All rights reserved.</span>
+    <span>© 2026 IL HUH. All rights reserved.</span>
     <span><a id="contactMail" data-u="factorymanager.carousel" data-d="gmail.com">factorymanager.carousel [at] gmail.com</a></span>
   </footer>
 

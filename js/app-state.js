@@ -1,6 +1,6 @@
 // 상태 · 저장 · 장 목록 · 색/톤 계산 (다른 모듈이 공통으로 쓰는 값)
 
-import { isPixel } from './pixel.js?v=20261210092312';
+import { isPixel } from './pixel.js?v=20261210093227';
 import {
   BRAND,
   DEFAULT_BODY_COUNT,
@@ -9,10 +9,10 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261210092312';
-import { contrastText } from './render.js?v=20261210092312';
-import { readIssues } from './fact-check.js?v=20261210092312';
-import { fontById } from './fonts.js?v=20261210092312';
+} from './config.js?v=20261210093227';
+import { contrastText } from './render.js?v=20261210093227';
+import { readIssues } from './fact-check.js?v=20261210093227';
+import { fontById } from './fonts.js?v=20261210093227';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -104,6 +104,7 @@ export function loadDraft() {
     const savedColors = state.settings.colors ?? {};
     state.settings.colors = Object.fromEntries(Object.entries(savedColors)
       .filter(([k, v]) => k in BRAND.colors && /^#[0-9a-f]{6}$/i.test(v)));
+    if (!/^#[0-9a-f]{6}$/i.test(state.settings.spotColor ?? '')) state.settings.spotColor = '';
     const savedAlign = state.settings.align ?? {};
     state.settings.align = Object.fromEntries(Object.entries(DEFAULT_ALIGN)
       .map(([k, v]) => [k, ALIGNS.includes(savedAlign[k]) ? savedAlign[k] : v]));
@@ -242,6 +243,10 @@ export function effectiveColors(custom = state.settings.colors) {
 }
 
 export const brandColor = (key) => effectiveColors()[key];
+
+/** 그림 프롬프트의 {accent}: 하프톤 포인트 색을 따로 골랐으면 그 색, 아니면 카드의 포인트 색 */
+export const spotColor = (settings = state.settings) => (/^#[0-9a-f]{6}$/i.test(settings.spotColor ?? '')
+  ? settings.spotColor : effectiveColors(settings.colors).accent);
 
 export function currentFonts() {
   return { title: fontById(state.settings.titleFont), body: fontById(state.settings.bodyFont) };

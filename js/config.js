@@ -178,6 +178,7 @@ export const IMAGE_DEFAULTS = {
   coverReference: true,   // (이전 설정 호환용) refStrength 가 'weak' 이면 false 와 같음
   refStrength: 'medium',  // 톤 기준 이미지 참고 강도: strong(최대한 똑같이) / medium(그림체·색감만, 장면은 다르게) / weak(첨부 없이 색감만)
   concurrency: 3,         // 동시 생성 수
+  spotColor: '',          // 흑백 하프톤의 포인트 색. 빈 값이면 카드 설정의 '포인트' 색을 따름
 };
 
 // 모델 목록 (입력 칸에서 직접 다른 모델명을 입력할 수도 있음)

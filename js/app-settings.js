@@ -1,15 +1,15 @@
 // 설정 서랍: API 키 · 모델/품질 · 사이즈 · 폰트 · 정렬 · 브랜드 컬러
 
-import { BRAND, FONTS, MODEL_OPTIONS, SIZE_LIMIT, SIZE_PRESETS, IMAGE_STYLES, EXPORT_FORMATS } from './config.js?v=20261210092312';
-import { qualityOptionsFor } from './pricing.js?v=20261210092312';
-import { contrastText } from './render.js?v=20261210092312';
-import { fontById, fontStack } from './fonts.js?v=20261210092312';
-import { $, API_KEY_KEY, brandColor, clampSize, currentModel, isAutoColor, state, store } from './app-state.js?v=20261210092312';
-import { changed } from './app-ui.js?v=20261210092312';
-import { scheduleRender } from './app-cards.js?v=20261210092312';
-import { generate, pendingSlides, renderToneStrip } from './app-generate.js?v=20261210092312';
-import { downloadZip } from './app-export.js?v=20261210092312';
-import { initCaption, initCompose } from './app-compose.js?v=20261210092312';
+import { BRAND, FONTS, MODEL_OPTIONS, SIZE_LIMIT, SIZE_PRESETS, IMAGE_STYLES, EXPORT_FORMATS } from './config.js?v=20261210093227';
+import { qualityOptionsFor } from './pricing.js?v=20261210093227';
+import { contrastText } from './render.js?v=20261210093227';
+import { fontById, fontStack } from './fonts.js?v=20261210093227';
+import { $, API_KEY_KEY, brandColor, clampSize, currentModel, isAutoColor, spotColor, state, store } from './app-state.js?v=20261210093227';
+import { changed } from './app-ui.js?v=20261210093227';
+import { scheduleRender } from './app-cards.js?v=20261210093227';
+import { generate, pendingSlides, renderToneStrip } from './app-generate.js?v=20261210093227';
+import { downloadZip } from './app-export.js?v=20261210093227';
+import { initCaption, initCompose } from './app-compose.js?v=20261210093227';
 
 // ── 이미지 톤 메뉴 (이미지 생성 버튼 옆) ──
 
@@ -40,10 +40,22 @@ function initToneMenu() {
     $('imageStyle').querySelector(`[value="${style.id}"]`).checked = true;
     $('refStrength').querySelector(`[value="${strength.id}"]`).checked = true;
     $('toneName').textContent = `톤: ${style.label}`;
+    // 흑백 하프톤(mono)일 때만 포인트 색 고르기를 보임. 고른 값은 다른 그림체로 바꿔도 기억
+    $('spotRow').hidden = !style.mono;
+    const custom = Boolean(state.settings.spotColor);
+    $('spotRow').querySelector(`[value="${custom ? 'custom' : 'follow'}"]`).checked = true;
+    $('spotColor').value = spotColor();
+    $('spotColor').disabled = !custom;
     $('refNote').textContent = strength.note;
   };
   sync();
   $('imageStyle').addEventListener('change', (e) => { state.settings.imageStyle = e.target.value; sync(); changed(); });
+  $('spotRow').addEventListener('change', (e) => {
+    if (e.target.name === 'spotMode') state.settings.spotColor = e.target.value === 'custom' ? $('spotColor').value : '';
+    sync();
+    changed();
+  });
+  $('spotColor').addEventListener('input', (e) => { state.settings.spotColor = e.target.value; changed(); });
   $('refStrength').addEventListener('change', (e) => {
     state.settings.refStrength = e.target.value;
     state.settings.coverReference = e.target.value !== 'weak';
