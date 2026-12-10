@@ -1,15 +1,15 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261210091323';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261210091323';
-import { buildComposeRequest, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261210091323';
-import { fetchLinks, pickedModern, renderPicker } from './modern-picker.js?v=20261210091323';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261210091323';
-import { requestStructured } from './providers/openai-text.js?v=20261210091323';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261210091323';
-import { changed, notify } from './app-ui.js?v=20261210091323';
-import { toggleSettings } from './app-settings.js?v=20261210091323';
-import { updateActions } from './app-generate.js?v=20261210091323';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261210092312';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261210092312';
+import { buildComposeRequest, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261210092312';
+import { fetchLinks, pickedModern, renderPicker } from './modern-picker.js?v=20261210092312';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261210092312';
+import { requestStructured } from './providers/openai-text.js?v=20261210092312';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261210092312';
+import { changed, notify } from './app-ui.js?v=20261210092312';
+import { toggleSettings } from './app-settings.js?v=20261210092312';
+import { updateActions } from './app-generate.js?v=20261210092312';
 
 // ── 시작 ───────────────────────────────────────
 
