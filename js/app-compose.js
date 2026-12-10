@@ -1,14 +1,15 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261210085238';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261210085238';
-import { buildComposeRequest, buildLinkRequest, LINK_RELATIONS, modernBlock, normalizeComposition, normalizeLinks, TONES } from './compose.js?v=20261210085238';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261210085238';
-import { requestStructured } from './providers/openai-text.js?v=20261210085238';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261210085238';
-import { changed, notify } from './app-ui.js?v=20261210085238';
-import { toggleSettings } from './app-settings.js?v=20261210085238';
-import { updateActions } from './app-generate.js?v=20261210085238';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261210091323';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261210091323';
+import { buildComposeRequest, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261210091323';
+import { fetchLinks, pickedModern, renderPicker } from './modern-picker.js?v=20261210091323';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261210091323';
+import { requestStructured } from './providers/openai-text.js?v=20261210091323';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261210091323';
+import { changed, notify } from './app-ui.js?v=20261210091323';
+import { toggleSettings } from './app-settings.js?v=20261210091323';
+import { updateActions } from './app-generate.js?v=20261210091323';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -57,9 +58,7 @@ export async function runCompose() {
     btn.disabled = true;
     btn.textContent = '요즘 이야기 찾는 중…';
     try {
-      const { data, usage } = await requestStructured({ apiKey: state.apiKey, model: TEXT_MODEL.id, reasoning: 'low', ...buildLinkRequest({ source }) });
-      if (usage) addSpend(((usage.input_tokens ?? 0) * TEXT_MODEL.price.input + (usage.output_tokens ?? 0) * TEXT_MODEL.price.output) / 1e6);
-      links = normalizeLinks(data);
+      links = await fetchLinks(state.apiKey, source);
       renderLinks();
       updateActions();
     } catch (e) {
@@ -70,7 +69,7 @@ export async function runCompose() {
     }
     return;
   }
-  const modern = links ? pickedLink() : null;
+  const modern = pickedModern(links);
 
   const count = $('composeCount').value;
   const request = buildComposeRequest({
@@ -115,51 +114,17 @@ export async function runCompose() {
 
 // ── 요즘 이야기 후보 ──────────────────────────
 
-let links = null; // { none, links: [{ title, story, why, check }] }
+let links = null; // 고르기 상태 (modern-picker)
 
 function resetLinks() {
   links = null;
   $('composeLinks').hidden = true;
-  $('composeLinkList').replaceChildren();
+  $('composeLinks').replaceChildren();
   $('composeRun').textContent = '카드 만들기';
 }
 
 function renderLinks() {
-  const list = $('composeLinkList');
-  const item = (value, checked, build) => {
-    const label = document.createElement('label');
-    label.className = 'modern-link';
-    label.innerHTML = `<input type="radio" name="composeLink" value="${value}"${checked ? ' checked' : ''}><div></div>`;
-    build(label.querySelector('div'));
-    return label;
-  };
-  const rows = links.links.map((l, i) => item(i, i === 0, (box) => {
-    box.innerHTML = '<b><span class="modern-rel"></span></b><textarea rows="3"></textarea><small class="hint"></small><small class="modern-check"></small>';
-    box.querySelector('b').prepend(l.title);
-    box.querySelector('.modern-rel').textContent = LINK_RELATIONS[l.relation];
-    const area = box.querySelector('textarea');
-    area.value = l.story;
-    area.setAttribute('aria-label', `${l.title} 내용`);
-    area.addEventListener('focus', () => { box.parentElement.querySelector('input').checked = true; });
-    box.querySelector('.hint').textContent = l.why;
-    box.querySelector('.modern-check').textContent = l.check ? `확인 필요: ${l.check}` : '';
-  }));
-  const none = item('none', links.none, (box) => {
-    const why = '핵심 주장에 맞게 이어지는 요즘 이야기를 찾지 못했어요.';
-    box.innerHTML = `<b>요즘 이야기 없이 만들기</b>${links.none ? `<small class="hint">${why}</small>` : ''}`;
-  });
-  list.replaceChildren(...rows, none);
-  $('composeCore').textContent = links.core ? `원문의 핵심: ${links.core}` : '';
-  $('composeHeavy').hidden = !(links.heavy && !links.none);
-  $('composeLinks').hidden = false;
-}
-
-/** 고른 요즘 이야기 { story, relation, core } (없이 만들기면 null) */
-function pickedLink() {
-  const picked = document.querySelector('input[name="composeLink"]:checked');
-  if (!picked || picked.value === 'none') return null;
-  const story = picked.closest('.modern-link').querySelector('textarea').value.trim();
-  return story ? { story, relation: links.links[Number(picked.value)].relation, core: links.core } : null;
+  renderPicker($('composeLinks'), links, { name: 'composeLink', source: () => $('composeSource').value, apiKey: () => state.apiKey });
 }
 
 /** AI 가 준 글을 원문과 대조해 장마다 확인할 곳을 찾음 (화면은 바꾸지 않음) */

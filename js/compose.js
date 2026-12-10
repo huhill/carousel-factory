@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261210085238';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261210091323';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -216,6 +216,52 @@ export function normalizeLinks(data) {
   return { core: (data?.core ?? '').trim(), heavy: Boolean(data?.heavy), none: Boolean(data?.none) || !links.length, links };
 }
 
+// 사용자가 직접 적은 연결 방향 → 후보 하나로 다듬기
+const REFINE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['relation', 'title', 'story', 'why', 'check', 'conflict'],
+  properties: {
+    relation: { type: 'string', enum: ['same', 'belief', 'analogy'], description: 'same=같은 현상, belief=원문이 뒤집는 흔한 생각, analogy=다른 분야 비유' },
+    title: { type: 'string', description: '후보 이름. 공백 포함 20자 이내' },
+    story: { type: 'string', description: '카드에 쓸 요즘 이야기 2~4문장. 사용자가 적은 사실을 바탕으로, 해요체' },
+    why: { type: 'string', description: '이 이야기가 원문의 핵심 주장을 어떻게 받치는지 한 문장' },
+    check: { type: 'string', description: '사용자가 적지 않았는데 너의 기억으로 채운 사실(연도·수치·이름·책 내용 등)과 확인할 점. 없으면 빈 문자열' },
+    conflict: { type: 'string', description: '사용자가 원한 연결이 원문의 핵심 주장과 부딪치면 어떻게 부딪치는지와 권하는 방향 한 문장. 없으면 빈 문자열' },
+  },
+};
+
+export function buildRefineRequest({ source, hint, core }) {
+  const instructions = [
+    '너는 한국어 인스타그램 지식 카드뉴스 에디터다. 사용자가 원문과 이어 붙이고 싶은 "요즘 이야기"의 방향을 직접 적었다. 이것을 카드 첫 장에 쓸 후보 하나로 다듬는다.',
+    '카드는 이 이야기로 시작해 원문으로 들어갔다가 다시 돌아와 원문의 핵심으로 맺는다.',
+    '',
+    '[다듬는 법]',
+    '- 사용자가 고른 소재(장면·사건·책·인물)와 방향을 바꾸지 않는다. 다른 소재로 바꾸거나 새 소재를 더하지 않는다.',
+    '- 사용자가 적은 사실은 그대로 살린다. 사용자가 적지 않은 사실(연도·수치·책 내용·인물의 말)은 널리 확인된 것만 쓰고, 쓴 것은 모두 check 에 적는다. 기억이 흐리면 쓰지 않는다.',
+    '- 사용자가 관계를 적었으면("같은 현상", "뒤집기", "비유" 등) 그 관계를 relation 으로 한다. 적지 않았으면 원문의 핵심 주장을 가장 잘 받치는 관계를 고른다. '
+      + '원문이 흔한 생각을 뒤집는 이야기인데 사용자의 소재가 그 흔한 생각을 보여 주는 장면이면 belief 다(예: 모두 방관했다는 이야기가 과장됐다는 원문 + 단톡방에서 아무도 답하지 않는 장면 → belief).',
+    '- 사용자가 고른 관계로 쓰면 결론이 원문의 핵심과 부딪칠 때(예: 원문은 "사람들은 생각보다 자주 나선다"인데 단톡방 침묵을 같은 현상으로 쓰면 "사람이 많으면 안 나선다"가 결론처럼 보인다) conflict 에 그 점과 권하는 관계를 적는다. relation 은 사용자의 뜻을 따른다.',
+    '- story 는 2~4문장, 첫 문장은 카드 첫 장을 열 수 있는 장면이나 사건으로 쓴다. 책·저자라면 "OO의 책 『…』에는 이런 이야기가 나와요"처럼 독자가 바로 알아듣게 연다. story 에 원문과 다른 결론이나 조언을 넣지 않는다.',
+    '- belief 면 story 에 원문이 뒤집는 구체적인 주장을 담는다.',
+    '- 쉬운 말, 해요체.',
+  ].join('\n');
+  const input = `[원문]\n${source.trim()}\n\n[원문의 핵심 주장]\n${(core || '(정해지지 않음. 원문에서 직접 판단)').trim()}\n\n[사용자가 적은 요즘 이야기 방향]\n${hint.trim()}`;
+  return { instructions, input, schemaName: 'modern_refine', schema: REFINE_SCHEMA };
+}
+
+export function normalizeRefined(data, hint) {
+  return {
+    relation: LINK_RELATIONS[data?.relation] ? data.relation : 'same',
+    title: (data?.title ?? '').trim() || '직접 고른 이야기',
+    story: (data?.story ?? '').trim(),
+    why: (data?.why ?? '').trim(),
+    check: (data?.check ?? '').trim(),
+    conflict: (data?.conflict ?? '').trim(),
+    direction: hint.trim(),
+  };
+}
+
 const RELATION_GUIDE = {
   source: '원문에 이미 나온 요즘 사례다. 이 사례로 열고 닫는다. 다른 요즘 사례를 더하지 않는다.',
   same: '원문과 같은 현상이 오늘 일어나는 일이다. 첫 장에서 이 장면을 보여 주고, 원문으로 그 현상의 뿌리를 보여 준 뒤, 마지막 장에서 다시 이 장면으로 돌아온다.',
@@ -227,7 +273,7 @@ const RELATION_GUIDE = {
 
 /** 고른 요즘 이야기를 원문 뒤에 붙일 자료 (사실 대조에도 같이 씀) */
 export function modernBlock(modern) {
-  if (!modern || typeof modern === 'string') return '';
+  if (!modern?.story) return '';
   return `\n\n[연결할 요즘 이야기 · 사용자가 확인한 자료]\n${modern.story.trim()}`;
 }
 
@@ -237,6 +283,7 @@ const MODERN_RULES = (modern) => [
   modern === 'source'
     ? '- 원문 안에 오늘날의 일(요즘 기술·사회·일상에서 같은 원리가 나타나는 일)이 있으면 그것으로 시작하는 구성으로 쓴다. 원문에 그런 내용이 없으면 이 절을 무시하고 평소대로 쓴다.'
     : '- 입력의 "[연결할 요즘 이야기]"는 사용자가 확인한 자료다. 원문과 마찬가지로 근거로 쓰고, evidence 에도 이 자료의 구절을 복사할 수 있다. 이 자료에 없는 요즘 사실은 덧붙이지 않는다.',
+  ...(modern?.direction ? [`- 사용자가 직접 정한 연결 방향: ${modern.direction}`, '  이 방향(어떤 소재로 열고 어떻게 잇고 맺을지)을 따른다. 단 결론은 원문의 핵심 주장으로 맺고, 방향에 적힌 사실이라도 "[연결할 요즘 이야기]"에 없는 것은 쓰지 않는다.'] : []),
   ...(modern !== 'source' && modern?.core ? [`- 원문의 핵심 주장: ${modern.core}`, '  takeaway 는 반드시 이 핵심 주장을 요즘 독자에게 닿게 다듬은 것이다. 요즘 이야기에만 있는 결론·조언은 takeaway·마지막 장·CTA 가 될 수 없다.'] : []),
   ...(modern !== 'source' ? [`- 요즘 이야기와 원문의 관계: ${LINK_RELATIONS[modern.relation] ?? LINK_RELATIONS.same}. ${RELATION_GUIDE[modern.relation] ?? RELATION_GUIDE.same}`] : []),
   '- 순서: 본문 첫 장은 요즘 장면으로 연다. 둘째 장부터 원문 이야기로 들어간다("이 일은 100여 년 전 베를린의 말 한 마리에서 이름을 땄어요"처럼 이어 준다). '
