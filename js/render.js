@@ -1,11 +1,11 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261211110636';
-import { fontStack } from './fonts.js?v=20261211110636';
-import { isPixel } from './pixel.js?v=20261211110636';
-import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261211110636';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261211110636';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261214084858';
+import { fontStack } from './fonts.js?v=20261214084858';
+import { isPixel } from './pixel.js?v=20261214084858';
+import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261214084858';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261214084858';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -43,6 +43,11 @@ export function renderSlide(canvas, slide, opts) {
   markTexts = [];
   creditMark = slide.creditMark !== false;
   beforeText = typeof opts.beforeText === 'function' ? opts.beforeText : null;
+  lineFx = typeof opts.lineFx === 'function' ? opts.lineFx : null;
+  countFx = typeof opts.countFx === 'function' ? opts.countFx : null;
+  photoFx = opts.photoFx ?? null;
+  lineIndex = 0;
+  lineTexts = [];
   C = { ...BRAND.colors, ...(opts.colors ?? {}) };
   align = { title: 'left', body: 'left', cta: 'center', credit: 'left', ...(opts.align ?? {}) };
   const result = drawSlide(canvas, slide, opts);
@@ -50,7 +55,42 @@ export function renderSlide(canvas, slide, opts) {
   // imageFrame: 이미지가 그려진 영역 (끌어서 위치 맞추기용)
   // textBoxes : 글자가 그려진 영역과 글꼴 정보 (카드 위에서 바로 수정하기용)
   // markCount: 형광펜 덩어리 수 (릴스에서 칠하는 애니메이션 시간 계산용)
-  return { ...result, imageFrame, textBoxes, markCount, markTexts };
+  // lineTexts: 그려진 순서대로 줄마다의 글자 (릴스에서 줄이 나타나는 시점을 음성과 맞출 때 씀)
+  return { ...result, imageFrame, textBoxes, markCount, markTexts, lineTexts };
+}
+
+// ── 릴스 모션 (평소 카드 그리기에는 영향 없음: 옵션을 넘길 때만 동작) ──
+/** 줄 나타나기: k번째 줄의 진행도(0~1)를 주는 함수. 0이면 안 보이고 1이면 제자리 */
+let lineFx = null;
+/** 숫자 올라가기: k번째 줄 안 숫자의 진행도(0~1)를 주는 함수 */
+let countFx = null;
+/** 사진 천천히 움직이기: { zoom: 추가 확대 배율, dx, dy: 초점 이동(-0.5~0.5) } */
+let photoFx = null;
+let lineIndex = 0;
+let lineTexts = [];
+const easeOutCubic = (p) => 1 - (1 - p) ** 3;
+
+/**
+ * 숫자 올라가기: 글 속 숫자를 진행도 q(0~1)만큼만 센 값으로 바꿈.
+ * 연도·날짜·순서(1846년, 3월, 17장, 둘째 판의 37번째 수 등)는 세지 않음.
+ */
+const DATE_UNIT = /^\s*(년|년대|월|일|시|분|초|세기|번째|번|차|회|위|장|쪽|호|대|학년|기)/;
+export function countText(text, q) {
+  return text.replace(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g, (num, at, all) => {
+    const rest = all.slice(at + num.length);
+    const plain = num.replace(/,/g, '');
+    if (DATE_UNIT.test(rest)) return num;
+    if (/^\d{4}$/.test(plain) && +plain >= 1000 && +plain <= 2999 && !/^\s*(%|명|원|개|마리|배|달러|길더|센트|건|곳|만|억)/.test(rest)) return num;
+    const target = Number(plain);
+    if (!Number.isFinite(target) || target === 0) return num;
+    const decimals = (plain.split('.')[1] ?? '').length;
+    if (!decimals && target < 10) return num; // 한 자리 수는 세는 맛이 없고 깜빡이기만 함
+    const v = target * Math.min(1, Math.max(0, q));
+    const shown = decimals ? v.toFixed(decimals) : String(Math.floor(v));
+    if (!num.includes(',')) return shown;
+    const [i, d] = shown.split('.');
+    return i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (d ? `.${d}` : '');
+  });
 }
 
 /**
@@ -488,7 +528,7 @@ function drawBody(ctx, W, H, s, fonts, { text, credit, image, focus, index, tota
   let areaTop = 0;
   if (useImage) {
     const imgH = Math.round(H * (H / W > 1.1 ? 0.54 : 0.5));
-    if (image) drawImageCover(ctx, image, 0, 0, W, imgH, focus, true);
+    if (image) drawImageCover(ctx, image, 0, 0, W, imgH, focus, true, photoFx);
     else drawPlaceholder(ctx, 0, 0, W, imgH, s, font);
     areaTop = imgH;
   }
@@ -639,7 +679,7 @@ function drawImageEmphasis(ctx, W, H, s, fonts, {
   text, credit, image, focus, index, total, useImage, textPos = 'bottom', textStyle = 'shadow',
 }) {
   const font = fonts.body;
-  if (useImage && image) drawImageCover(ctx, image, 0, 0, W, H, focus, true);
+  if (useImage && image) drawImageCover(ctx, image, 0, 0, W, H, focus, true, photoFx);
   else if (useImage) drawPlaceholder(ctx, 0, 0, W, H, s, font);
   else { ctx.fillStyle = C.text; ctx.fillRect(0, 0, W, H); }
 
@@ -1195,6 +1235,16 @@ function drawLines(ctx, fit, x, top, lineH, align) {
   const tight = padX / 2;
   const attached = (a, b) => a && b && !/\s$/.test(a.text) && !/^\s/.test(b.text);
   fit.lines.forEach((line, i) => {
+    // 릴스 모션: 이 줄의 나타나기·숫자 세기 진행도 (평소에는 둘 다 1)
+    const gi = lineIndex++;
+    lineTexts.push(line.map((p) => p.text).join(''));
+    const reveal = lineFx ? easeOutCubic(clamp01(lineFx(gi))) : 1;
+    const counting = countFx ? easeOutCubic(clamp01(countFx(gi))) : 1;
+    if (reveal < 1) {
+      ctx.save();
+      ctx.globalAlpha *= reveal;
+      ctx.translate(0, (1 - reveal) * lineH * 0.45);
+    }
     // 조각마다 앞에 더 띄울 간격
     const extra = line.map((p, k) => {
       const prev = line[k - 1];
@@ -1246,11 +1296,22 @@ function drawLines(ctx, fit, x, top, lineH, align) {
     line.forEach((p, k) => {
       cx = xs[k];
       setFont(ctx, style.font, p.bold ? style.boldWeight : style.weight, style.size, style.tracking, p.italic);
+      // 숫자 세는 중이면 바뀐 글자를 원래 자리(폭)에 맞춰 씀
+      const shown = counting < 1 ? countText(p.text, counting) : p.text;
+      const fillText = shown === p.text ? (t, x0, y0) => ctx.fillText(t, x0, y0) : (t, x0, y0) => {
+        const tw = ctx.measureText(shown).width;
+        if (tw <= p.w + 0.5) { ctx.fillText(shown, x0, y0); return; }
+        ctx.save();
+        ctx.translate(x0, y0);
+        ctx.scale(p.w / tw, 1);
+        ctx.fillText(shown, 0, 0);
+        ctx.restore();
+      };
       if (p.mark && markReveal !== null) {
         // 칠하는 중: 원래 색으로 쓰고, 칠해진 부분만 형광펜 글자색으로 덮어씀
         const run = runs[runOf[k]];
         ctx.fillStyle = baseColor;
-        ctx.fillText(p.text, cx, cy);
+        fillText(p.text, cx, cy);
         if (run.w > 0) {
           ctx.save();
           ctx.shadowColor = 'transparent';
@@ -1258,7 +1319,7 @@ function drawLines(ctx, fit, x, top, lineH, align) {
           ctx.rect(run.x, cy - barH / 2, run.w, barH);
           ctx.clip();
           ctx.fillStyle = markText;
-          ctx.fillText(p.text, cx, cy);
+          fillText(p.text, cx, cy);
           ctx.restore();
         }
       } else if (p.mark) {
@@ -1266,13 +1327,14 @@ function drawLines(ctx, fit, x, top, lineH, align) {
         ctx.save();
         ctx.shadowColor = 'transparent';
         ctx.fillStyle = markText;
-        ctx.fillText(p.text, cx, cy);
+        fillText(p.text, cx, cy);
         ctx.restore();
       } else {
         ctx.fillStyle = baseColor;
-        ctx.fillText(p.text, cx, cy);
+        fillText(p.text, cx, cy);
       }
     });
+    if (reveal < 1) ctx.restore();
   });
   ctx.fillStyle = baseColor;
 }
@@ -1315,15 +1377,16 @@ export const ZOOM_MAX = 3;
  * 축소해서 빈 곳이 생기면 같은 사진을 크게 흐려서 깔아 테두리 색을 자연스럽게 이어줍니다.
  * track: true 면 그려진 영역을 기록 (끌어서 위치 맞추기·확대용)
  */
-function drawImageCover(ctx, img, x, y, w, h, focus = null, track = false) {
+function drawImageCover(ctx, img, x, y, w, h, focus = null, track = false, motion = null) {
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
   const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, focus?.zoom ?? 1));
-  const scale = Math.max(w / iw, h / ih) * zoom;
+  // motion: 릴스의 사진 움직임 (확대는 영역 안에서만 커지므로 빈틈이 생기지 않음)
+  const scale = Math.max(w / iw, h / ih) * zoom * Math.max(1, motion?.zoom ?? 1);
   const dw = iw * scale;
   const dh = ih * scale;
-  const dx = x + (w - dw) * clamp01(focus?.x ?? 0.5);
-  const dy = y + (h - dh) * clamp01(focus?.y ?? 0.5);
+  const dx = x + (w - dw) * clamp01((focus?.x ?? 0.5) + (motion?.dx ?? 0));
+  const dy = y + (h - dh) * clamp01((focus?.y ?? 0.5) + (motion?.dy ?? 0));
 
   ctx.save();
   ctx.beginPath();

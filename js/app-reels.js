@@ -5,15 +5,17 @@
 //  - 장 넘김: 페이드 / 밀기 / 없음, 카드 천천히 확대(켜기·끄기)
 //  - 형광펜 칠하기: 장이 자리 잡으면 형광펜이 왼쪽부터 순서대로 칠해짐(켜기·끄기). 하나하나 이즈 인·아웃
 //  - 스티커: 장이 자리 잡으면 스티커가 0.2초 간격으로 하나씩 붙고(착·뿅·툭·페이드), 그다음 형광펜이 칠해짐
+//  - 본문 모션: 글자가 한 줄씩 떠오르고(음성이 있으면 그 줄을 읽는 순간), 숫자는 0부터 올라가고,
+//    본문 사진은 장 내내 천천히 확대·이동 (카드 그림을 프레임마다 다시 그림)
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261211110636';
-import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261211110636';
-import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261211110636';
-import { renderSlide } from './render.js?v=20261211110636';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261211110636';
-import { notify } from './app-ui.js?v=20261211110636';
-import { downloadBlob, fileStem } from './app-export.js?v=20261211110636';
+import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261214084858';
+import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261214084858';
+import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261214084858';
+import { countText, plainText, renderSlide } from './render.js?v=20261214084858';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261214084858';
+import { notify } from './app-ui.js?v=20261214084858';
+import { downloadBlob, fileStem } from './app-export.js?v=20261214084858';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 // 위변조 검사(SRI): 파일 내용이 바뀌면 브라우저가 실행을 거부
@@ -31,6 +33,12 @@ const STICKER_STAGGER = 0.2; // 스티커가 하나씩 붙는 간격(초)
 const MARK_TAIL = 0.4;
 const VOICE_DELAY = 0.2;   // 장이 자리 잡은 뒤 읽기 시작까지(초)
 const VOICE_TAIL = 0.5;   // 다 읽은 뒤 넘어가기 전까지(초)
+const LINE_TIME = 0.5;     // 한 줄이 떠오르는 시간(초)
+const LINE_STAGGER = 0.32; // 음성 없을 때 다음 줄이 출발하는 간격(초)
+const LINE_LEAD = 0.12;    // 음성 있을 때 읽기 조금 전에 나타남(초)
+const COUNT_TIME = 0.9;    // 숫자가 다 올라가는 시간(초)
+const PHOTO_ZOOM = 0.08;   // 한 장 동안 사진이 커지는 비율
+const PHOTO_PAN = 0.06;    // 한 장 동안 사진 초점이 옆으로 옮겨가는 정도
 const AUDIO_RATE = 48000;     // 다 칠한 뒤 넘어가기 전까지 보여주는 시간(초)
 // 릴스 화면에서 인스타 UI가 덮는 대략적인 영역 (1080×1920 기준, 미리보기에만 표시)
 const UI_TOP = 220;
@@ -54,7 +62,7 @@ export function initReels() {
   $('reelsClose').addEventListener('click', () => { if (!running) $('reelsDialog').close(); });
   $('reelsRun').addEventListener('click', runReels);
   $('reelsCancel').addEventListener('click', () => { cancelled = true; });
-  for (const id of ['reelsDuration', 'reelsTransition', 'reelsZoom', 'reelsMarker', 'reelsStickerFx']) {
+  for (const id of ['reelsDuration', 'reelsTransition', 'reelsZoom', 'reelsMarker', 'reelsStickerFx', 'reelsLines', 'reelsCount', 'reelsPhoto']) {
     $(id).addEventListener('change', () => { updateReelsSummary(); drawPreview(); });
   }
   initVoice(() => drawPreview());
@@ -82,6 +90,9 @@ function options() {
     zoom: $('reelsZoom').checked,
     marker: $('reelsMarker').checked,
     stickerFx: $('reelsStickerFx').checked,
+    lines: $('reelsLines').checked,
+    count: $('reelsCount').checked,
+    photo: $('reelsPhoto').checked,
     voice: voiceEnabled(),
   };
 }
@@ -108,9 +119,9 @@ function cardOptions(full) {
   const colors = effectiveColors();
   const size = currentSize();
   const height = full ? H : Math.round((W * size.height) / size.width);
-  return (slide, markReveal) => ({
+  return (slide, markReveal, motion = null) => ({
     width: W, height, logo: state.logo, bodyImages: usesImage(slide), fonts,
-    align: state.settings.align, colors, markReveal,
+    align: state.settings.align, colors, markReveal, ...(motion ?? {}),
   });
 }
 
@@ -118,7 +129,7 @@ function cardOptions(full) {
  * 카드들을 그림. 장마다 다 칠한 모습(final)과, 형광펜이 있으면 칠하기 전 모습(blank)도 만들어 둠.
  * 칠하는 도중의 모습은 영상 만들 때 그때그때 그림 (redraw)
  */
-function renderCards(full, marker, stickerFx) {
+function renderCards(full, { marker, stickerFx, lines, count, photo }) {
   const optsFor = cardOptions(full);
   return slides().map((slide) => {
     // 글자 앞 스티커는 카드 그림 위에 따로 그림(붙는 효과용), 글자 뒤 스티커는 카드를 그릴 때 글자 아래에 넣음
@@ -128,15 +139,21 @@ function renderCards(full, marker, stickerFx) {
     const order = stickers.map((st) => (stickerFx && st.effect !== 'none' ? k++ : -1));
     const hasBack = stickers.some((st) => st.layer === 'back');
     // markReveal: 형광펜 진행(없으면 다 칠함), backAnim: 글자 뒤 스티커 붙는 모양(없으면 다 붙음)
-    const paint = (c, markReveal, backAnim = null) => renderSlide(c, slide, {
-      ...optsFor(slide, markReveal),
+    const paint = (c, markReveal, backAnim = null, motion = null) => renderSlide(c, slide, {
+      ...optsFor(slide, markReveal, motion),
       beforeText: hasBack ? (ctx) => drawStickers(ctx, stickers, ctx.canvas.width, ctx.canvas.height, backAnim, 'back') : null,
     });
     const final = document.createElement('canvas');
-    const { markCount, markTexts } = paint(final);
+    const { markCount, markTexts, lineTexts, imageFrame } = paint(final);
     const card = { final, marks: marker ? markCount : 0, markTexts, stickers, order, animCount: k, hasBack };
+    // 본문 모션: 글 장(일정표 제외)만. 사진 움직임은 사진이 실제로 깔린 기본형·이미지 강조형만
+    const textBody = slide.kind === 'body' && slide.layout !== 'schedule' && lineTexts.length > 0;
+    card.lineTexts = textBody ? lineTexts : [];
+    card.lines = textBody && lines;
+    card.count = textBody && count && lineTexts.some((t) => countText(t, 0) !== t);
+    card.photo = photo && slide.kind === 'body' && ['basic', 'image'].includes(slide.layout) && Boolean(imageFrame);
     const work = document.createElement('canvas');
-    card.redraw = (t, backAnim = null) => { paint(work, t, backAnim); return work; };
+    card.redraw = (t, backAnim = null, motion = null) => { paint(work, t, backAnim, motion); return work; };
     if (card.marks) {
       card.blank = document.createElement('canvas');
       paint(card.blank, 0);
@@ -174,6 +191,38 @@ function syncMarksToVoice(scene) {
   });
 }
 
+/** 장이 자리 잡는 시점(초): 넘김 효과가 있으면 그 시간만큼 */
+const enterTime = (scene, i) => (i > 0 && scene.transition !== 'none' ? TRANSITION : 0);
+
+/**
+ * 줄마다 나타나는(숫자를 세기 시작하는) 시점(초). 음성이 있으면 그 줄을 읽기 직전,
+ * 없거나 대본에서 그 줄을 못 찾으면 앞 줄에서 LINE_STAGGER 뒤
+ */
+function planLines(scene) {
+  const list = slides();
+  scene.cards.forEach((card, i) => {
+    if (!card.lines && !card.count) return;
+    const first = enterTime(scene, i) * 0.6 + 0.1;
+    const v = scene.voices?.[i];
+    let offsets = null;
+    let at = null;
+    if (v) {
+      const script = voiceScript(list[i]);
+      offsets = markOffsets(script, card.lineTexts.map(plainText));
+      if (offsets.some((o) => o != null)) at = charTimer(script, speechTimeline(v.samples, v.rate));
+    }
+    let prev = null;
+    card.lineTimes = card.lineTexts.map((_, k) => {
+      const o = offsets?.[k];
+      const t = at && o != null ? Math.max(first, voiceStart(scene, i) + at(o) - LINE_LEAD) : prev == null ? first : prev + LINE_STAGGER;
+      prev = prev == null ? t : Math.max(prev, t); // 순서가 뒤집히지 않게
+      return prev;
+    });
+    card.linesEnd = Math.max(...card.lineTimes) + (card.lines ? LINE_TIME : 0);
+    card.countEnd = card.count ? Math.max(...card.lineTimes) + COUNT_TIME : 0;
+  });
+}
+
 /** 장 시작부터 음성을 읽기 시작하는 시점(초) */
 const voiceStart = (scene, i) => (i > 0 && scene.transition !== 'none' ? TRANSITION : 0) + VOICE_DELAY;
 
@@ -202,11 +251,31 @@ function cardAt(scene, i, local) {
   // 글자 뒤 스티커가 붙는 중이면 카드를 다시 그려야 함
   const backAnim = card.hasBack ? stickerAnimAt(scene, i, local) : null;
   const mark = markStateAt(scene, i, local); // 'done' | 'blank' | 진행 함수
+  const motion = motionAt(scene, i, local);
+  if (motion) return card.redraw(mark === 'done' ? undefined : mark === 'blank' ? 0 : mark, backAnim, motion);
   if (!backAnim) {
     if (mark === 'done') return card.final;
     if (mark === 'blank') return card.blank;
   }
   return card.redraw(mark === 'done' ? undefined : mark === 'blank' ? 0 : mark, backAnim);
+}
+
+/** local 초 시점의 본문 모션 (줄 나타나기·숫자 세기·사진 움직임). 움직이는 게 없으면 null */
+function motionAt(scene, i, local) {
+  const card = scene.cards[i];
+  const motion = {};
+  if (card.lines && local < card.linesEnd) {
+    motion.lineFx = (k) => (card.lineTimes[k] == null ? 1 : (local - card.lineTimes[k]) / LINE_TIME);
+  }
+  if (card.count && local < card.countEnd) {
+    motion.countFx = (k) => (card.lineTimes[k] == null ? 1 : (local - card.lineTimes[k]) / COUNT_TIME);
+  }
+  if (card.photo) {
+    const p = Math.min(1, Math.max(0, local / (scene.lens?.[i] || scene.duration)));
+    const dir = i % 2 ? 1 : -1; // 장마다 반대 방향으로 흘러감
+    motion.photoFx = { zoom: 1 + PHOTO_ZOOM * p, dx: dir * PHOTO_PAN * (p - 0.5), dy: 0 };
+  }
+  return Object.keys(motion).length ? motion : null;
 }
 
 /** 형광펜 진행: 'done'(다 칠함·형광펜 없음) | 'blank'(시작 전) | k번째 형광펜 진행(0~1)을 주는 함수 */
@@ -229,7 +298,11 @@ function markStateAt(scene, i, local) {
 
 /** 장 시작부터 형광펜을 칠하기 시작하는 시점(초) */
 //  (스티커가 있으면 스티커가 다 붙은 뒤에 칠함)
-const markStart = (scene, i) => stickerStart(scene, i) + stickerSpan(scene.cards[i]);
+//  (글자가 한 줄씩 나타나면 다 나타난 뒤에 칠함: 안 보이는 줄에 형광펜이 먼저 칠해지지 않게)
+const markStart = (scene, i) => Math.max(
+  stickerStart(scene, i) + stickerSpan(scene.cards[i]),
+  scene.cards[i].lines ? scene.cards[i].linesEnd : 0,
+);
 
 /** 장마다 보여줄 시간: 기본은 고른 시간, 형광펜이 다 칠해지기에 모자라면 그 장만 늘림 */
 function cardLength(scene, i) {
@@ -237,13 +310,14 @@ function cardLength(scene, i) {
   const { marks } = card;
   const v = scene.voices?.[i];
   const voiceNeed = v ? voiceStart(scene, i) + v.samples.length / v.rate + VOICE_TAIL : 0;
-  if (!marks && !card.animCount && !v) return scene.duration;
+  const motionNeed = card.lines || card.count ? Math.max(card.linesEnd || 0, card.countEnd || 0) + MARK_TAIL : 0;
+  if (!marks && !card.animCount && !v) return Math.max(scene.duration, Math.ceil(motionNeed * 10) / 10);
   const fxNeed = card.markTimes
     ? Math.max(...card.markTimes) + MARK_TIME + MARK_TAIL
     : marks
     ? markStart(scene, i) + MARK_STAGGER * (marks - 1) + MARK_TIME + MARK_TAIL
     : stickerStart(scene, i) + stickerSpan(card) + MARK_TAIL;
-  const need = Math.max(fxNeed, voiceNeed);
+  const need = Math.max(fxNeed, voiceNeed, motionNeed);
   return Math.max(scene.duration, Math.ceil(need * 10) / 10);
 }
 
@@ -339,10 +413,10 @@ function drawFrame(ctx, scene, t) {
   drawBack(ctx, scene, i, p);
   if (transition === 'fade') {
     // 꽉 채우기는 앞 장을 그대로 두고 새 장을 겹쳐 올림 (가운데 놓기는 카드끼리 교차)
-    drawCard(ctx, scene, cards[i - 1].final, { zoom: z(prevLocal, i - 1), alpha: scene.full ? 1 : 1 - p, layer: layerAt(i - 1, prevLocal) });
+    drawCard(ctx, scene, cardAt(scene, i - 1, prevLocal), { zoom: z(prevLocal, i - 1), alpha: scene.full ? 1 : 1 - p, layer: layerAt(i - 1, prevLocal) });
     drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local, i), alpha: p, layer: layerAt(i, local) });
   } else {
-    drawCard(ctx, scene, cards[i - 1].final, { zoom: z(prevLocal, i - 1), offsetX: -W * p, layer: layerAt(i - 1, prevLocal) });
+    drawCard(ctx, scene, cardAt(scene, i - 1, prevLocal), { zoom: z(prevLocal, i - 1), offsetX: -W * p, layer: layerAt(i - 1, prevLocal) });
     drawCard(ctx, scene, cardAt(scene, i, local), { zoom: z(local, i), offsetX: W * (1 - p), layer: layerAt(i, local) });
   }
 }
@@ -350,7 +424,7 @@ function drawFrame(ctx, scene, t) {
 function buildScene() {
   const opts = options();
   const full = isFullScreen();
-  const cards = renderCards(full, opts.marker, opts.stickerFx);
+  const cards = renderCards(full, opts);
   const scene = { ...opts, full, cards, backdrops: full ? [] : cards.map((c) => makeBackdrop(c.backdropSource)) };
   // 음성: 준비된 장만 (없는 장은 소리 없이)
   if (opts.voice) {
@@ -358,6 +432,7 @@ function buildScene() {
     if (tracks.some(Boolean)) scene.voices = tracks;
   }
   if (scene.voices) syncMarksToVoice(scene);
+  planLines(scene);
   scene.lens = cards.map((_, i) => cardLength(scene, i));
   scene.starts = scene.lens.map((_, i) => scene.lens.slice(0, i).reduce((a, b) => a + b, 0));
   scene.total = scene.lens.reduce((a, b) => a + b, 0);
