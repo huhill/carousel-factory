@@ -59,6 +59,9 @@ const SCENARIOS = {
   cover_band: draft({ coverLayout: 'band', coverCredit: '김영사' }),
   cover_box: draft({ coverLayout: 'box', coverCredit: '김영사', sizePreset: 'ig-square', settings: { colors: { coverPanel: '#1D1D1F' } } }),
   cover_split: draft({ coverLayout: 'split', coverCredit: '김영사', settings: { colors: { coverPanel: '#E83000' } } }),
+  // 보조 문구 (제목 밑 작은 글씨)
+  cover_classic_sub: draft({ coverLayout: 'classic', coverSubtitle: '단톡방 침묵의 심리학, 방관자 효과' }),
+  cover_band_sub: draft({ coverLayout: 'band', coverSubtitle: '단톡방 침묵의 심리학, 방관자 효과' }),
 };
 
 // 검사용 저장소(IndexedDB)는 매번 비움 (실제 작업 보관본과는 이름이 다름)

@@ -1,6 +1,6 @@
 // 상태 · 저장 · 장 목록 · 색/톤 계산 (다른 모듈이 공통으로 쓰는 값)
 
-import { isPixel } from './pixel.js?v=20261214084858';
+import { isPixel } from './pixel.js?v=20261214111648';
 import {
   BRAND,
   DEFAULT_BODY_COUNT,
@@ -9,10 +9,10 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261214084858';
-import { contrastText } from './render.js?v=20261214084858';
-import { readIssues } from './fact-check.js?v=20261214084858';
-import { fontById } from './fonts.js?v=20261214084858';
+} from './config.js?v=20261214111648';
+import { contrastText } from './render.js?v=20261214111648';
+import { readIssues } from './fact-check.js?v=20261214111648';
+import { fontById } from './fonts.js?v=20261214111648';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -60,7 +60,7 @@ export const state = {
   ctaAlts: [],     // 원문 구성이 준 마지막 장 문구 후보 (CTA 카드에서 바꿔 끼우기)
   fileKeys: {},    // 타이틀 → 파일 이름용 핵심어 (원문 구성 또는 저장할 때 AI가 뽑음)
   bodies: [],
-  cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, seed: 0, photoColor: false, credit: '', creditMark: true },
+  cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, seed: 0, photoColor: false, credit: '', creditMark: true, subtitle: '' },
   ctaSlot: makeSlot('cta'),
   sizePreset: SIZE_PRESETS[0].id,
   customW: 1080,
@@ -114,6 +114,7 @@ export function loadDraft() {
     state.cover.seed = Number.isInteger(draft.coverSeed) ? draft.coverSeed : 0; // 콜라주 조각 모양
     state.cover.photoColor = draft.coverPhotoColor === true; // 콜라주 사진을 원래 색으로
     state.cover.credit = draft.coverCredit ?? '';
+    state.cover.subtitle = typeof draft.coverSubtitle === 'string' ? draft.coverSubtitle : ''; // 썸네일 보조 문구 (제목 밑 작은 글씨)
     state.cover.creditMark = draft.coverCreditMark !== false;
     state.cover.check = readIssues(draft.coverCheck);
     state.ctaSlot.check = readIssues(draft.ctaCheck);
@@ -153,6 +154,7 @@ export function draftData() {
     coverSeed: state.cover.seed,
     coverPhotoColor: state.cover.photoColor,
     coverCredit: state.cover.credit,
+    coverSubtitle: state.cover.subtitle,
     coverCreditMark: state.cover.creditMark,
     coverCheck: state.cover.check,
     ctaCheck: state.ctaSlot.check,
@@ -183,7 +185,7 @@ export function slides() {
   return [
     {
       kind: 'cover', slot: state.cover, label: '#1 썸네일', layout: state.cover.layout, seed: state.cover.seed, photoColor: state.cover.photoColor, credit: state.cover.credit, creditMark: state.cover.creditMark,
-      title: state.title, image: state.cover.image, focus: state.cover.focus,
+      title: state.title, subtitle: state.cover.subtitle, image: state.cover.image, focus: state.cover.focus,
     },
     ...state.bodies.map((b, i) => ({
       kind: 'body', slot: b, label: `#${i + 2} ${layoutById(b.layout).label}`, layout: b.layout,

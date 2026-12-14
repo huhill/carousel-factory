@@ -1,12 +1,12 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { issueText, liveIssues } from './fact-check.js?v=20261214084858';
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261214084858';
-import { formatKrw, formatUsd } from './pricing.js?v=20261214084858';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261214084858';
-import { loadGlyphs } from './fonts.js?v=20261214084858';
-import { COLLAGE_FONTS } from './collage.js?v=20261214084858';
-import { isPixel } from './pixel.js?v=20261214084858';
+import { issueText, liveIssues } from './fact-check.js?v=20261214111648';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261214111648';
+import { formatKrw, formatUsd } from './pricing.js?v=20261214111648';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261214111648';
+import { loadGlyphs } from './fonts.js?v=20261214111648';
+import { COLLAGE_FONTS } from './collage.js?v=20261214111648';
+import { isPixel } from './pixel.js?v=20261214111648';
 import {
   touched,
   $,
@@ -29,15 +29,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261214084858';
-import { changed, notify } from './app-ui.js?v=20261214084858';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261214084858';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261214084858';
-import { clearLogo, setLogo } from './app-logo.js?v=20261214084858';
-import { drawStickers } from './stickers.js?v=20261214084858';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261214084858';
-import { generate, updateActions } from './app-generate.js?v=20261214084858';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261214084858';
+} from './app-state.js?v=20261214111648';
+import { changed, notify } from './app-ui.js?v=20261214111648';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261214111648';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261214111648';
+import { clearLogo, setLogo } from './app-logo.js?v=20261214111648';
+import { drawStickers } from './stickers.js?v=20261214111648';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261214111648';
+import { generate, updateActions } from './app-generate.js?v=20261214111648';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261214111648';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -108,6 +108,10 @@ export function createCard(slot) {
       <span class="msg" hidden></span>
       <div class="fact-row" hidden><span></span><button type="button" class="ghost icon" title="원문과 비교해 문제가 없으면 표시를 지웁니다">확인함</button></div>
       <span class="usage" hidden></span>
+      <label class="subtitle-row" hidden>
+        <span>보조 문구</span>
+        <input class="subtitle-input" maxlength="60" spellcheck="false" placeholder="제목 밑 작은 글씨 · 비워두면 표시 안 함">
+      </label>
       <label class="credit-row" hidden>
         <span>출처</span>
         <span class="credit-field">
@@ -158,6 +162,8 @@ export function createCard(slot) {
     usage: root.querySelector('.usage'),
     titleSel: root.querySelector('.title-select'),
     creditRow: root.querySelector('.credit-row'),
+    subtitleRow: root.querySelector('.subtitle-row'),
+    subtitleInput: root.querySelector('.subtitle-input'),
     creditInput: root.querySelector('.credit-input'),
     creditField: root.querySelector('.credit-field'),
     factRow: root.querySelector('.fact-row'),
@@ -225,6 +231,10 @@ export function createCard(slot) {
     }
   });
   card.remove.addEventListener('click', () => removeBody(slot));
+  card.subtitleInput.addEventListener('input', () => {
+    state.cover.subtitle = card.subtitleInput.value;
+    changed();
+  });
   card.creditInput.addEventListener('input', () => {
     slot.credit = card.creditInput.value;
     // 칸을 비우면 ⓒ는 다시 자동으로 붙음
@@ -253,9 +263,10 @@ export function createCard(slot) {
   enableReorder(card, slot);
 
   // 카드 위에서 바로 글자 수정
-  const getText = (field) => (field === 'title' ? state.title : field === 'cta' ? state.cta : slot.text);
+  const getText = (field) => (field === 'title' ? state.title : field === 'subtitle' ? state.cover.subtitle : field === 'cta' ? state.cta : slot.text);
   const setText = (field, value) => {
     if (field === 'title') state.title = value;
+    else if (field === 'subtitle') state.cover.subtitle = value;
     else if (field === 'cta') state.cta = value;
     else slot.text = value;
   };
@@ -619,7 +630,7 @@ export async function prepareFonts() {
   const scheduleText = state.bodies
     .map((b) => b.schedule.rows.map((r) => r.label + r.value).join('') + b.schedule.captions)
     .join('');
-  const bodyText = state.bodies.map((b) => b.text).join('') + (state.ctaAccount ?? '') + scheduleText + digits + '*'
+  const bodyText = state.bodies.map((b) => b.text).join('') + (state.ctaAccount ?? '') + (state.cover.subtitle ?? '') + scheduleText + digits + '*'
     + PLACEHOLDERS.body + PLACEHOLDERS.image;
   const results = await Promise.all([
     loadGlyphs(title, [title.weights.heavy, title.weights.bold], titleText),
@@ -644,6 +655,8 @@ export function updateCard(card, slide) {
   if (isBody) card.remove.disabled = state.bodies.length <= 1;
   const creditable = isCover || (isBody && CREDIT_LAYOUTS.includes(slide.layout));
   card.creditRow.hidden = !creditable;
+  card.subtitleRow.hidden = !isCover;
+  if (isCover && document.activeElement !== card.subtitleInput) card.subtitleInput.value = state.cover.subtitle ?? '';
   renderTitleAlts(card, slide);
   card.logoRow.hidden = slide.kind !== 'cta';
   // 도서소개 CTA 는 로고 대신 표지 사진 → 로고 버튼 숨김 (계정 이름은 그대로)

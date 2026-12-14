@@ -1,11 +1,11 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261214084858';
-import { fontStack } from './fonts.js?v=20261214084858';
-import { isPixel } from './pixel.js?v=20261214084858';
-import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261214084858';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261214084858';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261214111648';
+import { fontStack } from './fonts.js?v=20261214111648';
+import { isPixel } from './pixel.js?v=20261214111648';
+import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261214111648';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261214111648';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -190,7 +190,7 @@ function drawSlide(canvas, slide, { width, height, logo, bodyImages, fonts }) {
 const TALL_RATIO = 1.6;
 const tallBottom = (W, H, s) => (H / W > TALL_RATIO ? 380 * s : 0);
 
-function drawCover(ctx, W, H, s, fonts, { title, credit, image, focus }) {
+function drawCover(ctx, W, H, s, fonts, { title, subtitle, credit, image, focus }) {
   fillBehindCutout(ctx, image, 0, 0, W, H);
   if (image) drawImageCover(ctx, image, 0, 0, W, H, focus, true);
   else drawPlaceholder(ctx, 0, 0, W, H, s, fonts.body);
@@ -215,7 +215,8 @@ function drawCover(ctx, W, H, s, fonts, { title, credit, image, focus }) {
     lineHeight: 1.28,
   });
   const lineH = fit.size * 1.28;
-  const top = H - m - tallBottom(W, H, s) - fit.lines.length * lineH;
+  const sub = fitCoverSub(ctx, fonts, subtitle, W - m * 2, s);
+  const top = H - m - tallBottom(W, H, s) - fit.lines.length * lineH - (sub ? sub.h : 0);
 
   textLayer(ctx);
   ctx.fillStyle = C.accent;
@@ -230,6 +231,7 @@ function drawCover(ctx, W, H, s, fonts, { title, credit, image, focus }) {
   ctx.fillStyle = C.coverText;
   if (showTitle) drawLines(ctx, fit, alignX(align.title, m, W - m * 2), top, lineH, align.title);
   ctx.globalAlpha = 1;
+  paintCoverSub(ctx, fonts, sub, { m, w: W - m * 2, top: top + fit.lines.length * lineH + SUB_GAP * s, color: C.coverText });
   drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m });
   return { overflow: fit.overflow };
 }
@@ -252,8 +254,36 @@ function fitCoverTitle(ctx, fonts, title, { maxWidth, maxHeight = Infinity, maxL
   });
 }
 
-/** 강조 막대 + 제목 글자 (편집 영역 등록 포함). top = 첫 줄 위 끝 */
-function paintCoverTitle(ctx, fonts, fit, { title, m, w, top, lineH, color, s, bg = null }) {
+/** 썸네일 보조 문구(제목 밑 작은 글씨) 크기 맞추기. 비어 있으면 null. h = 제목과의 간격 포함 높이 */
+const SUB_GAP = 24;
+function fitCoverSub(ctx, fonts, subtitle, maxWidth, s) {
+  if (!subtitle?.trim()) return null;
+  const font = fonts.body;
+  const fit = fitText(ctx, subtitle.trim(), {
+    font, weight: font.weights.bold, maxWidth, maxLines: 2, size: 36 * s, minSize: 26 * s, tracking: -0.01, lineHeight: 1.42,
+  });
+  fit.lineH = fit.size * 1.42;
+  fit.h = SUB_GAP * s + fit.lines.length * fit.lineH;
+  return fit;
+}
+
+/** 보조 문구 그리기 (편집 영역 등록 포함). top = 첫 줄 위 끝 */
+function paintCoverSub(ctx, fonts, sub, { m, w, top, color }) {
+  if (!sub) return;
+  const font = fonts.body;
+  const show = addTextBox({
+    field: 'subtitle', x: m, y: top, w, h: sub.lines.length * sub.lineH,
+    size: sub.size, lineH: sub.lineH, weight: font.weights.bold, family: fontStack(font), color,
+    align: align.title, tracking: -0.01, anchor: 'top', placeholder: '',
+  });
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = color;
+  if (show) drawLines(ctx, sub, alignX(align.title, m, w), top, sub.lineH, align.title);
+  ctx.globalAlpha = 1;
+}
+
+/** 강조 막대 + 제목 글자 (+ 보조 문구) (편집 영역 등록 포함). top = 첫 줄 위 끝 */
+function paintCoverTitle(ctx, fonts, fit, { title, m, w, top, lineH, color, s, bg = null, sub = null }) {
   textLayer(ctx);
   const font = fonts.title;
   const empty = !title.trim();
@@ -269,6 +299,7 @@ function paintCoverTitle(ctx, fonts, fit, { title, m, w, top, lineH, color, s, b
   ctx.fillStyle = color;
   if (show) drawLines(ctx, fit, alignX(align.title, m, w), top, lineH, align.title);
   ctx.globalAlpha = 1;
+  paintCoverSub(ctx, fonts, sub, { m, w, top: top + fit.lines.length * lineH + SUB_GAP * s, color });
 }
 
 /** 콜라주용으로 배경을 지운 그림을 다른 형식에서 쓸 때, 빈 곳을 썸네일 면 색으로 채움 */
@@ -286,7 +317,7 @@ function paintCoverImage(ctx, s, fonts, image, focus, x, y, w, h) {
 }
 
 /** 중앙 큰 제목: 사진 전체 + 고른 어두운 덮개 + 가운데 큰 제목 */
-function drawCoverCenter(ctx, W, H, s, fonts, { title, credit, image, focus }) {
+function drawCoverCenter(ctx, W, H, s, fonts, { title, subtitle, credit, image, focus }) {
   paintCoverImage(ctx, s, fonts, image, focus, 0, 0, W, H);
   ctx.fillStyle = 'rgba(0,0,0,0.42)';
   ctx.fillRect(0, 0, W, H);
@@ -295,33 +326,213 @@ function drawCoverCenter(ctx, W, H, s, fonts, { title, credit, image, focus }) {
     maxWidth: W - m * 2, maxHeight: H * 0.6, maxLines: 4, size: 112 * s, minSize: 60 * s, lineHeight: 1.24,
   });
   const lineH = fit.size * 1.24;
-  const blockH = fit.lines.length * lineH;
+  const sub = fitCoverSub(ctx, fonts, subtitle, W - m * 2, s);
+  const blockH = fit.lines.length * lineH + (sub ? sub.h : 0);
   const top = (H - (blockH + 44 * s)) / 2 + 44 * s;
-  paintCoverTitle(ctx, fonts, fit, { title, m, w: W - m * 2, top, lineH, color: C.coverText, s });
+  paintCoverTitle(ctx, fonts, fit, { title, m, w: W - m * 2, top, lineH, color: C.coverText, s, sub });
   drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m });
   return { overflow: fit.overflow };
 }
 
 /** 상단 띠: 위쪽 색 띠 안에 제목 + 아래 사진 */
-function drawCoverBand(ctx, W, H, s, fonts, { title, credit, image, focus }) {
+function drawCoverBand(ctx, W, H, s, fonts, { title, subtitle, credit, image, focus, bandStyle = 'plain', seed = 0 }) {
   const m = 80 * s;
+  const ribbonW = 84 * s;
+  const ribbon = bandStyle === 'ribbon';
   const fit = fitCoverTitle(ctx, fonts, title, {
-    maxWidth: W - m * 2, maxHeight: H * 0.4, maxLines: 3, size: 88 * s, minSize: 52 * s, lineHeight: 1.26,
+    maxWidth: W - m * 2 - (ribbon ? ribbonW + 28 * s : 0), maxHeight: H * 0.4, maxLines: 3, size: 88 * s, minSize: 52 * s, lineHeight: 1.26,
   });
   const lineH = fit.size * 1.26;
-  const blockH = fit.lines.length * lineH;
+  const sub = fitCoverSub(ctx, fonts, subtitle, W - m * 2 - (ribbon ? ribbonW + 28 * s : 0), s);
+  const blockH = fit.lines.length * lineH + (sub ? sub.h : 0);
   const bandH = Math.round(Math.max(H * 0.32, blockH + 44 * s + m * 1.6));
-  paintCoverImage(ctx, s, fonts, image, focus, 0, bandH, W, H - bandH);
-  ctx.fillStyle = C.coverPanel;
-  ctx.fillRect(0, 0, W, bandH);
+  // 접힌 모서리·찢긴 끝 뒤로 사진이 보이도록, 모양 띠는 사진을 띠 안쪽부터 깔아 둠
+  const under = bandStyle === 'plain' ? 0 : Math.round(160 * s);
+  paintCoverImage(ctx, s, fonts, image, focus, 0, bandH - under, W, H - bandH + under);
+  paintBand(ctx, W, bandH, s, { style: bandStyle, seed, ribbonX: W - m - ribbonW, ribbonW });
   const top = (bandH - (blockH + 44 * s)) / 2 + 44 * s;
-  paintCoverTitle(ctx, fonts, fit, { title, m, w: W - m * 2, top, lineH, color: contrastText(C.coverPanel), s, bg: C.coverPanel });
+  paintCoverTitle(ctx, fonts, fit, {
+    title, m, w: W - m * 2 - (ribbon ? ribbonW + 28 * s : 0), top, lineH, color: contrastText(C.coverPanel), s, bg: C.coverPanel, sub,
+  });
   drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m });
   return { overflow: fit.overflow };
 }
 
+/** 색을 검정(amt<0) 또는 흰색(amt>0) 쪽으로 섞음 */
+function tint(hex, amt) {
+  const c = /^#[0-9a-f]{6}$/i.test(hex ?? '') ? hex.slice(1) : 'F6F2EB';
+  const to = amt < 0 ? 0 : 255;
+  const k = Math.abs(amt);
+  return `rgb(${[0, 2, 4].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * (1 - k) + to * k)).join(',')})`;
+}
+
+/**
+ * 상단 띠 바탕 그리기. style:
+ *  plain  = 반듯한 띠 (예전 모양 그대로)
+ *  fold   = 오른쪽 아래 모서리가 접힌 책장
+ *  torn   = 아래 끝이 찢긴 종이
+ *  ribbon = 띠에서 사진 쪽으로 내려오는 책갈피 끈 (포인트 색)
+ */
+function paintBand(ctx, W, bandH, s, { style, seed, ribbonX, ribbonW }) {
+  const panel = C.coverPanel;
+  if (style === 'plain' || !style) {
+    ctx.fillStyle = panel;
+    ctx.fillRect(0, 0, W, bandH);
+    return;
+  }
+  const lift = () => { // 종이가 사진 위에 살짝 떠 있는 그림자
+    ctx.shadowColor = 'rgba(0,0,0,0.38)';
+    ctx.shadowBlur = 28 * s;
+    ctx.shadowOffsetY = 10 * s;
+  };
+  if (style === 'fold') {
+    const F = 150 * s;
+    ctx.save();
+    lift();
+    ctx.fillStyle = panel;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(W, bandH - F); ctx.lineTo(W - F, bandH); ctx.lineTo(0, bandH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    // 접혀 올라온 귀퉁이 (종이 뒷면): 접힌 선 쪽은 밝고 끝으로 갈수록 어두움
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.2)';
+    ctx.shadowBlur = 14 * s;
+    ctx.shadowOffsetX = -5 * s;
+    ctx.shadowOffsetY = 5 * s;
+    // 접혀 올라온 귀퉁이 = 포인트 색 컬러칩 (접힌 선 쪽은 밝게, 끝으로 갈수록 살짝 어둡게)
+    const g = ctx.createLinearGradient(W - F / 2, bandH - F / 2, W - F, bandH - F);
+    g.addColorStop(0, tint(C.accent, 0.18));
+    g.addColorStop(1, tint(C.accent, -0.12));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(W - F, bandH); ctx.lineTo(W, bandH - F); ctx.lineTo(W - F, bandH - F);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (style === 'torn') {
+    let x = seed * 9301 + 49297;
+    const r = () => ((x = (x * 9301 + 49297) % 233280) / 233280);
+    // 큰 물결 + 중간 굴곡 + 잔 결을 겹친 값 노이즈 (진짜 찢긴 종이처럼 크고 작은 굴곡이 섞임)
+    const wave = (span) => {
+      const pts = Array.from({ length: Math.ceil(W / span) + 2 }, () => r() * 2 - 1);
+      return (px) => {
+        const t = px / span;
+        const i = Math.floor(t);
+        const f = t - i;
+        const k = f * f * (3 - 2 * f);
+        return pts[i] * (1 - k) + pts[i + 1] * k;
+      };
+    };
+    const big = wave(260 * s);
+    const mid = wave(70 * s);
+    const fine = wave(16 * s);
+    const core = wave(90 * s);
+    const step = 3 * s;
+    const top = [];  // 색 면의 끝
+    const white = []; // 찢긴 단면(하얀 속지)의 끝: 색 면보다 항상 조금 아래
+    for (let px = 0; px <= W + step; px += step) {
+      const xx = Math.min(px, W);
+      const y = bandH + big(xx) * 16 * s + mid(xx) * 7 * s + fine(xx) * 2.6 * s + (r() - 0.5) * 1.6 * s;
+      top.push([xx, y]);
+      white.push([xx, y + (5 + (core(xx) + 1) * 7) * s + (r() - 0.5) * 2.4 * s]);
+    }
+    const shape = (edge) => {
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(W, 0);
+      for (let i = edge.length - 1; i >= 0; i--) ctx.lineTo(edge[i][0], edge[i][1]);
+      ctx.closePath();
+    };
+    const paper = tint(panel, 0.72);
+    // 1) 하얀 속지 + 사진 위로 떠 있는 그림자
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 22 * s;
+    ctx.shadowOffsetY = 8 * s;
+    ctx.fillStyle = paper;
+    shape(white);
+    ctx.fill();
+    ctx.restore();
+    // 2) 속지 끝에 삐져나온 종이 섬유
+    ctx.save();
+    ctx.strokeStyle = paper;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < white.length; i += 2) {
+      if (r() > 0.55) continue;
+      const [fx, fy] = white[i];
+      const len = (2 + r() * 7) * s;
+      const ang = Math.PI / 2 + (r() - 0.5) * 1.6;
+      ctx.globalAlpha = 0.5 + r() * 0.5;
+      ctx.lineWidth = (0.6 + r() * 1.2) * s;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy - 1 * s);
+      ctx.lineTo(fx + Math.cos(ang) * len, fy + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // 3) 색 면, 그리고 찢긴 끝을 따라 살짝 일어난 밝은 결
+    ctx.fillStyle = panel;
+    shape(top);
+    ctx.fill();
+    ctx.save();
+    ctx.strokeStyle = tint(panel, 0.35);
+    ctx.globalAlpha = 0.7;
+    ctx.lineWidth = 1.4 * s;
+    ctx.beginPath();
+    top.forEach(([ex, ey], i) => (i ? ctx.lineTo(ex, ey - 0.8 * s) : ctx.moveTo(ex, ey - 0.8 * s)));
+    ctx.stroke();
+    ctx.restore();
+    // 4) 종이 결 노이즈 (띠 전체, 같은 seed 면 같은 결)
+    const gh = Math.ceil(bandH + 40 * s);
+    const grain = document.createElement('canvas');
+    grain.width = Math.ceil(W);
+    grain.height = gh;
+    const gx = grain.getContext('2d');
+    const data = gx.createImageData(grain.width, gh);
+    for (let i = 0; i < data.data.length; i += 4) {
+      const v = r();
+      const dark = v < 0.5;
+      data.data[i] = data.data[i + 1] = data.data[i + 2] = dark ? 60 : 255;
+      data.data[i + 3] = Math.round(Math.abs(v - 0.5) * 2 * (r() < 0.04 ? 70 : 26));
+    }
+    gx.putImageData(data, 0, 0);
+    ctx.save();
+    shape(white);
+    ctx.clip();
+    ctx.drawImage(grain, 0, 0);
+    ctx.restore();
+    return;
+  }
+  // ribbon
+  ctx.save();
+  lift();
+  ctx.fillStyle = panel;
+  ctx.fillRect(0, 0, W, bandH);
+  ctx.restore();
+  const end = bandH + 170 * s;
+  const notch = 36 * s;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.32)';
+  ctx.shadowBlur = 16 * s;
+  ctx.shadowOffsetX = 4 * s;
+  ctx.shadowOffsetY = 6 * s;
+  ctx.fillStyle = C.accent;
+  ctx.beginPath();
+  ctx.moveTo(ribbonX, 0); ctx.lineTo(ribbonX + ribbonW, 0); ctx.lineTo(ribbonX + ribbonW, end);
+  ctx.lineTo(ribbonX + ribbonW / 2, end - notch); ctx.lineTo(ribbonX, end);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  // 끈이 띠 아래로 빠져나오는 자리의 얇은 그늘
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  ctx.fillRect(ribbonX, bandH, ribbonW, 6 * s);
+}
+
 /** 박스: 사진 전체 위에 색 박스(안쪽 테두리)를 띄우고 그 안에 제목 */
-function drawCoverBox(ctx, W, H, s, fonts, { title, credit, image, focus }) {
+function drawCoverBox(ctx, W, H, s, fonts, { title, subtitle, credit, image, focus }) {
   paintCoverImage(ctx, s, fonts, image, focus, 0, 0, W, H);
   const bm = 96 * s;
   const pad = 64 * s;
@@ -330,7 +541,8 @@ function drawCoverBox(ctx, W, H, s, fonts, { title, credit, image, focus }) {
     maxWidth: boxW - pad * 2, maxHeight: H * 0.55, maxLines: 4, size: 84 * s, minSize: 48 * s, lineHeight: 1.28,
   });
   const lineH = fit.size * 1.28;
-  const blockH = fit.lines.length * lineH;
+  const sub = fitCoverSub(ctx, fonts, subtitle, boxW - pad * 2, s);
+  const blockH = fit.lines.length * lineH + (sub ? sub.h : 0);
   const boxH = blockH + 44 * s + pad * 2;
   const boxY = (H - boxH) / 2;
   const ink = contrastText(C.coverPanel);
@@ -344,14 +556,14 @@ function drawCoverBox(ctx, W, H, s, fonts, { title, credit, image, focus }) {
   ctx.strokeRect(bm + inset, boxY + inset, boxW - inset * 2, boxH - inset * 2);
   ctx.restore();
   paintCoverTitle(ctx, fonts, fit, {
-    title, m: bm + pad, w: boxW - pad * 2, top: boxY + pad + 44 * s, lineH, color: ink, s, bg: C.coverPanel,
+    title, m: bm + pad, w: boxW - pad * 2, top: boxY + pad + 44 * s, lineH, color: ink, s, bg: C.coverPanel, sub,
   });
   drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m: 80 * s });
   return { overflow: fit.overflow };
 }
 
 /** 반쪽 색면: 위 사진 + 아래 색 면 위에 제목 */
-function drawCoverSplit(ctx, W, H, s, fonts, { title, credit, image, focus }) {
+function drawCoverSplit(ctx, W, H, s, fonts, { title, subtitle, credit, image, focus }) {
   // 9:16 은 사진을 조금 줄이고, 제목은 아래 캡션 자리 위의 색 면 가운데에 둠
   const tall = tallBottom(W, H, s);
   const imgH = Math.round(H * (tall ? 0.45 : H / W > 1.1 ? 0.55 : 0.5));
@@ -360,13 +572,14 @@ function drawCoverSplit(ctx, W, H, s, fonts, { title, credit, image, focus }) {
   ctx.fillRect(0, imgH, W, H - imgH);
   const m = 88 * s;
   const panelH = H - imgH - tall;
+  const sub = fitCoverSub(ctx, fonts, subtitle, W - m * 2, s);
   const fit = fitCoverTitle(ctx, fonts, title, {
-    maxWidth: W - m * 2, maxHeight: panelH - m * 2 - 44 * s, maxLines: 3, size: 88 * s, minSize: 50 * s, lineHeight: 1.26,
+    maxWidth: W - m * 2, maxHeight: panelH - m * 2 - 44 * s - (sub ? sub.h : 0), maxLines: 3, size: 88 * s, minSize: 50 * s, lineHeight: 1.26,
   });
   const lineH = fit.size * 1.26;
-  const blockH = fit.lines.length * lineH;
+  const blockH = fit.lines.length * lineH + (sub ? sub.h : 0);
   const top = imgH + (panelH - (blockH + 44 * s)) / 2 + 44 * s;
-  paintCoverTitle(ctx, fonts, fit, { title, m, w: W - m * 2, top, lineH, color: contrastText(C.coverPanel), s, bg: C.coverPanel });
+  paintCoverTitle(ctx, fonts, fit, { title, m, w: W - m * 2, top, lineH, color: contrastText(C.coverPanel), s, bg: C.coverPanel, sub });
   // 출처: 기본형 본문처럼 사진 아래 끝 바로 위
   drawCredit(ctx, W, s, credit, { bottom: imgH - CREDIT_STYLE.aboveImageBottom * s, m });
   return { overflow: fit.overflow };
@@ -376,7 +589,7 @@ function drawCoverSplit(ctx, W, H, s, fonts, { title, credit, image, focus }) {
  * 콜라주: 썸네일 면 색 배경 + 포인트 색 도형 + 오려낸 주인공(망점) + 제목 조각.
  * 배경이 복잡해 오릴 수 없는 사진과 픽셀아트는 찢은 종이 모양으로 붙임
  */
-function drawCoverCollage(ctx, W, H, s, fonts, { title, credit, image, focus, seed = 0, photoColor = false }) {
+function drawCoverCollage(ctx, W, H, s, fonts, { title, subtitle, credit, image, focus, seed = 0, photoColor = false }) {
   const m = 56 * s;
   const w = W - m * 2;
   const tall = tallBottom(W, H, s);
@@ -414,6 +627,23 @@ function drawCoverCollage(ctx, W, H, s, fonts, { title, credit, image, focus, se
     ctx.globalAlpha = empty ? 0.5 : 1;
     for (const p of fit.pieces) drawPiece(ctx, p, m, top, s, contrastText(p.paper));
     ctx.globalAlpha = 1;
+  }
+  // 보조 문구: 제목 조각 밑에 흰 종이 띠를 깔고 작은 글씨 (사진·도형 위에서도 읽히게)
+  const sub = fitCoverSub(ctx, fonts, subtitle, w * 0.86, s);
+  if (sub) {
+    const pad = 14 * s;
+    const subTop = top + fit.h + 18 * s;
+    setFont(ctx, fonts.body, fonts.body.weights.bold, sub.size, -0.01);
+    const sw = Math.max(...sub.lines.map((l) => ctx.measureText(l.map((p) => p.text).join('')).width));
+    const sx = alignLeft(align.title, m, w, sw);
+    if (hiddenField !== 'subtitle') {
+      ctx.save();
+      paperShadow(ctx, s * 0.5);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(sx - pad, subTop - pad * 0.6, sw + pad * 2, sub.lines.length * sub.lineH + pad * 1.2);
+      ctx.restore();
+    }
+    paintCoverSub(ctx, fonts, sub, { m, w, top: subTop, color: '#1D1D1F' });
   }
 
   const font = fonts.title;

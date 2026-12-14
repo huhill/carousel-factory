@@ -3,22 +3,22 @@
 //
 // job.status: queued(글 만들기 전) → submitting(글 완성, 접수 전) → waiting(OpenAI 에서 그리는 중) → done | failed
 
-import { BATCH_DISCOUNT, BRAND, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261214084858';
-import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261214084858';
-import { buildComposeRequest, modernBlock, normalizeComposition } from './compose.js?v=20261214084858';
-import { requestStructured } from './providers/openai-text.js?v=20261214084858';
-import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261214084858';
-import { getProvider } from './providers/index.js?v=20261214084858';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261214084858';
-import { COLLAGE_FONTS } from './collage.js?v=20261214084858';
-import { removeGreen } from './cutout.js?v=20261214084858';
-import { markPixel } from './pixel.js?v=20261214084858';
-import { fontById, loadGlyphs } from './fonts.js?v=20261214084858';
-import { loadImage, plainText, renderSlide } from './render.js?v=20261214084858';
-import { checkComposition } from './app-compose.js?v=20261214084858';
-import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261214084858';
-import { clampSize, effectiveColors, layoutById, normalizeSchedule, spotColor } from './app-state.js?v=20261214084858';
-import { addFinishedSet, saveJob } from './app-storage.js?v=20261214084858';
+import { BATCH_DISCOUNT, BRAND, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261214111648';
+import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261214111648';
+import { buildComposeRequest, modernBlock, normalizeComposition } from './compose.js?v=20261214111648';
+import { requestStructured } from './providers/openai-text.js?v=20261214111648';
+import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261214111648';
+import { getProvider } from './providers/index.js?v=20261214111648';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261214111648';
+import { COLLAGE_FONTS } from './collage.js?v=20261214111648';
+import { removeGreen } from './cutout.js?v=20261214111648';
+import { markPixel } from './pixel.js?v=20261214111648';
+import { fontById, loadGlyphs } from './fonts.js?v=20261214111648';
+import { loadImage, plainText, renderSlide } from './render.js?v=20261214111648';
+import { checkComposition } from './app-compose.js?v=20261214111648';
+import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261214111648';
+import { clampSize, effectiveColors, layoutById, normalizeSchedule, spotColor } from './app-state.js?v=20261214111648';
+import { addFinishedSet, saveJob } from './app-storage.js?v=20261214111648';
 
 const DONE = ['completed', 'expired', 'cancelled', 'failed'];
 const TEXT_USD = 0.025; // 글 구성 1회 어림값
@@ -32,7 +32,7 @@ function cardSize(draft) {
   return [p.w, p.h];
 }
 const coverOf = (draft) => ({
-  kind: 'cover', layout: draft.coverLayout, title: draft.title, seed: draft.coverSeed, photoColor: draft.coverPhotoColor, credit: '',
+  kind: 'cover', layout: draft.coverLayout, title: draft.title, subtitle: draft.coverSubtitle ?? '', seed: draft.coverSeed, photoColor: draft.coverPhotoColor, credit: '',
 });
 
 /** 세트 하나의 예상 비용(USD). 그림은 배치 반값. 품질 단가를 모르면 null */
