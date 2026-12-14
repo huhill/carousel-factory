@@ -1,7 +1,7 @@
 // 콜라주 썸네일: 제목에서 핵심 단어는 한 글자씩 크게, 나머지는 줄마다 한 조각으로 오려 배치합니다.
 // 모양(색·기울기·글꼴·가위질)은 seed 로만 정해져서, 같은 seed 면 언제 그려도 같은 그림이 나옵니다.
 
-import { fontById, fontStack } from './fonts.js?v=20261214111648';
+import { fontById, fontStack } from './fonts.js?v=20261214113408';
 
 /** 핵심 단어에서 제목 글꼴과 번갈아 쓰는 글꼴 */
 export const COLLAGE_FONTS = [fontById('notoserif'), fontById('blackhansans')];
@@ -9,7 +9,7 @@ export const COLLAGE_FONTS = [fontById('notoserif'), fontById('blackhansans')];
 const INK = '#1D1D1F';
 const WHITE = '#FFFFFF';
 const LINE = 12;     // 한 조각에 넣는 글자 수 (넘으면 두 조각으로)
-const BIG_ROW = 5;   // 핵심 단어 한 줄의 글자 수
+const BIG_TRY = 4;   // 핵심 단어를 나눠 볼 최대 줄 수 (가장 크게 보이는 쪽을 고름)
 const AUTO_MAX = 5;  // 핵심 단어를 자동으로 고를 때의 최대 글자 수
 
 /** seed 와 번호로 정해지는 0~1 난수 생성기 */
@@ -74,21 +74,48 @@ function toWords(runs) {
 
 const bigParts = (w) => letters(w.text).map((text) => ({ text, mark: w.mark, italic: w.italic }));
 
-/** 핵심 단어 묶음 → 줄. 길면 단어 사이에서, 한 단어가 길면 비슷한 길이로 나눔 */
-function bigRows(list) {
+/**
+ * 핵심 단어 묶음 → n줄. 단어 사이에서 글자 수가 고르게 나눔 (n이 단어 수보다 많으면 글자 단위로).
+ * 묶음 안에 직접 넣은 줄바꿈이 있으면 n과 상관없이 그 자리에서만 나눔
+ */
+function bigRows(list, n) {
   const words = [];
   for (const w of list) {
-    if (w.glue && words.length) words[words.length - 1].push(...bigParts(w));
-    else words.push(bigParts(w));
+    if (w.glue && words.length) words[words.length - 1].parts.push(...bigParts(w));
+    else words.push({ br: w.br, parts: bigParts(w) });
   }
-  words.slice(1).forEach((parts) => { parts[0].space = true; }); // 한 줄에 놓일 때 단어 사이를 띄움
-  const all = words.flat();
-  if (all.length <= BIG_ROW) return [{ big: true, parts: all }];
-  return words.flatMap((parts) => {
-    delete parts[0].space;
-    const size = Math.ceil(parts.length / Math.ceil(parts.length / (BIG_ROW + 1)));
-    return Array.from({ length: Math.ceil(parts.length / size) }, (_, i) => ({ big: true, parts: parts.slice(i * size, (i + 1) * size) }));
-  });
+  const row = (group) => {
+    const parts = group.flatMap((w) => w.parts);
+    group.slice(1).forEach((w) => { w.parts[0].space = true; }); // 한 줄 안의 단어 사이는 띄움
+    return { big: true, parts };
+  };
+  if (words.slice(1).some((w) => w.br)) {
+    const groups = [];
+    words.forEach((w, i) => { if (i === 0 || w.br) groups.push([]); groups[groups.length - 1].push(w); });
+    return groups.map(row);
+  }
+  if (n <= 1) return [row(words)];
+  if (n > words.length) {
+    // 단어 수보다 많은 줄: 글자를 고르게 나눔
+    const all = words.flatMap((w) => w.parts);
+    const size = Math.ceil(all.length / n);
+    return Array.from({ length: Math.ceil(all.length / size) }, (_, i) => ({ big: true, parts: all.slice(i * size, (i + 1) * size) }));
+  }
+  // 단어 사이 나눔 자리 중 가장 긴 줄이 가장 짧아지는 조합
+  const len = (a, b) => words.slice(a, b).reduce((t, w) => t + w.parts.length, 0);
+  let best = null;
+  const walk = (from, left, cuts) => {
+    if (left === 1) {
+      const all = [...cuts, words.length];
+      const worst = Math.max(...all.map((c, i) => len(i ? all[i - 1] : 0, c)));
+      // 같으면 나중 조합(윗줄이 긴 쪽: '답한 사람 / 0명')을 씀
+      if (!best || worst <= best.worst) best = { worst, all };
+      return;
+    }
+    for (let c = from + 1; c <= words.length - left + 1; c++) walk(c, left - 1, [...cuts, c]);
+  };
+  walk(0, n, []);
+  return best.all.map((c, i) => row(words.slice(i ? best.all[i - 1] : 0, c)));
 }
 
 /** 나머지 글 → 줄마다 한 조각 (형광펜 부분만 다른 색 조각). 직접 넣은 줄바꿈을 지키고, 길면 비슷한 길이로 나눔 */
@@ -120,14 +147,14 @@ function stripRows(words) {
   });
 }
 
-function toRows(words) {
+function toRows(words, n) {
   const blocks = [];
   for (const w of words) {
     const last = blocks[blocks.length - 1];
     if (last && last.big === Boolean(w.big)) last.words.push(w);
     else blocks.push({ big: Boolean(w.big), words: [w] });
   }
-  return blocks.flatMap((b) => (b.big ? bigRows(b.words) : stripRows(b.words)));
+  return blocks.flatMap((b) => (b.big ? bigRows(b.words, n) : stripRows(b.words)));
 }
 
 function setPieceFont(ctx, p, size) {
@@ -139,8 +166,23 @@ function setPieceFont(ctx, p, size) {
  * 제목 배치: 위에서 아래로 한 덩어리. 마지막 핵심 단어 뒤의 글은 큰 글자 끝에 살짝 겹쳐 이어 읽히게 함
  * → { pieces, h, lastH, overflow } (조각 좌표는 묶음 왼쪽 위 기준 가운데)
  */
-export function layoutCollage(ctx, runs, { titleFont, seed, accent, w, max, s, flip }) {
-  const rows = toRows(toWords(runs));
+export function layoutCollage(ctx, runs, opts) {
+  // 핵심 단어를 1~BIG_TRY줄로 나눠 보고, 큰 글자가 가장 크게 나오는 쪽을 씀 (거의 같으면 줄이 적은 쪽)
+  const words = toWords(runs);
+  let best = null;
+  const seen = new Set();
+  for (let n = 1; n <= BIG_TRY; n++) {
+    const rows = toRows(words, n);
+    const key = rows.map((r) => r.parts.length).join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const out = arrangeCollage(ctx, rows, opts);
+    if (!best || out.bigSize > best.bigSize * 1.08) best = out;
+  }
+  return best;
+}
+
+function arrangeCollage(ctx, rows, { titleFont, seed, accent, w, max, s, flip, align = 'left' }) {
   const r0 = seeded(seed);
   const fonts = [titleFont, ...COLLAGE_FONTS.filter((f) => f.id !== titleFont.id)];
   const papers = r0() < 0.5 ? [INK, WHITE, accent] : [WHITE, INK, accent];
@@ -189,7 +231,8 @@ export function layoutCollage(ctx, runs, { titleFont, seed, accent, w, max, s, f
     const shift = row.after ? Math.min(slack, Math.max(48 * s, bigW - rowW)) : inset;
     if (row.big) bigW = inset + rowW;
     y += space(row, rows[i - 1], k);
-    let x = flip ? slack - shift : shift;
+    // 정렬 설정을 따름 (왼쪽·오른쪽은 계단 들여쓰기를 그쪽 기준으로, 가운데는 들여쓰기 없이)
+    let x = align === 'center' ? slack / 2 : align === 'right' ? slack - shift : shift;
     const mid = x + rowW / 2;
     for (const p of row.parts) {
       const pw = p.em * size;
@@ -205,6 +248,7 @@ export function layoutCollage(ctx, runs, { titleFont, seed, accent, w, max, s, f
     h: y,
     lastH: rows.at(-1)?.after ? rowH(rows.at(-1), k) : 0, // 마지막 글줄 높이 (붙인 사진이 이만큼 뒤로 올라옴)
     overflow: rows.some((row) => row.size * k < (row.big ? 80 : 44) * s),
+    bigSize: Math.min(...rows.filter((r) => r.big).map((r) => r.size * k), Infinity),
   };
 }
 

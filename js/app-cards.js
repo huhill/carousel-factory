@@ -1,12 +1,12 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { issueText, liveIssues } from './fact-check.js?v=20261214111648';
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261214111648';
-import { formatKrw, formatUsd } from './pricing.js?v=20261214111648';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261214111648';
-import { loadGlyphs } from './fonts.js?v=20261214111648';
-import { COLLAGE_FONTS } from './collage.js?v=20261214111648';
-import { isPixel } from './pixel.js?v=20261214111648';
+import { issueText, liveIssues } from './fact-check.js?v=20261214113408';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261214113408';
+import { formatKrw, formatUsd } from './pricing.js?v=20261214113408';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261214113408';
+import { loadGlyphs } from './fonts.js?v=20261214113408';
+import { COLLAGE_FONTS } from './collage.js?v=20261214113408';
+import { isPixel } from './pixel.js?v=20261214113408';
 import {
   touched,
   $,
@@ -29,15 +29,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261214111648';
-import { changed, notify } from './app-ui.js?v=20261214111648';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261214111648';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261214111648';
-import { clearLogo, setLogo } from './app-logo.js?v=20261214111648';
-import { drawStickers } from './stickers.js?v=20261214111648';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261214111648';
-import { generate, updateActions } from './app-generate.js?v=20261214111648';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261214111648';
+} from './app-state.js?v=20261214113408';
+import { changed, notify } from './app-ui.js?v=20261214113408';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261214113408';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261214113408';
+import { clearLogo, setLogo } from './app-logo.js?v=20261214113408';
+import { drawStickers } from './stickers.js?v=20261214113408';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261214113408';
+import { generate, updateActions } from './app-generate.js?v=20261214113408';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261214113408';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -78,7 +78,7 @@ export function createCard(slot) {
       </span>
       <select class="title-select" aria-label="타이틀 후보" hidden></select>
       <select class="layout-select" aria-label="형식" hidden>
-        ${(slot.id === 'cover' ? COVER_LAYOUTS : slot.id === 'cta' ? CTA_LAYOUTS : SLIDE_LAYOUTS).map((l) => `<option value="${l.id}">${l.label}</option>`).join('')}
+        ${(slot.id === 'cover' ? COVER_LAYOUTS : slot.id === 'cta' ? CTA_LAYOUTS : SLIDE_LAYOUTS).map((l) => `<option value="${l.id}"${l.hidden ? ' hidden' : ''}>${l.label}</option>`).join('')}
       </select>
       <span class="counter" hidden></span>
       <span class="format-tools" aria-label="선택한 글자 꾸미기">
@@ -650,6 +650,8 @@ export function updateCard(card, slide) {
   const isCta = slide.kind === 'cta';
   card.layoutSel.hidden = !isBody && !isCover && !isCta;
   if ((isBody || isCover || isCta) && document.activeElement !== card.layoutSel) card.layoutSel.value = slide.layout;
+  // 숨긴 썸네일 형식은 지금 그 형식인 카드에서만 메뉴에 보임
+  if (isCover) for (const o of card.layoutSel.options) o.hidden = Boolean(COVER_LAYOUTS.find((l) => l.id === o.value)?.hidden) && o.value !== slide.layout;
   card.remove.hidden = !isBody;
   card.handle.classList.toggle('draggable', isBody && state.bodies.length > 1);
   if (isBody) card.remove.disabled = state.bodies.length <= 1;

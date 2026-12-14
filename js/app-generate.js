@@ -1,19 +1,19 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND, CUTOUT_STYLE, IMAGE_STYLES } from './config.js?v=20261214111648';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261214111648';
-import { getProvider } from './providers/index.js?v=20261214111648';
-import { removeGreen } from './cutout.js?v=20261214111648';
-import { markPixel } from './pixel.js?v=20261214111648';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261214111648';
-import { loadImage, plainText } from './render.js?v=20261214111648';
-import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261214111648';
-import { extractPalette } from './palette.js?v=20261214111648';
-import { $, CENTER, currentModel, currentSize, hasContent, slides, spotColor, state, toneBase, usesImage } from './app-state.js?v=20261214111648';
-import { hideNotice, notify } from './app-ui.js?v=20261214111648';
-import { toggleSettings } from './app-settings.js?v=20261214111648';
-import { scheduleRender } from './app-cards.js?v=20261214111648';
-import { downloadZip } from './app-export.js?v=20261214111648';
+import { BRAND, CUTOUT_STYLE, IMAGE_STYLES } from './config.js?v=20261214113408';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261214113408';
+import { getProvider } from './providers/index.js?v=20261214113408';
+import { removeGreen } from './cutout.js?v=20261214113408';
+import { markPixel } from './pixel.js?v=20261214113408';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261214113408';
+import { loadImage, plainText } from './render.js?v=20261214113408';
+import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261214113408';
+import { extractPalette } from './palette.js?v=20261214113408';
+import { $, CENTER, currentModel, currentSize, hasContent, slides, spotColor, state, toneBase, usesImage } from './app-state.js?v=20261214113408';
+import { hideNotice, notify } from './app-ui.js?v=20261214113408';
+import { toggleSettings } from './app-settings.js?v=20261214113408';
+import { scheduleRender } from './app-cards.js?v=20261214113408';
+import { downloadZip } from './app-export.js?v=20261214113408';
 
 // ── 이미지 생성 ─────────────────────────────────
 

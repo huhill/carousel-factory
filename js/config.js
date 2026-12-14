@@ -148,8 +148,9 @@ export const COVER_LAYOUTS = [
   { id: 'classic', label: '기본형' },        // 사진 전체 + 하단 어둡게 + 아래쪽 제목
   { id: 'center', label: '중앙 큰 제목' },   // 사진 전체에 고른 덮개 + 가운데 큰 제목
   { id: 'band', label: '상단 띠' },          // 위쪽 색 띠 안에 제목 + 아래 사진
-  { id: 'box', label: '박스' },              // 사진 위에 띄운 색 박스 안에 제목
-  { id: 'split', label: '반쪽 색면' },       // 위 사진 + 아래 색 면 위 제목
+  // hidden: 새로 고르는 메뉴에서는 숨김. 이미 이 형식으로 저장한 작업은 그대로 그려짐
+  { id: 'box', label: '박스', hidden: true },              // 사진 위에 띄운 색 박스 안에 제목
+  { id: 'split', label: '반쪽 색면', hidden: true },       // 위 사진 + 아래 색 면 위 제목
   { id: 'collage', label: '콜라주' },        // 포인트 색 도형 + 오려낸 주인공 + 제목 조각
 ];
 

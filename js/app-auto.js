@@ -1,16 +1,16 @@
 // 자동 제작 화면: 원문 여러 개 → 세트마다 글은 바로, 그림은 배치(반값)로 맡기고, 완성되면 보관함에 넣습니다.
 
-import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261214111648';
-import { TONES } from './compose.js?v=20261214111648';
-import { formatKrw } from './pricing.js?v=20261214111648';
-import { cancelBatch } from './providers/openai-batch.js?v=20261214111648';
-import { $, draftData, state, store } from './app-state.js?v=20261214111648';
-import { notify } from './app-ui.js?v=20261214111648';
-import { toggleSettings } from './app-settings.js?v=20261214111648';
-import { updateActions } from './app-generate.js?v=20261214111648';
-import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261214111648';
-import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261214111648';
-import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261214111648';
+import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261214113408';
+import { TONES } from './compose.js?v=20261214113408';
+import { formatKrw } from './pricing.js?v=20261214113408';
+import { cancelBatch } from './providers/openai-batch.js?v=20261214113408';
+import { $, draftData, state, store } from './app-state.js?v=20261214113408';
+import { notify } from './app-ui.js?v=20261214113408';
+import { toggleSettings } from './app-settings.js?v=20261214113408';
+import { updateActions } from './app-generate.js?v=20261214113408';
+import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261214113408';
+import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261214113408';
+import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261214113408';
 
 const MAX_SOURCES = 10;
 const MIN_LENGTH = 30;
@@ -56,7 +56,7 @@ function clean(src) {
     links: cleanLinks(src.links),
     count: src.count === 'auto' || (Number(src.count) >= 2 && Number(src.count) <= MAX_BODY_COUNT) ? String(src.count) : 'auto',
     tone: valid(TONES, src.tone, d.tone),
-    cover: valid(COVER_LAYOUTS, src.cover, d.cover),
+    cover: valid(COVER_LAYOUTS.filter((l) => !l.hidden), src.cover, d.cover),
     style: valid(IMAGE_STYLES, src.style, d.style),
   };
 }
@@ -341,7 +341,7 @@ export function initAuto() {
     count: '<option value="auto">자동 (내용에 맞게)</option>'
       + Array.from({ length: MAX_BODY_COUNT - 1 }, (_, i) => `<option value="${i + 2}">${i + 2}장</option>`).join(''),
     tone: list(TONES),
-    cover: list(COVER_LAYOUTS),
+    cover: list(COVER_LAYOUTS.filter((l) => !l.hidden)),
     style: list(IMAGE_STYLES),
   };
   let saved = [];
