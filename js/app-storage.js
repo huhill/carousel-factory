@@ -4,11 +4,11 @@
 //  - 같은 이미지는 한 번만 저장 (여러 세트가 같은 그림을 써도 한 벌)
 //  - 이 브라우저에만 남음. 브라우저의 사이트 데이터를 지우면 함께 사라짐
 
-import { isPixel, markPixel } from './pixel.js?v=20261214143921';
-import { photoNote, setPhotoNote } from './photo-note.js?v=20261214143921';
-import { loadImage } from './render.js?v=20261214143921';
-import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261214143921';
-import { restoreVoice, voiceData } from './app-voice.js?v=20261214143921';
+import { isPixel, markPixel } from './pixel.js?v=20261214144910';
+import { photoNote, setPhotoNote } from './photo-note.js?v=20261214144910';
+import { loadImage } from './render.js?v=20261214144910';
+import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261214144910';
+import { restoreVoice, voiceData } from './app-voice.js?v=20261214144910';
 
 const DB_NAME = new URLSearchParams(location.search).has('selftest') ? 'cardnews-selftest' : 'cardnews';
 const WORK_DELAY = 1500;
@@ -245,6 +245,24 @@ export async function openSet(id) {
   touchListeners.delete(scheduleWorkSave);
   await put('meta', { ...set.work, setId: set.id }, 'work');
   store.set(DRAFT_KEY, JSON.stringify(set.work.draft));
+  endReview();
+  location.reload();
+}
+
+// ── 자동 제작 원고 검수 ─────────────────────────
+
+const REVIEW_KEY = 'cardnews.review';
+/** 지금 편집기에 열린 검수 중 원고의 자동 제작 작업 id (없으면 null) */
+export const reviewJobId = () => store.get(REVIEW_KEY) || null;
+export const endReview = () => store.del(REVIEW_KEY);
+
+/** 승인 대기 원고를 편집기로 열기 (그림 없이 글·설정만). 세트 열기처럼 새로고침 */
+export async function openReview(job) {
+  clearTimeout(workTimer);
+  touchListeners.delete(scheduleWorkSave);
+  await put('meta', { draft: job.draft, setId: null }, 'work');
+  store.set(DRAFT_KEY, JSON.stringify(job.draft));
+  store.set(REVIEW_KEY, job.id);
   location.reload();
 }
 
@@ -254,6 +272,7 @@ export async function startNewSet() {
   touchListeners.delete(scheduleWorkSave);
   await del('meta', 'work');
   store.del(DRAFT_KEY);
+  endReview();
   location.reload();
 }
 

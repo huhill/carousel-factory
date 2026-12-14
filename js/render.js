@@ -1,11 +1,11 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261214143921';
-import { fontStack } from './fonts.js?v=20261214143921';
-import { isPixel } from './pixel.js?v=20261214143921';
-import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261214143921';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261214143921';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261214144910';
+import { fontStack } from './fonts.js?v=20261214144910';
+import { isPixel } from './pixel.js?v=20261214144910';
+import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261214144910';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261214144910';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -1128,19 +1128,21 @@ function drawCtaBook(ctx, W, H, s, fonts, { text, account = '' }) {
     font, weight: font.weights.bold, maxWidth: W - m * 2, maxLines: 3, size: 60 * s, minSize: 36 * s, tracking: -0.02, lineHeight: 1.4,
   });
   const lineH = fit.size * 1.4;
-  const textH = fit.lines.length * lineH;
+  // 문구가 비면 글자는 그리지 않음 (내보낸 이미지에 안내 문구가 찍히지 않게). 누를 자리만 한 줄 남김
+  const empty = !text.trim();
+  const textH = empty ? 0 : fit.lines.length * lineH;
   const top = Math.min((H - textH) / 2 + 350 * s, H - m * 0.8 - textH);
 
   const showCta = addTextBox({
-    field: 'cta', x: m, y: top, w: W - m * 2, h: textH,
+    field: 'cta', x: m, y: empty ? top - lineH - 20 * s : top, w: W - m * 2, h: empty ? lineH : textH,
     size: fit.size, lineH, weight: font.weights.bold, family: fontStack(font), color: C.ctaText,
     align: align.cta, tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.cta,
   });
   ctx.fillStyle = C.ctaText;
   ctx.textBaseline = 'middle';
-  if (showCta) drawLines(ctx, fit, alignX(align.cta, m, W - m * 2), top, lineH, align.cta);
-  if (account.trim()) drawAccount(ctx, W, s, fonts, account.trim(), m, top + textH + 20 * s);
-  return { overflow: fit.overflow };
+  if (showCta && !empty) drawLines(ctx, fit, alignX(align.cta, m, W - m * 2), top, lineH, align.cta);
+  if (account.trim()) drawAccount(ctx, W, s, fonts, account.trim(), m, top + (empty ? 0 : textH + 20 * s));
+  return { overflow: !empty && fit.overflow };
 }
 
 /** 계정 이름 (형광펜 띠). y 는 위쪽 끝 */
@@ -1181,7 +1183,9 @@ function drawCta(ctx, W, H, s, fonts, { text, logo, account = '' }) {
     lineHeight: 1.4,
   });
   const lineH = fit.size * 1.4;
-  const textH = fit.lines.length * lineH;
+  // 문구가 비면 로고(또는 계정 이름·브랜드 이름)만 가운데에. 누를 자리는 그 위에 한 줄
+  const empty = !text.trim();
+  const textH = empty ? 0 : fit.lines.length * lineH;
 
   let logoW = 0;
   let logoH = 0;
@@ -1194,22 +1198,23 @@ function drawCta(ctx, W, H, s, fonts, { text, logo, account = '' }) {
       logoW = maxLogoW;
     }
   }
-  const gap = 80 * s;
+  const gap = empty ? 0 : 80 * s;
   // 계정 이름: 로고 아래 20px, 본문 폰트 40px (로고가 없으면 로고 자리에)
   const acct = account.trim();
   const acctSize = 40 * s;
   const acctGap = logo ? 20 * s : 0;
   const acctH = acct ? acctGap + acctSize * 1.2 : 0;
-  const total = textH + (logo || acct ? gap + logoH + acctH : 0);
+  const brandH = !logo && !acct ? 44 * s : 0; // 로고·계정 이름이 없으면 브랜드 이름 한 줄
+  const total = textH + (logo || acct ? gap + logoH + acctH : (empty ? brandH : 0));
   const top = (H - total) / 2;
 
   const showCta = addTextBox({
-    field: 'cta', x: m, y: top, w: W - m * 2, h: textH,
+    field: 'cta', x: m, y: empty ? Math.max(m, top - 80 * s - lineH) : top, w: W - m * 2, h: empty ? lineH : textH,
     size: fit.size, lineH, weight: font.weights.bold, family: fontStack(font), color: C.ctaText,
     align: align.cta, tracking: -0.02, anchor: 'top', placeholder: PLACEHOLDERS.cta,
   });
   ctx.fillStyle = C.ctaText;
-  if (showCta) drawLines(ctx, fit, alignX(align.cta, m, W - m * 2), top, lineH, align.cta);
+  if (showCta && !empty) drawLines(ctx, fit, alignX(align.cta, m, W - m * 2), top, lineH, align.cta);
 
   if (logo) ctx.drawImage(logo, alignLeft(align.cta, m, W - m * 2, logoW), top + textH + gap, logoW, logoH);
   if (acct) {
@@ -1220,7 +1225,7 @@ function drawCta(ctx, W, H, s, fonts, { text, logo, account = '' }) {
     ctx.textAlign = align.cta;
     ctx.fillText(BRAND.name, alignX(align.cta, m, W - m * 2), top + textH + gap + 22 * s);
   }
-  return { overflow: fit.overflow };
+  return { overflow: !empty && fit.overflow };
 }
 
 // ── 텍스트 ─────────────────────────────────────

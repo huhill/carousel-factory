@@ -2,9 +2,9 @@
 // 지시문은 기획 문서 '카드뉴스 채널 자동화 운영안 v5'의 호출 1·2 원문 + 테스트에서 더한 보정 문구.
 // 공지(notice)는 이 흐름을 쓰지 않고 기존 buildComposeRequest 로 씁니다.
 
-import { TEXT_MODEL } from './config.js?v=20261214143921';
-import { TONES } from './compose.js?v=20261214143921';
-import { requestStructured } from './providers/openai-text.js?v=20261214143921';
+import { TEXT_MODEL } from './config.js?v=20261214144910';
+import { TONES } from './compose.js?v=20261214144910';
+import { requestStructured } from './providers/openai-text.js?v=20261214144910';
 
 export const V5_OPENINGS = ["일상 장면", "익숙한 말", "사고실험", "결과 먼저", "원문 장면", "직접 참여", "판단 유도", "미스터리"];
 export const V5_MOODS = ["사회 비평", "재치 있는 뒤집기", "블랙코미디·풍자", "긴장감 있는 역사 서사", "담담한 여운", "지적 호기심"];
@@ -20,7 +20,7 @@ const WRITE_SCHEMA = {"type": "object", "additionalProperties": false, "required
 const PALETTE = { type: 'array', description: '이 카드뉴스 그림 전체에 함께 쓸 색 5개. 주제와 분위기에 맞고 서로 어울리게, #RRGGBB 형식으로', items: { type: 'string' } };
 const WRITE_SCHEMA_WITH_PALETTE = { ...WRITE_SCHEMA, required: [...WRITE_SCHEMA.required, 'palette'], properties: { ...WRITE_SCHEMA.properties, palette: PALETTE } };
 
-const SCORE_KEYS = ["cover_pull", "discovery", "momentum", "clarity", "ending", "share_reason"];
+export const SCORE_KEYS = ["cover_pull", "discovery", "momentum", "clarity", "ending", "share_reason"];
 
 // 두 호출에 같이 넣는 설정 (앱에는 글감 축·게시 슬롯·최근 게시 목록이 아직 없어 '지정 없음')
 function settingsLines({ slideCount, tone, allowSchedule, kind }) {
@@ -95,24 +95,71 @@ export function planNote(plan) {
   return `고른 기획: ${plan.plan_type} · 보낼 상대: ${plan.send_line}`;
 }
 
+const spendOf = (usage) => (usage ? ((usage.input_tokens ?? 0) * TEXT_MODEL.price.input + (usage.output_tokens ?? 0) * TEXT_MODEL.price.output) / 1e6 : 0);
+
+/** 호출 1만: 기획 세 안 (원문 구성 창에서 사람이 고를 때) */
+export async function runPlan({ apiKey, reasoning, opts, onSpend = () => {} }) {
+  const { data, usage } = await requestStructured({ apiKey, model: TEXT_MODEL.id, reasoning, ...buildPlanRequest(opts) });
+  onSpend(spendOf(usage));
+  return data;
+}
+
+/** 호출 2만: 고른 안(1~3)으로 집필 */
+export async function runWrite({ apiKey, reasoning, opts, planData, index, onSpend = () => {} }) {
+  const { data, usage } = await requestStructured({ apiKey, model: TEXT_MODEL.id, reasoning, ...buildWriteRequest(opts, planData, index) });
+  onSpend(spendOf(usage));
+  return data;
+}
+
 /**
- * 기획 → 고르기 → 집필 두 번 호출. 호출마다 onSpend(usd) (중간에 멈춰도 쓴 비용은 기록되게)
+ * 자동 제작용: 기획 → 앱이 고름 → 집필. 호출마다 onSpend(usd) (중간에 멈춰도 쓴 비용은 기록되게)
  * 고를 안이 없으면 Error (message 에 이유와 필요한 자료)
- * @returns {Promise<{ data: object, plan: object }>} data = 집필 응답 (normalizeComposition 에 그대로)
+ * @returns {Promise<{ data: object, plan: object, planData: object, index: number }>}
  */
 export async function composeV5({ apiKey, reasoning, opts, onSpend = () => {}, onStep = () => {} }) {
-  const call = async (request) => {
-    const { data, usage } = await requestStructured({ apiKey, model: TEXT_MODEL.id, reasoning, ...request });
-    if (usage) onSpend(((usage.input_tokens ?? 0) * TEXT_MODEL.price.input + (usage.output_tokens ?? 0) * TEXT_MODEL.price.output) / 1e6);
-    return data;
-  };
   onStep('plan');
-  const planData = await call(buildPlanRequest(opts));
+  const planData = await runPlan({ apiKey, reasoning, opts, onSpend });
   const pick = selectPlan(planData);
   if (!pick.plan) {
     throw new Error(`${pick.reason}${pick.missing.length ? ` 필요한 자료: ${pick.missing.join(' / ')}` : ''}`);
   }
   onStep('write');
-  const data = await call(buildWriteRequest(opts, planData, pick.index));
-  return { data, plan: pick.plan };
+  const data = await runWrite({ apiKey, reasoning, opts, planData, index: pick.index, onSpend });
+  return { data, plan: pick.plan, planData, index: pick.index };
 }
+
+// ── 원문 고유 재료 검사 (비용 없음) ──────────────────
+
+const PARTICLE = /(으로|에서|까지|부터|에게|한테|처럼|보다|이라|라는|이란|은|는|이|가|을|를|에|의|와|과|도|로|만|란)$/;
+const squash = (t) => (t ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/** 재료 문장의 핵심 낱말 (두 글자 이상, 끝 조사 떼고) */
+const wordsOf = (t) => [...new Set((t ?? '').split(/[^\p{L}\p{N}]+/u)
+  .map((w) => w.replace(PARTICLE, ''))
+  .filter((w) => [...w].length >= 2))];
+
+/**
+ * 기획 단계가 뽑은 '이 원문에만 있는 재료'가 완성 글(제목·본문)에 실제로 쓰였는지.
+ * 재료 하나의 핵심 낱말 셋 중 하나 이상이 글에 있으면 쓴 것으로 봄 (말을 바꿔 쓰면 놓칠 수 있는 어림 검사)
+ * @returns {{ total: number, missing: string[], warn: boolean }}
+ */
+export function signatureCheck(elements, texts) {
+  const body = squash((texts ?? []).join(' '));
+  const list = (elements ?? []).map((e) => (e ?? '').trim()).filter(Boolean);
+  const missing = list.filter((el) => {
+    const words = wordsOf(el);
+    if (!words.length) return false;
+    const hit = words.filter((w) => body.includes(squash(w)) || ([...w].length >= 3 && body.includes(squash([...w].slice(0, -1).join(''))))).length;
+    return hit < Math.ceil(words.length / 3);
+  });
+  // 절반 넘게 빠지면 원문에서 벗어났을 가능성이 큼
+  return { total: list.length, missing, warn: list.length > 0 && missing.length * 2 > list.length };
+}
+
+/** 경고 문장 (없으면 빈 문자열) */
+export function signatureText(check) {
+  if (!check?.warn) return '';
+  return `원문 고유 재료 ${check.total}개 중 ${check.missing.length}개가 글에 안 보여요. 원문에서 벗어났는지 확인해 보세요: ${check.missing.join(' / ')}`;
+}
+
+/** 완성 글(normalizeComposition 결과)에서 검사할 글자 */
+export const resultTexts = (result) => [result.title, ...result.slides.map((sl) => [sl.text, ...sl.rows.map((r) => `${r.label} ${r.value}`)].join(' '))];

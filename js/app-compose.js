@@ -1,16 +1,16 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261214143921';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261214143921';
-import { buildComposeRequest, KIND_LABELS, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261214143921';
-import { composeV5, planNote } from './compose-v5.js?v=20261214143921';
-import { emptyLinks, fetchLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261214143921';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261214143921';
-import { requestStructured } from './providers/openai-text.js?v=20261214143921';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261214143921';
-import { changed, notify } from './app-ui.js?v=20261214143921';
-import { toggleSettings } from './app-settings.js?v=20261214143921';
-import { updateActions } from './app-generate.js?v=20261214143921';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261214144910';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261214144910';
+import { buildComposeRequest, KIND_LABELS, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261214144910';
+import { planNote, resultTexts, runPlan, runWrite, SCORE_KEYS, selectPlan, signatureCheck, signatureText } from './compose-v5.js?v=20261214144910';
+import { emptyLinks, fetchLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261214144910';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261214144910';
+import { requestStructured } from './providers/openai-text.js?v=20261214144910';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261214144910';
+import { changed, notify } from './app-ui.js?v=20261214144910';
+import { toggleSettings } from './app-settings.js?v=20261214144910';
+import { updateActions } from './app-generate.js?v=20261214144910';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -29,34 +29,55 @@ export function initCompose() {
   $('composeEffort').value = state.settings.composeEffort ?? TEXT_MODEL.reasoning;
   $('composeEffort').addEventListener('change', () => { state.settings.composeEffort = $('composeEffort').value; saveDraft(); });
   const source = $('composeSource');
-  const updateLength = () => { $('composeLength').textContent = `${[...source.value].length.toLocaleString('ko-KR')}자`; };
-  // 원문이 바뀌면 찾은 후보는 다시 (적어 둔 직접 입력 방향은 남김)
-  source.addEventListener('input', () => { updateLength(); if (hasChoice(links)) resetLinks(); });
-  $('composeModern').addEventListener('change', resetLinks);
+  // 원문이 바뀌면 찾은 후보·기획안은 다시 (적어 둔 직접 입력 방향은 남김)
+  source.addEventListener('input', () => { updateLength(); clearPlans(); if (hasChoice(links)) resetLinks(); });
+  $('composeModern').addEventListener('change', () => { clearPlans(); resetLinks(); });
+  for (const id of ['composeCount', 'composeTone', 'composeKind', 'composeSchedule']) $(id).addEventListener('change', clearPlans);
   $('composeOpen').addEventListener('click', () => {
     $('composeError').hidden = true;
     updateLength();
     if ($('composeModern').checked && !links) resetLinks();
     dialog.showModal();
-    source.focus();
+    if (!plans) source.focus();
   });
   $('composeClose').addEventListener('click', () => dialog.close());
   $('composeRun').addEventListener('click', runCompose);
 }
 
+const updateLength = () => { $('composeLength').textContent = `${[...$('composeSource').value].length.toLocaleString('ko-KR')}자`; };
+const showError = (text) => { $('composeError').textContent = text; $('composeError').hidden = false; };
+const spendText = (usd) => (usd != null ? ` (이번 요청 비용 ${formatKrw(usd)})` : '');
+
+function readOpts() {
+  const count = $('composeCount').value;
+  return {
+    source: $('composeSource').value.trim(),
+    slideCount: count === 'auto' ? 'auto' : Number(count),
+    tone: $('composeTone').value,
+    allowSchedule: $('composeSchedule').checked,
+    modern: pickedModern(links),
+    kind: $('composeKind').value,
+  };
+}
+
+function needsApiKey() {
+  if (state.apiKey) return false;
+  $('composeDialog').close();
+  toggleSettings(true);
+  $('apiKey').focus();
+  notify('OpenAI API 키를 먼저 입력하세요.', 'error');
+  return true;
+}
+
+const hasCardText = () => state.title.trim() || state.bodies.some((b) => b.text.trim() || b.schedule.rows.some((r) => r.value.trim()));
+
 export async function runCompose() {
-  const source = $('composeSource').value.trim();
-  const showError = (text) => { $('composeError').textContent = text; $('composeError').hidden = false; };
   $('composeError').hidden = true;
+  // 기획안을 받아 둔 상태: 고른 안으로 쓰기
+  if (plans) return writePicked();
+  const source = $('composeSource').value.trim();
   if ([...source].length < 30) return showError('원문을 30자 이상 붙여넣어 주세요.');
-  if (!state.apiKey) {
-    $('composeDialog').close();
-    toggleSettings(true);
-    $('apiKey').focus();
-    return notify('OpenAI API 키를 먼저 입력하세요.', 'error');
-  }
-  const hasText = state.title.trim() || state.bodies.some((b) => b.text.trim() || b.schedule.rows.some((r) => r.value.trim()));
-  if (hasText && !confirm('지금 카드의 글을 새 내용으로 바꿉니다. 진행할까요?')) return;
+  if (needsApiKey()) return;
 
   const btn = $('composeRun');
   // 요즘 이야기로 시작: 후보를 먼저 받아 보여주고, 고른 뒤 다시 누르면 구성
@@ -75,59 +96,162 @@ export async function runCompose() {
     }
     return;
   }
-  const modern = pickedModern(links);
-
-  const count = $('composeCount').value;
-  const opts = {
-    source,
-    slideCount: count === 'auto' ? 'auto' : Number(count),
-    tone: $('composeTone').value,
-    allowSchedule: $('composeSchedule').checked,
-    modern,
-    kind: $('composeKind').value,
-  };
+  const opts = readOpts();
   const reasoning = $('composeEffort').value || TEXT_MODEL.reasoning;
-  btn.disabled = true;
-  btn.textContent = '구성 중… (수십 초 걸릴 수 있어요)';
   let usd = null;
   const spend = (v) => { usd = (usd ?? 0) + v; addSpend(v); };
+  btn.disabled = true;
   try {
-    let data;
-    let plan = null;
-    if (opts.kind === 'notice') {
-      // 공지는 기획 경쟁 없이 기존 한 번 호출
-      const res = await requestStructured({ apiKey: state.apiKey, model: TEXT_MODEL.id, reasoning, ...buildComposeRequest(opts) });
-      data = res.data;
-      if (res.usage) spend(((res.usage.input_tokens ?? 0) * TEXT_MODEL.price.input + (res.usage.output_tokens ?? 0) * TEXT_MODEL.price.output) / 1e6);
-    } else {
-      // 채널 운영안 v5: 기획 세 안 → 앱이 고름 → 집필
-      ({ data, plan } = await composeV5({
-        apiKey: state.apiKey, reasoning, opts, onSpend: spend,
-        onStep: (s) => { btn.textContent = s === 'plan' ? '기획 세 안 만드는 중… (1/2)' : '고른 기획으로 쓰는 중… (2/2)'; },
-      }));
+    if (opts.kind !== 'notice') {
+      // 채널 운영안 v5: 기획 세 안을 먼저 받아 보여주고, 사람이 고르면 집필 (runCompose 다시 → writePicked)
+      btn.textContent = '기획 세 안 만드는 중… (수십 초 걸릴 수 있어요)';
+      const data = await runPlan({ apiKey: state.apiKey, reasoning, opts, onSpend: spend });
+      const pick = selectPlan(data);
+      if (data.insufficient || !Array.isArray(data.plans) || data.plans.length !== 3) {
+        throw new Error(`원문 정보가 부족해 기획을 만들지 못했어요. ${data.missing || pick.reason || '구체적인 내용이 담긴 글을 더 붙여넣어 주세요.'}`);
+      }
+      setPlans({ data, opts, picked: pick.index ?? firstAlive(data) });
+      updateActions();
+      notify(`기획 세 안을 만들었어요${spendText(usd)}. 하나 고르고 '고른 기획으로 쓰기'를 누르세요.`);
+      return;
     }
-    const result = normalizeComposition(data);
-    // 원문 정보가 부족하면 카드는 그대로 두고 창에서 안내만
-    if (result.insufficient || !result.slides.length) {
-      throw new Error(`원문 정보가 부족해 카드를 만들지 않았어요. ${result.missing || '기사, 보도자료, 메모처럼 구체적인 내용이 담긴 글을 더 붙여넣어 주세요.'}`
-        + (usd != null ? ` (이번 요청 비용 ${formatKrw(usd)})` : ''));
-    }
-    const flagged = applyComposition(result, source + modernBlock(modern));
-    const fewer = count !== 'auto' && result.slides.length < Number(count)
-      ? ` 원문 내용에 맞춰 본문을 ${count}장 대신 ${result.slides.length}장으로 줄였어요.` : '';
-    const review = flagged ? ` '확인 필요' 표시가 ${flagged}곳 있으니 원문과 비교해 보세요.` : '';
-    if (usd != null) {
-      const kindNote = $('composeKind').value === 'auto' ? ` '${KIND_LABELS[result.kind]}' 구성으로 썼어요. 다르게 쓰려면 원문 구성 창의 '글 구성'을 바꿔 다시 실행하세요.` : '';
-      notify(`카드 ${result.slides.length + 2}장과 캡션을 만들었습니다. (실사용 ${formatUsd(usd)} · ${formatKrw(usd)}) 글자를 눌러 다듬은 뒤 이미지를 생성하세요.${plan ? ` ${planNote(plan)}` : ''}${kindNote}${fewer}${review}`);
-    }
-    $('composeDialog').close();
-    resetLinks();
+    // 공지는 기획 경쟁 없이 기존 한 번 호출
+    if (hasCardText() && !confirm('지금 카드의 글을 새 내용으로 바꿉니다. 진행할까요?')) return;
+    btn.textContent = '구성 중… (수십 초 걸릴 수 있어요)';
+    const res = await requestStructured({ apiKey: state.apiKey, model: TEXT_MODEL.id, reasoning, ...buildComposeRequest(opts) });
+    if (res.usage) spend(((res.usage.input_tokens ?? 0) * TEXT_MODEL.price.input + (res.usage.output_tokens ?? 0) * TEXT_MODEL.price.output) / 1e6);
+    finishCompose(res.data, opts, usd, null);
   } catch (e) {
-    showError((e?.message || String(e)) + (usd != null && !String(e?.message).includes('이번 요청 비용') ? ` (이번 요청 비용 ${formatKrw(usd)})` : ''));
+    showError((e?.message || String(e)) + spendText(usd));
   } finally {
     btn.disabled = false;
     runLabel();
   }
+}
+
+/** 고른 기획안으로 집필 (호출 2) */
+async function writePicked() {
+  if (needsApiKey()) return;
+  const { data: planData, opts, picked } = plans;
+  const plan = planData.plans[picked - 1];
+  if (!plan) return showError('기획안을 하나 골라 주세요.');
+  if ((plan.essential_missing ?? []).length
+    && !confirm(`이 기획안은 꼭 필요한 자료가 빠져 있어요: ${plan.essential_missing.join(' / ')}\n\n그래도 이 안으로 쓸까요?`)) return;
+  if (hasCardText() && !confirm('지금 카드의 글을 새 내용으로 바꿉니다. 진행할까요?')) return;
+  const btn = $('composeRun');
+  const reasoning = $('composeEffort').value || TEXT_MODEL.reasoning;
+  let usd = null;
+  const spend = (v) => { usd = (usd ?? 0) + v; addSpend(v); };
+  btn.disabled = true;
+  btn.textContent = '고른 기획으로 쓰는 중… (수십 초 걸릴 수 있어요)';
+  try {
+    const data = await runWrite({ apiKey: state.apiKey, reasoning, opts, planData, index: picked, onSpend: spend });
+    finishCompose(data, opts, usd, { plan, planData });
+  } catch (e) {
+    showError((e?.message || String(e)) + spendText(usd));
+  } finally {
+    btn.disabled = false;
+    runLabel();
+  }
+}
+
+/** 받은 글을 카드에 반영하고 알림. v5 = { plan, planData } (공지면 null) */
+function finishCompose(data, opts, usd, v5) {
+  const result = normalizeComposition(data);
+  // 원문 정보가 부족하면 카드는 그대로 두고 창에서 안내만
+  if (result.insufficient || !result.slides.length) {
+    throw new Error(`원문 정보가 부족해 카드를 만들지 않았어요. ${result.missing || '기사, 보도자료, 메모처럼 구체적인 내용이 담긴 글을 더 붙여넣어 주세요.'}`);
+  }
+  const flagged = applyComposition(result, opts.source + modernBlock(opts.modern), { emptyCta: Boolean(v5) });
+  const count = opts.slideCount;
+  const fewer = count !== 'auto' && result.slides.length < count
+    ? ` 원문 내용에 맞춰 본문을 ${count}장 대신 ${result.slides.length}장으로 줄였어요.` : '';
+  const review = flagged ? ` '확인 필요' 표시가 ${flagged}곳 있으니 원문과 비교해 보세요.` : '';
+  const sig = v5 ? signatureText(signatureCheck(v5.planData.signature_elements, resultTexts(result))) : '';
+  const kindNote = !v5 && opts.kind === 'auto' ? ` '${KIND_LABELS[result.kind]}' 구성으로 썼어요.` : '';
+  const again = v5 ? ' 다른 기획안으로 다시 쓰려면 원문 구성 창을 다시 여세요(기획안은 남아 있어요).' : '';
+  notify(`카드 ${result.slides.length + 2}장과 캡션을 만들었습니다.${usd != null ? ` (실사용 ${formatUsd(usd)} · ${formatKrw(usd)})` : ''} 글자를 눌러 다듬은 뒤 이미지를 생성하세요.${v5 ? ` ${planNote(v5.plan)}.` : ''}${kindNote}${fewer}${review}${sig ? ` ⚠ ${sig}` : ''}${again}`,
+    sig ? 'error' : undefined);
+  $('composeDialog').close();
+}
+
+// ── 기획안 세 개 고르기 ────────────────────────
+
+let plans = null; // { data, opts, picked } : 받아 둔 기획안 (원문·설정이 바뀌면 지움)
+
+const firstAlive = (data) => [1, 2, 3].find((i) => !(data.evaluations ?? []).find((e) => e.plan_id === i)?.disqualified) ?? null;
+
+function clearPlans() {
+  if (!plans) return;
+  plans = null;
+  $('composePlans').hidden = true;
+  $('composePlans').replaceChildren();
+  runLabel();
+}
+
+function setPlans(next) {
+  plans = next;
+  renderPlans();
+  runLabel();
+}
+
+/** 자동 제작 원고 검수에서: 받아 둔 기획안으로 원문 구성 창 열기 (기획 호출 없이 집필만) */
+export function openComposeWithPlans({ source, opts, planData, index }) {
+  $('composeSource').value = source;
+  updateLength();
+  if (opts?.slideCount) $('composeCount').value = String(opts.slideCount);
+  if (opts?.tone) $('composeTone').value = opts.tone;
+  $('composeKind').value = 'auto';
+  $('composeSchedule').checked = opts?.allowSchedule !== false;
+  $('composeModern').checked = false;
+  resetLinks();
+  setPlans({ data: planData, opts: { ...opts, source, kind: 'auto' }, picked: index ?? firstAlive(planData) });
+  $('composeError').hidden = true;
+  $('composeDialog').showModal();
+}
+
+function renderPlans() {
+  const box = $('composePlans');
+  const { data, picked } = plans;
+  const evals = new Map((data.evaluations ?? []).map((e) => [e.plan_id, e]));
+  const rec = selectPlan(data).index;
+  const head = document.createElement('p');
+  head.className = 'modern-head';
+  head.innerHTML = '어떤 기획으로 쓸까요? <small>AI가 매긴 점수와 추천은 참고만 하세요. 고른 안으로 글을 쓸 때 한 번 더 비용이 들어요(약 10~15원).</small>';
+  const rows = data.plans.map((p, k) => {
+    const i = k + 1;
+    const ev = evals.get(i) ?? {};
+    const total = SCORE_KEYS.reduce((sum, key) => sum + (Number(ev[key]) || 0), 0);
+    const label = document.createElement('label');
+    label.className = `plan-option${ev.disqualified ? ' out' : ''}`;
+    label.innerHTML = '<input type="radio" name="composePlan"><div><b class="plan-title"></b><dl></dl><small class="modern-check"></small></div>';
+    const radio = label.querySelector('input');
+    radio.value = String(i);
+    radio.checked = i === picked;
+    radio.disabled = Boolean(ev.disqualified);
+    radio.addEventListener('change', () => { plans.picked = i; runLabel(); });
+    label.querySelector('.plan-title').textContent = `${p.plan_type} · ${total}점${i === rec ? ' · 추천' : ''}`;
+    const dl = label.querySelector('dl');
+    for (const [name, value] of [['표지 제목', p.headline], ['첫 장', p.first_slide], ['결말', p.ending_line], ['보낼 상대', p.send_line], ['분위기', `${p.opening_type} · ${p.mood}`], ['약점', ev.weakness]]) {
+      if (!value) continue;
+      const dt = document.createElement('dt');
+      dt.textContent = name;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      dl.append(dt, dd);
+    }
+    const warn = ev.disqualified ? '탈락: 원문과 맞지 않거나 사실을 비튼 안이에요.'
+      : (p.essential_missing ?? []).length ? `꼭 필요한 자료가 빠져 있어요: ${p.essential_missing.join(' / ')}` : '';
+    label.querySelector('.modern-check').textContent = warn;
+    return label;
+  });
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.className = 'ghost';
+  again.textContent = '기획 다시 만들기';
+  again.addEventListener('click', () => { clearPlans(); runCompose(); });
+  box.replaceChildren(head, ...rows, again);
+  box.hidden = false;
 }
 
 // ── 요즘 이야기 후보 ──────────────────────────
@@ -144,6 +268,7 @@ function resetLinks() {
 }
 
 function runLabel() {
+  if (plans) { $('composeRun').textContent = plans.picked ? `${plans.picked}안으로 글 쓰기 (약 10~15원)` : '기획안을 하나 고르세요'; return; }
   $('composeRun').textContent = !links ? '카드 만들기' : hasChoice(links) ? '고른 이야기로 카드 만들기' : 'AI 후보 찾기 (약 5원)';
 }
 
@@ -151,7 +276,7 @@ function renderLinks() {
   renderPicker($('composeLinks'), links, {
     name: 'composeLink', source: () => $('composeSource').value, apiKey: () => state.apiKey,
     notReady: () => ([...$('composeSource').value.trim()].length < 30 ? '원문을 30자 이상 먼저 붙여넣어 주세요.' : ''),
-    onChange: runLabel, onSpend: updateActions,
+    onChange: () => { clearPlans(); runLabel(); }, onSpend: updateActions,
   });
 }
 
@@ -176,13 +301,14 @@ export function checkComposition(result, source = '') {
 }
 
 /** 카드에 반영하고 원문과 대조. @returns {number} 확인이 필요한 곳 수 */
-export function applyComposition(result, source = '') {
+export function applyComposition(result, source = '', opts = {}) {
   const check = checkComposition(result, source);
   state.title = result.title;
   state.titleAlts = check.titleAlts;
   // 후보 타이틀 모두 같은 핵심어 (주제가 같으므로)
   if (result.fileKeyword) for (const t of state.titleAlts) state.fileKeys[t] = result.fileKeyword;
-  if (result.cta) state.cta = result.cta;
+  // 채널 흐름(v5)은 CTA 를 기본으로 비움 → 마지막 장은 로고만. 공지(예전 흐름)는 받은 문구가 있을 때만 바꿈
+  if (result.cta || opts.emptyCta) state.cta = result.cta;
   state.ctaAlts = check.ctaAlts;
   state.bodies = result.slides.map((sl) => makeBody(sl.text, sl.layout, sl.layout === 'schedule'
     ? { rows: sl.rows, captions: sl.captions.join('\n') }

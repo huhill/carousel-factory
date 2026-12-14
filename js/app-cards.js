@@ -1,12 +1,12 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { issueText, liveIssues } from './fact-check.js?v=20261214143921';
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261214143921';
-import { formatKrw, formatUsd } from './pricing.js?v=20261214143921';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261214143921';
-import { loadGlyphs } from './fonts.js?v=20261214143921';
-import { COLLAGE_FONTS } from './collage.js?v=20261214143921';
-import { isPixel } from './pixel.js?v=20261214143921';
+import { issueText, liveIssues } from './fact-check.js?v=20261214144910';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261214144910';
+import { formatKrw, formatUsd } from './pricing.js?v=20261214144910';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261214144910';
+import { loadGlyphs } from './fonts.js?v=20261214144910';
+import { COLLAGE_FONTS } from './collage.js?v=20261214144910';
+import { isPixel } from './pixel.js?v=20261214144910';
 import {
   touched,
   $,
@@ -29,15 +29,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261214143921';
-import { changed, notify } from './app-ui.js?v=20261214143921';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261214143921';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261214143921';
-import { clearLogo, setLogo } from './app-logo.js?v=20261214143921';
-import { drawStickers } from './stickers.js?v=20261214143921';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261214143921';
-import { generate, updateActions } from './app-generate.js?v=20261214143921';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261214143921';
+} from './app-state.js?v=20261214144910';
+import { changed, notify } from './app-ui.js?v=20261214144910';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261214144910';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261214144910';
+import { clearLogo, setLogo } from './app-logo.js?v=20261214144910';
+import { drawStickers } from './stickers.js?v=20261214144910';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261214144910';
+import { generate, updateActions } from './app-generate.js?v=20261214144910';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261214144910';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -125,6 +125,7 @@ export function createCard(slot) {
         <button type="button" class="ghost icon danger-outline" data-act="logo-clear">로고 빼기</button>
         <input class="account-input" maxlength="40" spellcheck="false" placeholder="계정 이름 (로고 아래, 비우면 표시 안 함)">
         <small>로고는 정사각형 가운데로 잘라 동그랗게 들어갑니다</small>
+        <small class="cta-empty-hint" hidden>문구 없이 로고만 나가요. 넣으려면 카드 위쪽 빈 곳을 누르세요</small>
       </div>
       <div class="sticker-row" hidden>
         <label title="릴스에서 스티커가 붙는 모양"><span>효과</span><select class="sticker-effect" aria-label="릴스에서 스티커가 붙는 효과"></select></label>
@@ -185,6 +186,7 @@ export function createCard(slot) {
     imgTextStyle: root.querySelector('.imgtext-style'),
     stickerBox: root.querySelector('.sticker-box'),
     bookHint: root.querySelector('.book-hint'),
+    ctaEmptyHint: root.querySelector('.cta-empty-hint'),
     stickerRow: root.querySelector('.sticker-row'),
     stickerEffect: root.querySelector('.sticker-effect'),
     stickerLayer: root.querySelector('.sticker-layer'),
@@ -664,6 +666,7 @@ export function updateCard(card, slide) {
   // 도서소개 CTA 는 로고 대신 표지 사진 → 로고 버튼 숨김 (계정 이름은 그대로)
   card.logoRow.classList.toggle('book', slide.layout === 'book');
   card.bookHint.hidden = !(slide.kind === 'cta' && slide.layout === 'book' && !slot.stickers?.length);
+  card.ctaEmptyHint.hidden = !(slide.kind === 'cta' && !state.cta.trim());
   if (slide.kind === 'cta' && document.activeElement !== card.accountInput) card.accountInput.value = state.ctaAccount ?? '';
   card.logoClear.hidden = !state.logo;
   if (creditable && document.activeElement !== card.creditInput) card.creditInput.value = slot.credit ?? '';

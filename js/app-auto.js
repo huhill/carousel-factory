@@ -1,16 +1,18 @@
 // 자동 제작 화면: 원문 여러 개 → 세트마다 글은 바로, 그림은 배치(반값)로 맡기고, 완성되면 보관함에 넣습니다.
 
-import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261214143921';
-import { TONES } from './compose.js?v=20261214143921';
-import { formatKrw } from './pricing.js?v=20261214143921';
-import { cancelBatch } from './providers/openai-batch.js?v=20261214143921';
-import { $, draftData, state, store } from './app-state.js?v=20261214143921';
-import { notify } from './app-ui.js?v=20261214143921';
-import { toggleSettings } from './app-settings.js?v=20261214143921';
-import { updateActions } from './app-generate.js?v=20261214143921';
-import { deleteJob, getJob, listJobs, openSet, saveJob } from './app-storage.js?v=20261214143921';
-import { checkJob, estimateSet, startJob } from './auto-job.js?v=20261214143921';
-import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261214143921';
+import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261214144910';
+import { TONES } from './compose.js?v=20261214144910';
+import { formatKrw } from './pricing.js?v=20261214144910';
+import { cancelBatch } from './providers/openai-batch.js?v=20261214144910';
+import { $, draftData, saveDraft, state, store } from './app-state.js?v=20261214144910';
+import { notify } from './app-ui.js?v=20261214144910';
+import { toggleSettings } from './app-settings.js?v=20261214144910';
+import { updateActions } from './app-generate.js?v=20261214144910';
+import { deleteJob, endReview, getJob, listJobs, openReview, openSet, reviewJobId, saveJob } from './app-storage.js?v=20261214144910';
+import { approveJob, checkJob, estimateSet, startJob } from './auto-job.js?v=20261214144910';
+import { signatureText } from './compose-v5.js?v=20261214144910';
+import { openComposeWithPlans } from './app-compose.js?v=20261214144910';
+import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261214144910';
 
 const MAX_SOURCES = 10;
 const MIN_LENGTH = 30;
@@ -166,7 +168,7 @@ async function start() {
   const list = ready();
   const unpicked = list.filter((s) => s.modern && !hasChoice(s.links)).length;
   if (unpicked) return notify(`요즘 이야기로 시작하는 원문 ${unpicked}개는 'AI 후보 찾기'나 '직접 입력'으로 먼저 골라 주세요. 요즘 이야기 없이 만들려면 체크를 풀어 주세요.`, 'error');
-  if (!list.length || !confirm(`${$('autoCost').textContent}\n\n글이 완성되면 확인 없이 바로 그림을 맡깁니다. 시작할까요?`)) return;
+  if (!list.length || !confirm(`${$('autoCost').textContent}\n\n글이 완성되면 '원고 승인 대기'로 멈춥니다. 원고를 열어 확인하고 승인한 세트만 그림을 맡겨요. 시작할까요?`)) return;
   const now = Date.now();
   const added = list.map((src, i) => {
     const source = src.text.trim();
@@ -182,6 +184,7 @@ async function start() {
       base: { ...baseDraft(src), coverSeed: i }, // 콜라주 썸네일은 세트마다 다른 모양
       attempt: 1,
       sent: false,
+      needsReview: true, // 원고 승인 전에는 그림을 맡기지 않음
       error: '',
     };
   });
@@ -260,6 +263,10 @@ const fmt = (ms) => new Date(ms).toLocaleString('ko-KR', { month: 'numeric', day
 function statusText(job, active) {
   if (job.status === 'done') return `완성 · 보관함에 있어요${job.missing ? ` · 그림 ${job.missing}장은 실패해서 열어서 다시 만들어야 해요` : ''}`;
   if (job.status === 'failed') return `멈춤 · ${job.error}`;
+  if (job.status === 'review') {
+    const warn = signatureText(job.signature);
+    return `원고 승인 대기 · '원고 보기'로 열어 고치고 승인하세요${job.plan ? ` · 기획: ${job.plan.type}` : ''}${warn ? ` · ⚠ ${warn}` : ''}`;
+  }
   if (job.status === 'waiting') {
     const now = job.cancelling ? '취소하는 중' : `그림 ${job.progress ?? 0}/${job.requests.length}장 · 창을 닫아도 됩니다 · 늦어도 ${fmt(job.sentAt + 86400000)}`;
     return `${now}${job.error ? ` · 확인 실패: ${job.error}` : ''}`;
@@ -272,6 +279,10 @@ const ACTIONS = {
   open: { label: '열기', run: async (job) => {
     if (!confirm(`“${job.name}” 세트를 엽니다. 지금 작업은 이 세트로 바뀌니, 남겨둘 작업이면 먼저 보관함에 저장하세요. 열까요?`)) return;
     try { await openSet(job.setId); } catch { notify('보관함에서 지워진 세트입니다.', 'error'); }
+  } },
+  review: { label: '원고 보기', run: async (job) => {
+    if (!confirm(`“${job.name}” 원고를 편집기로 엽니다. 지금 작업은 이 원고로 바뀌니, 남겨둘 작업이면 먼저 보관함에 저장하세요. 열까요?`)) return;
+    await openReview(job);
   } },
   retry: { label: '이어서 하기', run: async (job) => { if (!needsKey()) await run([job.id]); } },
   edit: { label: '원문 고치기', run: async (job) => {
@@ -301,6 +312,7 @@ const ACTIONS = {
 function actionsFor(job, active) {
   if (active) return [];
   if (job.status === 'done') return ['open', 'remove'];
+  if (job.status === 'review') return ['review', 'remove'];
   if (job.status === 'waiting') return job.cancelling ? [] : ['cancel'];
   return ['retry', ...(job.draft ? [] : ['edit']), 'remove'];
 }
@@ -366,6 +378,56 @@ export function initAuto() {
   $('autoRun').addEventListener('click', start);
   // 글을 만들거나 그림을 맡기는 동안 창을 닫으려 하면 한 번 물어봄
   window.addEventListener('beforeunload', (e) => { if (running.size) e.preventDefault(); });
+  initReview();
   checkAll();
   setInterval(() => { if (jobs.some((j) => j.status === 'waiting')) checkAll(); }, CHECK_EVERY);
+}
+
+// ── 원고 검수 (편집기 위 띠) ─────────────────────
+
+async function initReview() {
+  const id = reviewJobId();
+  const job = id ? await getJob(id) : null;
+  if (!job || job.status !== 'review') {
+    if (id) endReview(); // 지워졌거나 이미 승인한 작업
+    return;
+  }
+  $('reviewBar').hidden = false;
+  $('reviewText').textContent = `${job.plan ? `기획: ${job.plan.type} · 보낼 상대: ${job.plan.sendLine} · ` : ''}글을 고친 뒤 승인하면 지금 화면의 글로 그림을 맡겨요.`;
+  const warn = signatureText(job.signature);
+  $('reviewWarn').hidden = !warn;
+  $('reviewWarn').textContent = warn ? `⚠ ${warn}` : '';
+  $('reviewReplan').hidden = !job.planData;
+  $('reviewReplan').onclick = () => openComposeWithPlans({ source: job.source, opts: job.opts, planData: job.planData, index: job.planIndex });
+  $('reviewStop').onclick = () => {
+    endReview();
+    $('reviewBar').hidden = true;
+    notify('검수를 그만뒀어요. 작업은 자동 제작 목록에 승인 대기로 남아 있어요.');
+  };
+  $('reviewApprove').onclick = async () => {
+    if (needsKey()) return;
+    if (!confirm('지금 화면의 글로 그림을 맡길까요? 승인한 뒤에는 글을 고쳐도 맡긴 그림에는 반영되지 않아요.')) return;
+    const btn = $('reviewApprove');
+    btn.disabled = true;
+    btn.textContent = '맡기는 중…';
+    try {
+      saveDraft();
+      await withLock(job.id, async () => {
+        const fresh = await getJob(job.id);
+        if (fresh?.status !== 'review') throw new Error('이미 처리된 작업이에요.');
+        running.add(job.id);
+        try { await approveJob(fresh, draftData(), state.apiKey, refresh); } finally { running.delete(job.id); }
+        if (fresh.status === 'failed') throw new Error(fresh.error);
+      });
+      endReview();
+      $('reviewBar').hidden = true;
+      notify('승인했어요. 그림이 다 되면 보관함에 세트로 들어가요. 진행은 자동 제작 창에서 볼 수 있어요.');
+    } catch (e) {
+      notify(`맡기지 못했어요: ${e?.message || e}. 자동 제작 창에서 '이어서 하기'로 다시 시도할 수 있어요.`, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '승인하고 그림 맡기기';
+      await refresh();
+    }
+  };
 }

@@ -1,24 +1,25 @@
 // 자동 제작 한 건의 처리: 원문 → 글 구성(바로) → 그림 배치 접수 → 나중에 결과 받아 보관함 세트로
 // 지금 화면의 작업(state)은 건드리지 않고, 맡길 때의 설정 복사본(job.base)만 씁니다.
 //
-// job.status: queued(글 만들기 전) → submitting(글 완성, 접수 전) → waiting(OpenAI 에서 그리는 중) → done | failed
+// job.status: queued(글 만들기 전) → review(글 완성, 사람 승인 대기) → submitting(승인, 접수 전) → waiting(OpenAI 에서 그리는 중) → done | failed
+// 예전 작업(needsReview 없음)은 승인 없이 바로 접수
 
-import { BATCH_DISCOUNT, BRAND, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261214143921';
-import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261214143921';
-import { modernBlock, normalizeComposition } from './compose.js?v=20261214143921';
-import { composeV5 } from './compose-v5.js?v=20261214143921';
-import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261214143921';
-import { getProvider } from './providers/index.js?v=20261214143921';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261214143921';
-import { COLLAGE_FONTS } from './collage.js?v=20261214143921';
-import { removeGreen } from './cutout.js?v=20261214143921';
-import { markPixel } from './pixel.js?v=20261214143921';
-import { fontById, loadGlyphs } from './fonts.js?v=20261214143921';
-import { loadImage, plainText, renderSlide } from './render.js?v=20261214143921';
-import { checkComposition } from './app-compose.js?v=20261214143921';
-import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261214143921';
-import { clampSize, effectiveColors, layoutById, normalizeSchedule, spotColor } from './app-state.js?v=20261214143921';
-import { addFinishedSet, saveJob } from './app-storage.js?v=20261214143921';
+import { BATCH_DISCOUNT, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261214144910';
+import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261214144910';
+import { modernBlock, normalizeComposition } from './compose.js?v=20261214144910';
+import { composeV5, resultTexts, signatureCheck } from './compose-v5.js?v=20261214144910';
+import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261214144910';
+import { getProvider } from './providers/index.js?v=20261214144910';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261214144910';
+import { COLLAGE_FONTS } from './collage.js?v=20261214144910';
+import { removeGreen } from './cutout.js?v=20261214144910';
+import { markPixel } from './pixel.js?v=20261214144910';
+import { fontById, loadGlyphs } from './fonts.js?v=20261214144910';
+import { loadImage, plainText, renderSlide } from './render.js?v=20261214144910';
+import { checkComposition } from './app-compose.js?v=20261214144910';
+import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261214144910';
+import { clampSize, effectiveColors, layoutById, normalizeSchedule, spotColor } from './app-state.js?v=20261214144910';
+import { addFinishedSet, saveJob } from './app-storage.js?v=20261214144910';
 
 const DONE = ['completed', 'expired', 'cancelled', 'failed'];
 const TEXT_USD = 0.03; // 글 구성(기획 + 집필 2회) 어림값
@@ -48,7 +49,7 @@ export function estimateSet(draft, bodyCount) {
 /** AI 가 준 글 → 보관함 세트의 글 (맡길 때의 설정 + 새 내용) */
 function makeDraft(result, source, base) {
   const check = checkComposition(result, source);
-  const cta = result.cta || BRAND.defaultCta;
+  const cta = result.cta; // 비면 마지막 장은 로고만
   return {
     ...base,
     title: result.title,
@@ -118,15 +119,20 @@ async function writeText(job, apiKey) {
     modern: job.modern === true ? 'source' : (job.modern || null), // 예전 작업은 true = 원문 속 요즘 사례
   };
   // 채널 운영안 v5: 기획 세 안 → 앱이 고름 → 집필 (고를 안이 없으면 필요한 자료를 알리고 멈춤)
-  const { data, plan } = await composeV5({
+  const { data, plan, planData, index } = await composeV5({
     apiKey, reasoning: job.base.settings.composeEffort || TEXT_MODEL.reasoning, opts, onSpend: addSpend,
   });
   job.plan = { type: plan.plan_type, sendLine: plan.send_line, coverVisual: plan.cover_visual };
+  job.planData = planData; // 원고 검수에서 다른 안으로 다시 쓸 때
+  job.planIndex = index;
+  job.opts = { slideCount: opts.slideCount, tone: opts.tone, allowSchedule: opts.allowSchedule, modern: opts.modern };
   const result = normalizeComposition(data);
+  job.signature = signatureCheck(planData.signature_elements, resultTexts(result));
   if (result.insufficient || !result.slides.length) {
     throw new Error(`원문 정보가 부족해요. ${result.missing || '구체적인 내용이 담긴 글로 바꿔주세요.'}`);
   }
   job.draft = makeDraft(result, job.source + modernBlock(job.modern), job.base); // 고른 요즘 이야기는 확인한 자료로 대조
+  job.palette = result.palette;
   job.requests = makeRequests(job.draft, result.palette);
   job.name = plainText(result.title).replace(/\s+/g, ' ').trim().slice(0, 30) || job.name;
 }
@@ -139,6 +145,11 @@ export async function startJob(job, apiKey, onChange) {
       await step({ status: 'queued', error: '' });
       await writeText(job, apiKey);
     }
+    // 원고 승인 전에는 그림을 맡기지 않음 (승인은 approveJob)
+    if (job.needsReview && !job.approved) {
+      await step({ status: 'review', error: '' });
+      return;
+    }
     // 접수를 시도한 적이 있으면 이미 맡겨졌는지 먼저 확인 (두 번 결제 방지)
     const tag = `${job.id}-${job.attempt}`;
     const found = job.sent ? await findBatch(apiKey, tag) : null;
@@ -148,6 +159,18 @@ export async function startJob(job, apiKey, onChange) {
   } catch (e) {
     await step({ status: 'failed', error: e?.message || String(e) });
   }
+}
+
+/**
+ * 원고 승인: 편집기에서 고친 글(draft)로 그림 요청을 다시 만들어 맡김
+ * @param {object} draft  app-state 의 draftData() 모양
+ */
+export async function approveJob(job, draft, apiKey, onChange) {
+  job.draft = { ...draft, ctaAlts: draft.ctaAlts ?? [] };
+  job.requests = makeRequests(job.draft, job.palette ?? []);
+  job.name = plainText(draft.title).replace(/\s+/g, ' ').trim().slice(0, 30) || job.name;
+  job.approved = true;
+  await startJob(job, apiKey, onChange);
 }
 
 /** 그림이 다 됐는지 확인하고, 끝났으면 세트로 저장. @returns {Promise<boolean>} 새 세트가 생겼는지 */

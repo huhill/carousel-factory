@@ -314,10 +314,35 @@ const CHECKS = [
     src.value = '검사용 원문입니다. '.repeat(10);
     src.dispatchEvent(new win.Event('input'));
     doc.getElementById('composeRun').click();
+    // 1단계: 기획 세 안이 뜨고 추천(2안)이 골라져 있어야 함
+    const box = doc.getElementById('composePlans');
+    for (let i = 0; i < 100 && box.hidden; i++) await sleep(50);
+    const radios = [...box.querySelectorAll('input[type="radio"]')];
+    const picked = radios.find((r) => r.checked)?.value;
+    const label = doc.getElementById('composeRun').textContent;
+    // 2단계: 고른 안으로 쓰기
+    doc.getElementById('composeRun').click();
     for (let i = 0; i < 100 && doc.getElementById('composeDialog').open; i++) await sleep(50);
     await settle(win, 600);
     const ids = [...doc.querySelectorAll('.slide-card .layout-select')].filter((s) => !s.hidden).map((s) => s.value).join(',');
-    return `${ids} | 캡션=${!doc.getElementById('captionPanel').hidden} ${doc.getElementById('captionTags').value}`;
+    return `기획=${radios.length} 고른=${picked} 버튼=${label} | ${ids} | 캡션=${!doc.getElementById('captionPanel').hidden} ${doc.getElementById('captionTags').value}`;
+  }],
+  ['빈 CTA·원문 재료 검사', async (win) => {
+    const v = new URL(win.document.querySelector('script[type="module"]').src).search;
+    const { renderSlide } = await import(`../js/render.js${v}`);
+    const { fontById } = await import(`../js/fonts.js${v}`);
+    const { signatureCheck } = await import(`../js/compose-v5.js${v}`);
+    const c = document.createElement('canvas');
+    const fonts = { title: fontById('pretendard'), body: fontById('pretendard') };
+    const r = renderSlide(c, { kind: 'cta', layout: 'logo', text: '', account: '' }, { width: 1080, height: 1350, fonts, logo: null });
+    // 위쪽 40%에 배경색 아닌 점이 없어야 함 (안내 문구가 찍히지 않음)
+    const ctx = c.getContext('2d');
+    const bg = ctx.getImageData(5, 5, 1, 1).data.join();
+    const top = ctx.getImageData(0, 0, c.width, Math.round(c.height * 0.4)).data;
+    let ink = 0;
+    for (let i = 0; i < top.length; i += 4) if (`${top[i]},${top[i + 1]},${top[i + 2]},${top[i + 3]}` !== bg) ink++;
+    const sig = signatureCheck(['교관이 훈련생을 혼냈다', '동전 던지기 실험', '핀란드 국경선'], ['교관은 훈련생을 혼냈지만', '동전을 던져 보게 했어요']);
+    return `글상자=${r.textBoxes.length} 위쪽잉크=${ink} | 재료 ${sig.total}개 빠짐=${sig.missing.join('/')} 경고=${sig.warn}`;
   }],
   ['릴스 영상 만들기 (MP4)', async (win, doc) => {
     let saved = null;

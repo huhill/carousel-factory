@@ -9,13 +9,13 @@
 //    본문 사진은 장 내내 천천히 확대·이동 (카드 그림을 프레임마다 다시 그림)
 //  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
 
-import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261214143921';
-import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261214143921';
-import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261214143921';
-import { countText, plainText, renderSlide } from './render.js?v=20261214143921';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261214143921';
-import { notify } from './app-ui.js?v=20261214143921';
-import { downloadBlob, fileStem } from './app-export.js?v=20261214143921';
+import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261214144910';
+import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261214144910';
+import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261214144910';
+import { countText, plainText, renderSlide } from './render.js?v=20261214144910';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261214144910';
+import { notify } from './app-ui.js?v=20261214144910';
+import { downloadBlob, fileStem } from './app-export.js?v=20261214144910';
 
 const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
 // 위변조 검사(SRI): 파일 내용이 바뀌면 브라우저가 실행을 거부
