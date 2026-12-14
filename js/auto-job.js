@@ -3,25 +3,25 @@
 //
 // job.status: queued(글 만들기 전) → submitting(글 완성, 접수 전) → waiting(OpenAI 에서 그리는 중) → done | failed
 
-import { BATCH_DISCOUNT, BRAND, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261214113408';
-import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261214113408';
-import { buildComposeRequest, modernBlock, normalizeComposition } from './compose.js?v=20261214113408';
-import { requestStructured } from './providers/openai-text.js?v=20261214113408';
-import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261214113408';
-import { getProvider } from './providers/index.js?v=20261214113408';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261214113408';
-import { COLLAGE_FONTS } from './collage.js?v=20261214113408';
-import { removeGreen } from './cutout.js?v=20261214113408';
-import { markPixel } from './pixel.js?v=20261214113408';
-import { fontById, loadGlyphs } from './fonts.js?v=20261214113408';
-import { loadImage, plainText, renderSlide } from './render.js?v=20261214113408';
-import { checkComposition } from './app-compose.js?v=20261214113408';
-import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261214113408';
-import { clampSize, effectiveColors, layoutById, normalizeSchedule, spotColor } from './app-state.js?v=20261214113408';
-import { addFinishedSet, saveJob } from './app-storage.js?v=20261214113408';
+import { BATCH_DISCOUNT, BRAND, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261214143921';
+import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261214143921';
+import { modernBlock, normalizeComposition } from './compose.js?v=20261214143921';
+import { composeV5 } from './compose-v5.js?v=20261214143921';
+import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261214143921';
+import { getProvider } from './providers/index.js?v=20261214143921';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261214143921';
+import { COLLAGE_FONTS } from './collage.js?v=20261214143921';
+import { removeGreen } from './cutout.js?v=20261214143921';
+import { markPixel } from './pixel.js?v=20261214143921';
+import { fontById, loadGlyphs } from './fonts.js?v=20261214143921';
+import { loadImage, plainText, renderSlide } from './render.js?v=20261214143921';
+import { checkComposition } from './app-compose.js?v=20261214143921';
+import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261214143921';
+import { clampSize, effectiveColors, layoutById, normalizeSchedule, spotColor } from './app-state.js?v=20261214143921';
+import { addFinishedSet, saveJob } from './app-storage.js?v=20261214143921';
 
 const DONE = ['completed', 'expired', 'cancelled', 'failed'];
-const TEXT_USD = 0.025; // 글 구성 1회 어림값
+const TEXT_USD = 0.03; // 글 구성(기획 + 집필 2회) 어림값
 
 const styleOf = (draft) => IMAGE_STYLES.find((st) => st.id === draft.settings.imageStyle) ?? IMAGE_STYLES[0];
 const modelOf = (draft) => draft.settings.model || IMAGE_DEFAULTS.model;
@@ -109,18 +109,19 @@ function makeRequests(draft, palette) {
 }
 
 async function writeText(job, apiKey) {
-  const request = buildComposeRequest({
+  const opts = {
     source: job.source,
     slideCount: job.count === 'auto' ? 'auto' : Number(job.count),
     tone: job.tone,
     allowSchedule: true,
     withPalette: true,
     modern: job.modern === true ? 'source' : (job.modern || null), // 예전 작업은 true = 원문 속 요즘 사례
+  };
+  // 채널 운영안 v5: 기획 세 안 → 앱이 고름 → 집필 (고를 안이 없으면 필요한 자료를 알리고 멈춤)
+  const { data, plan } = await composeV5({
+    apiKey, reasoning: job.base.settings.composeEffort || TEXT_MODEL.reasoning, opts, onSpend: addSpend,
   });
-  const { data, usage } = await requestStructured({
-    apiKey, model: TEXT_MODEL.id, reasoning: job.base.settings.composeEffort || TEXT_MODEL.reasoning, ...request,
-  });
-  if (usage) addSpend(((usage.input_tokens ?? 0) * TEXT_MODEL.price.input + (usage.output_tokens ?? 0) * TEXT_MODEL.price.output) / 1e6);
+  job.plan = { type: plan.plan_type, sendLine: plan.send_line, coverVisual: plan.cover_visual };
   const result = normalizeComposition(data);
   if (result.insufficient || !result.slides.length) {
     throw new Error(`원문 정보가 부족해요. ${result.missing || '구체적인 내용이 담긴 글로 바꿔주세요.'}`);

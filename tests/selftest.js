@@ -129,7 +129,19 @@ function mockOpenAI(win) {
       return new win.Response(JSON.stringify({ value: 'ek_test', expires_at: 0 }), { status: 200 });
     }
     if (u.includes('/responses')) {
-      const data = {
+      // 기획 단계(채널 운영안 v5 호출 1): 세 안 + 평가. 2안이 최고점
+      const isPlan = String(opts.body ?? '').includes('"name":"channel_plan"');
+      const plan = (t) => ({
+        plan_type: t, axis: '', goal: '공유', share_trigger: '토론', send_line: '테스트 상대에게', headline: '테스트', cover_visual: '',
+        opening_type: '원문 장면', mood: '지적 호기심', anchor: '', first_slide: '', turning_point: '', flow: [], ending_line: '', caption_seed: '',
+        essential_missing: [], optional_research: [],
+      });
+      const ev = (id, n) => ({ plan_id: id, weakness: '', disqualified: false, cover_pull: n, discovery: 10, momentum: 10, clarity: 10, ending: 10, share_reason: 10 });
+      const data = isPlan ? {
+        insufficient: false, missing: '', source_checks: [], signature_elements: ['검사용 원문'],
+        plans: [plan('A 원문 속 행동·선택'), plan('B 과감한 뒤집기'), plan('C 독자 참여·판단·사고실험')],
+        evaluations: [ev(1, 10), ev(2, 18), ev(3, 15)],
+      } : {
         title: '테스트 타이틀', cta: '테스트 CTA',
         slides: [
           { layout: 'basic', text: '첫 번째 본문입니다.', rows: [], captions: [] },
