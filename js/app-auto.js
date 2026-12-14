@@ -1,18 +1,18 @@
 // 자동 제작 화면: 원문 여러 개 → 세트마다 글은 바로, 그림은 배치(반값)로 맡기고, 완성되면 보관함에 넣습니다.
 
-import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261214144910';
-import { TONES } from './compose.js?v=20261214144910';
-import { formatKrw } from './pricing.js?v=20261214144910';
-import { cancelBatch } from './providers/openai-batch.js?v=20261214144910';
-import { $, draftData, saveDraft, state, store } from './app-state.js?v=20261214144910';
-import { notify } from './app-ui.js?v=20261214144910';
-import { toggleSettings } from './app-settings.js?v=20261214144910';
-import { updateActions } from './app-generate.js?v=20261214144910';
-import { deleteJob, endReview, getJob, listJobs, openReview, openSet, reviewJobId, saveJob } from './app-storage.js?v=20261214144910';
-import { approveJob, checkJob, estimateSet, startJob } from './auto-job.js?v=20261214144910';
-import { signatureText } from './compose-v5.js?v=20261214144910';
-import { openComposeWithPlans } from './app-compose.js?v=20261214144910';
-import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261214144910';
+import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261214173121';
+import { TONES } from './compose.js?v=20261214173121';
+import { formatKrw } from './pricing.js?v=20261214173121';
+import { cancelBatch } from './providers/openai-batch.js?v=20261214173121';
+import { $, draftData, saveDraft, state, store } from './app-state.js?v=20261214173121';
+import { notify } from './app-ui.js?v=20261214173121';
+import { toggleSettings } from './app-settings.js?v=20261214173121';
+import { updateActions } from './app-generate.js?v=20261214173121';
+import { deleteJob, endReview, getJob, listJobs, openReview, openSet, reviewJobId, saveJob } from './app-storage.js?v=20261214173121';
+import { approveJob, checkJob, estimateSet, startJob } from './auto-job.js?v=20261214173121';
+import { signatureText } from './compose-v5.js?v=20261214173121';
+import { openComposeWithPlans } from './app-compose.js?v=20261214173121';
+import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261214173121';
 
 const MAX_SOURCES = 10;
 const MIN_LENGTH = 30;

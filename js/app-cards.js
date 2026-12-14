@@ -1,12 +1,12 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { issueText, liveIssues } from './fact-check.js?v=20261214144910';
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261214144910';
-import { formatKrw, formatUsd } from './pricing.js?v=20261214144910';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261214144910';
-import { loadGlyphs } from './fonts.js?v=20261214144910';
-import { COLLAGE_FONTS } from './collage.js?v=20261214144910';
-import { isPixel } from './pixel.js?v=20261214144910';
+import { issueText, liveIssues } from './fact-check.js?v=20261214173121';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261214173121';
+import { formatKrw, formatUsd } from './pricing.js?v=20261214173121';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261214173121';
+import { loadGlyphs } from './fonts.js?v=20261214173121';
+import { COLLAGE_FONTS } from './collage.js?v=20261214173121';
+import { isPixel } from './pixel.js?v=20261214173121';
 import {
   touched,
   $,
@@ -29,15 +29,15 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261214144910';
-import { changed, notify } from './app-ui.js?v=20261214144910';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261214144910';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261214144910';
-import { clearLogo, setLogo } from './app-logo.js?v=20261214144910';
-import { drawStickers } from './stickers.js?v=20261214144910';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261214144910';
-import { generate, updateActions } from './app-generate.js?v=20261214144910';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261214144910';
+} from './app-state.js?v=20261214173121';
+import { changed, notify } from './app-ui.js?v=20261214173121';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261214173121';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261214173121';
+import { clearLogo, setLogo } from './app-logo.js?v=20261214173121';
+import { drawStickers } from './stickers.js?v=20261214173121';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261214173121';
+import { generate, updateActions } from './app-generate.js?v=20261214173121';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261214173121';
 
 // ── 미리보기 ───────────────────────────────────
 

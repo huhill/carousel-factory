@@ -31,8 +31,19 @@ const COVER_HINTS = {
 };
 
 // 시리즈 주제가 같다고 모든 장이 같은 배경(랜드마크·하늘·해·산)으로 가지 않도록
-const SETTING_LINE = "Choose a setting that is specific to this slide's message rather than a generic backdrop for the series topic. "
+const SETTING_LINE = "Choose a setting that is specific to this slide's message within the story's world rather than a generic backdrop for the series topic. "
   + 'Avoid defaulting to the same landmark, skyline, sun, moon or mountain range that other slides in the series might use.';
+
+// 본문 그림이 이야기를 모른 채 은유로 빠지지 않도록: 전체 흐름을 알려 주고, 구체적인 장면은 그대로 그리게
+const LITERAL_LINE = "Stay inside this story's world: the same era, place and kind of people and objects. "
+  + "If this slide's message describes a concrete scene, action, person, place or object from the story, depict that moment literally "
+  + 'and accurately (who does what, where, with what). Use a symbolic metaphor only when the message is an abstract idea with nothing concrete to show, '
+  + 'and even then build it from objects that appear in the story.';
+
+function storyContext(bodies) {
+  const story = bodies.map((b) => b.trim()).filter(Boolean).map((b, i) => `${i + 2}. ${b}`).join(' / ').slice(0, 900);
+  return story ? `The whole story, slide by slide (Korean, for understanding only - never write it in the image): "${story}"` : '';
+}
 
 // 빈 정물만 반복되지 않도록, 약하게: 차분함은 유지하고 이야기가 느껴지는 순간을 담게
 const STORY_LINE = 'Prefer a quiet moment with a sense of story over an empty still life: for example a trace of human presence '
@@ -54,7 +65,7 @@ export const SHOTS = [
   { ko: '넓은 장면', en: 'a wide establishing scene that shows the whole space or landscape' },
   { ko: '위에서 내려다본 구도', en: 'a top-down flat-lay view looking straight down' },
   { ko: '손·뒷모습', en: 'hands in action or a figure seen from behind (no faces)' },
-  { ko: '상징·은유', en: 'a surreal symbolic visual metaphor' },
+  { ko: '상징·은유', en: 'one symbolic object or arrangement taken from the story itself (not a surreal dreamscape)' },
   { ko: '디테일·질감', en: 'an extreme macro detail of a surface or texture' },
 ];
 
@@ -114,8 +125,8 @@ export function buildImagePrompt({
       : `Harmonize with this series color palette: ${palette.join(', ')}. Small accent colors may vary to suit the scene.`;
   const seriesLines = [referenceLine, paletteLine].filter(Boolean);
   const shotLine = shot && !strong
-    ? `Preferred framing for this slide: ${shot.en}. Use it unless it clearly does not fit the message; in that case pick another `
-      + `distinct ${pixel ? 'action' : 'framing (close-up object, wide scene, top-down view, hands or back view, symbolic metaphor, macro texture)'}. `
+    ? `Preferred framing for this slide: ${shot.en}. Use it only if it can still show this slide's moment from the story; otherwise pick another `
+      + `distinct ${pixel ? 'action' : 'framing (close-up object, wide scene, top-down view, hands or back view, macro texture)'}. `
       + "Do not repeat the cover's composition."
     : '';
 
@@ -141,7 +152,9 @@ export function buildImagePrompt({
       'Create a full-frame hero image for one slide of a Korean social media card news series. The image is the main visual of this slide.',
       `Series topic (Korean, for understanding only): "${title}"`,
       `This slide's message (Korean, for understanding only - never write it in the image): "${text}"`,
-      'Visualize the core idea as one striking, concrete scene that fills the whole frame.',
+      storyContext(bodies),
+      'Visualize this slide as one striking, concrete scene that fills the whole frame.',
+      LITERAL_LINE,
       `A short line of text will be overlaid in the ${zone} of the frame, so keep that area visually simple and uncluttered, and keep the main subject elsewhere.`,
       strong ? '' : SETTING_LINE,
       storyLine,
@@ -169,9 +182,11 @@ export function buildImagePrompt({
     'Create a supporting image for one slide of a Korean social media card news series.',
     `Series topic (Korean, for understanding only): "${title}"`,
     `This slide's message (Korean, for understanding only - never write it in the image): "${text}"`,
-    "Understand the message and visualize its core idea as a concrete scene, object or metaphor " +
-      (strong ? 'that fits the series topic. Stay visually consistent with the rest of the series.'
-        : "that fits the series topic. Keep the series' art style, but make this slide's scene clearly different from the other slides."),
+    storyContext(bodies),
+    "Show this slide's moment of the story as a concrete scene. " +
+      (strong ? 'Stay visually consistent with the rest of the series.'
+        : "Keep the series' art style and vary the framing from the other slides, but stay in the same story world."),
+    LITERAL_LINE,
     shotLine,
     strong ? '' : SETTING_LINE,
     storyLine,
