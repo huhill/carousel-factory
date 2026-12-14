@@ -1,16 +1,16 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261214173121';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261214173121';
-import { buildComposeRequest, KIND_LABELS, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261214173121';
-import { planNote, resultTexts, runPlan, runWrite, SCORE_KEYS, selectPlan, signatureCheck, signatureText } from './compose-v5.js?v=20261214173121';
-import { emptyLinks, fetchLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261214173121';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261214173121';
-import { requestStructured } from './providers/openai-text.js?v=20261214173121';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261214173121';
-import { changed, notify } from './app-ui.js?v=20261214173121';
-import { toggleSettings } from './app-settings.js?v=20261214173121';
-import { updateActions } from './app-generate.js?v=20261214173121';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261214174822';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261214174822';
+import { buildComposeRequest, KIND_LABELS, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261214174822';
+import { planNote, resultTexts, reviewNote, runPlan, runWrite, SCORE_KEYS, selectPlan, signatureCheck, signatureText } from './compose-v5.js?v=20261214174822';
+import { emptyLinks, fetchLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261214174822';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261214174822';
+import { requestStructured } from './providers/openai-text.js?v=20261214174822';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261214174822';
+import { changed, notify } from './app-ui.js?v=20261214174822';
+import { toggleSettings } from './app-settings.js?v=20261214174822';
+import { updateActions } from './app-generate.js?v=20261214174822';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -145,7 +145,8 @@ async function writePicked() {
   btn.disabled = true;
   btn.textContent = '고른 기획으로 쓰는 중… (수십 초 걸릴 수 있어요)';
   try {
-    const data = await runWrite({ apiKey: state.apiKey, reasoning, opts, planData, index: picked, onSpend: spend });
+    const onStep = () => { btn.textContent = '처음 읽는 독자 눈으로 다시 검토하는 중…'; };
+    const data = await runWrite({ apiKey: state.apiKey, reasoning, opts, planData, index: picked, onSpend: spend, onStep });
     finishCompose(data, opts, usd, { plan, planData });
   } catch (e) {
     showError((e?.message || String(e)) + spendText(usd));
@@ -170,7 +171,7 @@ function finishCompose(data, opts, usd, v5) {
   const sig = v5 ? signatureText(signatureCheck(v5.planData.signature_elements, resultTexts(result))) : '';
   const kindNote = !v5 && opts.kind === 'auto' ? ` '${KIND_LABELS[result.kind]}' 구성으로 썼어요.` : '';
   const again = v5 ? ' 다른 기획안으로 다시 쓰려면 원문 구성 창을 다시 여세요(기획안은 남아 있어요).' : '';
-  notify(`카드 ${result.slides.length + 2}장과 캡션을 만들었습니다.${usd != null ? ` (실사용 ${formatUsd(usd)} · ${formatKrw(usd)})` : ''} 글자를 눌러 다듬은 뒤 이미지를 생성하세요.${v5 ? ` ${planNote(v5.plan)}.` : ''}${kindNote}${fewer}${review}${sig ? ` ⚠ ${sig}` : ''}${again}`,
+  notify(`카드 ${result.slides.length + 2}장과 캡션을 만들었습니다.${usd != null ? ` (실사용 ${formatUsd(usd)} · ${formatKrw(usd)})` : ''} 글자를 눌러 다듬은 뒤 이미지를 생성하세요.${v5 ? ` ${planNote(v5.plan)}. ${reviewNote(data)}` : ''}${kindNote}${fewer}${review}${sig ? ` ⚠ ${sig}` : ''}${again}`,
     sig ? 'error' : undefined);
   $('composeDialog').close();
 }
@@ -217,7 +218,7 @@ function renderPlans() {
   const rec = selectPlan(data).index;
   const head = document.createElement('p');
   head.className = 'modern-head';
-  head.innerHTML = '어떤 기획으로 쓸까요? <small>AI가 매긴 점수와 추천은 참고만 하세요. 고른 안으로 글을 쓸 때 한 번 더 비용이 들어요(약 10~15원).</small>';
+  head.innerHTML = '어떤 기획으로 쓸까요? <small>AI가 매긴 점수와 추천은 참고만 하세요. 고른 안으로 글을 쓰고 한 번 더 검토할 때 비용이 들어요(약 30~40원).</small>';
   const rows = data.plans.map((p, k) => {
     const i = k + 1;
     const ev = evals.get(i) ?? {};
@@ -268,7 +269,7 @@ function resetLinks() {
 }
 
 function runLabel() {
-  if (plans) { $('composeRun').textContent = plans.picked ? `${plans.picked}안으로 글 쓰기 (약 10~15원)` : '기획안을 하나 고르세요'; return; }
+  if (plans) { $('composeRun').textContent = plans.picked ? `${plans.picked}안으로 글 쓰기 (약 30~40원)` : '기획안을 하나 고르세요'; return; }
   $('composeRun').textContent = !links ? '카드 만들기' : hasChoice(links) ? '고른 이야기로 카드 만들기' : 'AI 후보 찾기 (약 5원)';
 }
 

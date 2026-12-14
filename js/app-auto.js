@@ -1,18 +1,18 @@
 // 자동 제작 화면: 원문 여러 개 → 세트마다 글은 바로, 그림은 배치(반값)로 맡기고, 완성되면 보관함에 넣습니다.
 
-import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261214173121';
-import { TONES } from './compose.js?v=20261214173121';
-import { formatKrw } from './pricing.js?v=20261214173121';
-import { cancelBatch } from './providers/openai-batch.js?v=20261214173121';
-import { $, draftData, saveDraft, state, store } from './app-state.js?v=20261214173121';
-import { notify } from './app-ui.js?v=20261214173121';
-import { toggleSettings } from './app-settings.js?v=20261214173121';
-import { updateActions } from './app-generate.js?v=20261214173121';
-import { deleteJob, endReview, getJob, listJobs, openReview, openSet, reviewJobId, saveJob } from './app-storage.js?v=20261214173121';
-import { approveJob, checkJob, estimateSet, startJob } from './auto-job.js?v=20261214173121';
-import { signatureText } from './compose-v5.js?v=20261214173121';
-import { openComposeWithPlans } from './app-compose.js?v=20261214173121';
-import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261214173121';
+import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261214174822';
+import { TONES } from './compose.js?v=20261214174822';
+import { formatKrw } from './pricing.js?v=20261214174822';
+import { cancelBatch } from './providers/openai-batch.js?v=20261214174822';
+import { $, draftData, saveDraft, state, store } from './app-state.js?v=20261214174822';
+import { notify } from './app-ui.js?v=20261214174822';
+import { toggleSettings } from './app-settings.js?v=20261214174822';
+import { updateActions } from './app-generate.js?v=20261214174822';
+import { deleteJob, endReview, getJob, listJobs, openReview, openSet, reviewJobId, saveJob } from './app-storage.js?v=20261214174822';
+import { approveJob, checkJob, estimateSet, startJob } from './auto-job.js?v=20261214174822';
+import { signatureText } from './compose-v5.js?v=20261214174822';
+import { openComposeWithPlans } from './app-compose.js?v=20261214174822';
+import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261214174822';
 
 const MAX_SOURCES = 10;
 const MIN_LENGTH = 30;
@@ -393,7 +393,7 @@ async function initReview() {
     return;
   }
   $('reviewBar').hidden = false;
-  $('reviewText').textContent = `${job.plan ? `기획: ${job.plan.type} · 보낼 상대: ${job.plan.sendLine} · ` : ''}글을 고친 뒤 승인하면 지금 화면의 글로 그림을 맡겨요.`;
+  $('reviewText').textContent = `${job.plan ? `기획: ${job.plan.type} · 보낼 상대: ${job.plan.sendLine} · ` : ''}${job.reviewNote ? `${job.reviewNote} ` : ''}글을 고친 뒤 승인하면 지금 화면의 글로 그림을 맡겨요.`;
   const warn = signatureText(job.signature);
   $('reviewWarn').hidden = !warn;
   $('reviewWarn').textContent = warn ? `⚠ ${warn}` : '';

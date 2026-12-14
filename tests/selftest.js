@@ -150,6 +150,8 @@ function mockOpenAI(win) {
         ],
         caption: '테스트 캡션', hashtags: ['#테스트', '해시'],
       };
+      // 검토 단계(호출 3): 같은 원고 + 고친 곳 메모
+      if (String(opts.body ?? '').includes('"name":"card_news_review"')) data.review_notes = ['검사용 고침'];
       return new win.Response(JSON.stringify({
         status: 'completed',
         output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(data) }] }],
@@ -320,12 +322,14 @@ const CHECKS = [
     const radios = [...box.querySelectorAll('input[type="radio"]')];
     const picked = radios.find((r) => r.checked)?.value;
     const label = doc.getElementById('composeRun').textContent;
-    // 2단계: 고른 안으로 쓰기
+    // 2단계: 고른 안으로 쓰기 → 검토 (호출 2번)
+    const before = win.__calls.length;
     doc.getElementById('composeRun').click();
     for (let i = 0; i < 100 && doc.getElementById('composeDialog').open; i++) await sleep(50);
     await settle(win, 600);
     const ids = [...doc.querySelectorAll('.slide-card .layout-select')].filter((s) => !s.hidden).map((s) => s.value).join(',');
-    return `기획=${radios.length} 고른=${picked} 버튼=${label} | ${ids} | 캡션=${!doc.getElementById('captionPanel').hidden} ${doc.getElementById('captionTags').value}`;
+    const reviewed = /검토 단계에서 1곳을 고쳤어요/.test(doc.getElementById('notice').textContent);
+    return `기획=${radios.length} 고른=${picked} 버튼=${label} | ${ids} | 캡션=${!doc.getElementById('captionPanel').hidden} ${doc.getElementById('captionTags').value} | 집필호출=${win.__calls.length - before} 검토알림=${reviewed}`;
   }],
   ['빈 CTA·원문 재료 검사', async (win) => {
     const v = new URL(win.document.querySelector('script[type="module"]').src).search;
