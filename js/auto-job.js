@@ -4,25 +4,26 @@
 // job.status: queued(글 만들기 전) → review(글 완성, 사람 승인 대기) → submitting(승인, 접수 전) → waiting(OpenAI 에서 그리는 중) → done | failed
 // 예전 작업(needsReview 없음)은 승인 없이 바로 접수
 
-import { BATCH_DISCOUNT, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261214174822';
-import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261214174822';
-import { modernBlock, normalizeComposition } from './compose.js?v=20261214174822';
-import { composeV5, resultTexts, reviewNote, signatureCheck } from './compose-v5.js?v=20261214174822';
-import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261214174822';
-import { getProvider } from './providers/index.js?v=20261214174822';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261214174822';
-import { COLLAGE_FONTS } from './collage.js?v=20261214174822';
-import { removeGreen } from './cutout.js?v=20261214174822';
-import { markPixel } from './pixel.js?v=20261214174822';
-import { fontById, loadGlyphs } from './fonts.js?v=20261214174822';
-import { loadImage, plainText, renderSlide } from './render.js?v=20261214174822';
-import { checkComposition } from './app-compose.js?v=20261214174822';
-import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261214174822';
-import { clampSize, effectiveColors, layoutById, normalizeSchedule, spotColor } from './app-state.js?v=20261214174822';
-import { addFinishedSet, saveJob } from './app-storage.js?v=20261214174822';
+import { BATCH_DISCOUNT, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261216153601';
+import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261216153601';
+import { modernBlock, normalizeComposition } from './compose.js?v=20261216153601';
+import { composeOnce } from './compose-check.js?v=20261216153601';
+import { reviewNote } from './compose-v5.js?v=20261216153601';
+import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261216153601';
+import { getProvider } from './providers/index.js?v=20261216153601';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261216153601';
+import { COLLAGE_FONTS } from './collage.js?v=20261216153601';
+import { removeGreen } from './cutout.js?v=20261216153601';
+import { markPixel } from './pixel.js?v=20261216153601';
+import { fontById, loadGlyphs } from './fonts.js?v=20261216153601';
+import { loadImage, plainText, renderSlide } from './render.js?v=20261216153601';
+import { checkComposition } from './app-compose.js?v=20261216153601';
+import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261216153601';
+import { clampSize, effectiveColors, layoutById, normalizeSchedule, spotColor } from './app-state.js?v=20261216153601';
+import { addFinishedSet, saveJob } from './app-storage.js?v=20261216153601';
 
 const DONE = ['completed', 'expired', 'cancelled', 'failed'];
-const TEXT_USD = 0.04; // 글 구성(기획 + 집필 + 검토 3회) 어림값
+const TEXT_USD = 0.03; // 글 구성(쓰기 + 검토 2회) 어림값
 
 const styleOf = (draft) => IMAGE_STYLES.find((st) => st.id === draft.settings.imageStyle) ?? IMAGE_STYLES[0];
 const modelOf = (draft) => draft.settings.model || IMAGE_DEFAULTS.model;
@@ -118,17 +119,12 @@ async function writeText(job, apiKey) {
     withPalette: true,
     modern: job.modern === true ? 'source' : (job.modern || null), // 예전 작업은 true = 원문 속 요즘 사례
   };
-  // 채널 운영안 v5: 기획 세 안 → 앱이 고름 → 집필 (고를 안이 없으면 필요한 자료를 알리고 멈춤)
-  const { data, plan, planData, index } = await composeV5({
+  // 한 번에 쓰고 본문만 가볍게 검토
+  const data = await composeOnce({
     apiKey, reasoning: job.base.settings.composeEffort || TEXT_MODEL.reasoning, opts, onSpend: addSpend,
   });
-  job.plan = { type: plan.plan_type, sendLine: plan.send_line, coverVisual: plan.cover_visual };
-  job.planData = planData; // 원고 검수에서 다른 안으로 다시 쓸 때
-  job.planIndex = index;
-  job.opts = { slideCount: opts.slideCount, tone: opts.tone, allowSchedule: opts.allowSchedule, modern: opts.modern };
   const result = normalizeComposition(data);
-  job.signature = signatureCheck(planData.signature_elements, resultTexts(result));
-  job.reviewNote = reviewNote(data); // 검토 단계가 고친 곳 수 (원고 보기 막대에 표시)
+  job.reviewNote = data.review_notes ? reviewNote(data) : ''; // 검토 단계가 고친 곳 수 (원고 보기 막대에 표시)
   if (result.insufficient || !result.slides.length) {
     throw new Error(`원문 정보가 부족해요. ${result.missing || '구체적인 내용이 담긴 글로 바꿔주세요.'}`);
   }

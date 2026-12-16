@@ -216,9 +216,9 @@ export const TEXT_MODEL = {
 // 생각 깊이 선택지와 1회 예상 비용 어림(입력 3천 토큰 기준)
 // 화면 표기는 한 단계씩 올려 보여줌: 낮음 = API 'none', 중간 = 'low'(기본), 높음 = 'medium'
 export const TEXT_EFFORTS = [
-  { id: 'none', label: '낮음 · 가장 빠름 (1회 약 45원)' },
-  { id: 'low', label: '중간 · 균형 (1회 약 55원)' },
-  { id: 'medium', label: '높음 · 더 다듬음 (1회 약 70~100원)' },
+  { id: 'none', label: '낮음 · 가장 빠름 (1회 약 30원)' },
+  { id: 'low', label: '중간 · 균형 (1회 약 35원)' },
+  { id: 'medium', label: '높음 · 더 다듬음 (1회 약 50~80원)' },
 ];
 
 // 실측 기록이 없을 때 쓰는 1장당 예상 비용(USD, GPT Image 2 세로형 기준 추정치).

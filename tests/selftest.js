@@ -152,6 +152,7 @@ function mockOpenAI(win) {
       };
       // 검토 단계(호출 3): 같은 원고 + 고친 곳 메모
       if (String(opts.body ?? '').includes('"name":"card_news_review"')) data.review_notes = ['검사용 고침'];
+      if (String(opts.body ?? '').includes('"name":"card_news_check"')) data.notes = ['검사용 고침'];
       return new win.Response(JSON.stringify({
         status: 'completed',
         output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(data) }] }],
@@ -310,11 +311,25 @@ const CHECKS = [
     const usage = [...doc.querySelectorAll('.slide-card .usage')].filter((u) => !u.hidden).length;
     return `${label} → ${after} | 실사용표시=${usage} | 호출=${win.__calls.sort().join(',')}`;
   }],
+  ['원문으로 구성 · 기본 (가짜 응답)', async (win, doc) => {
+    doc.getElementById('composeOpen').click();
+    const src = doc.getElementById('composeSource');
+    src.value = '검사용 원문입니다. '.repeat(10);
+    src.dispatchEvent(new win.Event('input'));
+    const before = win.__calls.length;
+    doc.getElementById('composeRun').click();
+    for (let i = 0; i < 100 && doc.getElementById('composeDialog').open; i++) await sleep(50);
+    await settle(win, 600);
+    const notice = doc.getElementById('notice').textContent;
+    const ids = [...doc.querySelectorAll('.slide-card .layout-select')].filter((s) => !s.hidden).map((s) => s.value).join(',');
+    return `기획창=${!doc.getElementById('composePlans').hidden} | ${ids} | 호출=${win.__calls.length - before} 검토알림=${/검토 단계에서 1곳을 고쳤어요/.test(notice)} 구성알림=${/사건 이야기/.test(notice)}`;
+  }],
   ['원문으로 구성 (가짜 응답)', async (win, doc) => {
     doc.getElementById('composeOpen').click();
     const src = doc.getElementById('composeSource');
     src.value = '검사용 원문입니다. '.repeat(10);
     src.dispatchEvent(new win.Event('input'));
+    doc.getElementById('composePlanMode').checked = true;
     doc.getElementById('composeRun').click();
     // 1단계: 기획 세 안이 뜨고 추천(2안)이 골라져 있어야 함
     const box = doc.getElementById('composePlans');
