@@ -2,9 +2,9 @@
 // 지시문은 기획 문서 '카드뉴스 채널 자동화 운영안 v5'의 호출 1·2 원문 + 테스트에서 더한 보정 문구.
 // 공지(notice)는 이 흐름을 쓰지 않고 기존 buildComposeRequest 로 씁니다.
 
-import { TEXT_MODEL } from './config.js?v=20261217155649';
-import { TONES } from './compose.js?v=20261217155649';
-import { requestStructured } from './providers/openai-text.js?v=20261217155649';
+import { TEXT_MODEL } from './config.js?v=20261217160621';
+import { TONES } from './compose.js?v=20261217160621';
+import { requestStructured } from './providers/openai-text.js?v=20261217160621';
 
 export const V5_OPENINGS = ["일상 장면", "익숙한 말", "사고실험", "결과 먼저", "원문 장면", "직접 참여", "판단 유도", "미스터리"];
 export const V5_MOODS = ["사회 비평", "재치 있는 뒤집기", "블랙코미디·풍자", "긴장감 있는 역사 서사", "담담한 여운", "지적 호기심"];

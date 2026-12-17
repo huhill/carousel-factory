@@ -2,12 +2,12 @@
 //  - 조각은 1초에 12번만 움직여 손으로 찍은 스톱모션 느낌, 카메라와 장면 넘김은 부드럽게
 //  - 자막은 음성이 그 덩어리를 읽는 순간 바뀌고, 조각은 정해 둔 덩어리에서 등장
 
-import { seeded } from './collage.js?v=20261217155649';
-import { fontStack } from './fonts.js?v=20261217155649';
-import { contrastText } from './render.js?v=20261217155649';
-import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261217155649';
-import { PLACES, sceneText } from './motion-script.js?v=20261217155649';
-import { AUDIO_RATE, H, mixTracks, W } from './reel-encode.js?v=20261217155649';
+import { seeded } from './collage.js?v=20261217160621';
+import { fontStack } from './fonts.js?v=20261217160621';
+import { contrastText } from './render.js?v=20261217160621';
+import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261217160621';
+import { PLACES, sceneText } from './motion-script.js?v=20261217160621';
+import { AUDIO_RATE, H, mixTracks, W } from './reel-encode.js?v=20261217160621';
 
 const STEP_FPS = 12;       // 조각이 움직이는 초당 횟수
 const LEAD = 0.4;          // 장면이 열리고 읽기 시작까지(초)
@@ -24,13 +24,14 @@ const END_GROUND = 1400;   // 마지막 장면은 바닥을 올려 아래에 계
 const CAPTION_Y = 450;     // 자막 가운데 높이
 const INK = '#1D1D1F';
 const PAPER = '#F3EDDF';
-const SIZE_PX = { s: [380, 420], m: [600, 660], l: [850, 900] }; // [높이, 폭] 한도
 const QUEUE_GAP = 0.74;    // 같은 조각을 나란히 세울 때 간격 (폭 대비)
-const PACK = 0.9;          // 서로 다른 조각은 10%까지만 겹침
+const MAX_UP = 2.3;        // 조각 그림을 이보다 더 키우지 않음 (흐려짐)
+const ZOOM = 0.09;         // 핵심 낱말에서 화면이 확 다가가는 정도
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const easeInOut = (p) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
 const backOut = (p) => 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2;
+const popOut = (p) => 1 + 3.6 * (p - 1) ** 3 + 2.6 * (p - 1) ** 2; // 조각 등장: 더 크게 튀었다가 제자리
 const bounceOut = (p) => {
   if (p < 0.55) return (p / 0.55) ** 2;
   if (p < 0.82) return 1 - 0.07 * (1 - ((p - 0.685) / 0.135) ** 2);
@@ -214,55 +215,90 @@ export function createStage(o) {
     ctx.drawImage(img, (W - iw * k) / 2 + dx, (H - ih * k) / 2, iw * k, ih * k);
   }
 
-  /** 조각 크기와 자리: 정한 자리를 따르되 서로 가리지 않게 한 줄로 벌리고, 넘치면 큰 것부터 줄임 */
+  /**
+   * 조각 크기와 자리: 주인공 하나를 화면 가득 크게(화면 밖으로 잘려도 됨), 조연은 그 앞뒤에 겹쳐 놓음.
+   * 앞줄(front)·대각선(diag)·모서리 클로즈업(corner)을 번갈아 써서 장면마다 구도가 다름
+   */
   function placeActors(s) {
-    const ground = s.type === 'ending' ? END_GROUND : GROUND;
-    const room = ground - STAGE_TOP;
-    const list = s.actors.map((a, k) => {
-      const piece = o.pieces[a.prop - 1];
-      if (!piece) return null;
-      const [maxH, maxW] = SIZE_PX[a.size];
-      const scale = Math.min(maxH / piece.h, maxW / piece.w, (s.type === 'number' ? 420 : room) / piece.h);
-      const spread = 1 + QUEUE_GAP * (a.count - 1);
-      return { a, k, piece, spread, width: piece.w * scale * spread };
-    }).filter(Boolean).sort((x, y) => PLACES[x.a.place] - PLACES[y.a.place] || x.k - y.k);
-    // 작은 것부터 제 폭을 주고, 남은 폭을 큰 것들이 나눠 가짐
-    let avail = (W - 60) / (list.length > 1 ? PACK : 1);
-    [...list].sort((x, y) => x.width - y.width).forEach((l, i) => {
-      l.width = Math.min(l.width, avail / (list.length - i));
-      avail -= l.width;
-    });
-    const gapTo = (i) => ((list[i - 1].width + list[i].width) / 2) * PACK;
-    list.forEach((l, i) => {
-      l.x = Math.max(30 + l.width / 2, PLACES[l.a.place] * W, i ? list[i - 1].x + gapTo(i) : 0);
-    });
-    for (let i = list.length - 1; i >= 0; i--) {
-      list[i].x = Math.min(list[i].x, W - 30 - list[i].width / 2, i < list.length - 1 ? list[i + 1].x - gapTo(i + 1) : W);
-    }
-    for (const l of list) {
-      l.w = l.width / l.spread;
-      l.scale = l.w / l.piece.w;
+    const rank = { s: 0, m: 1, l: 2 };
+    const list = s.actors.map((a, k) => ({ a, k, piece: o.pieces[a.prop - 1] })).filter((l) => l.piece);
+    if (!list.length) return [];
+    const fit = (l, w, h) => {
+      l.scale = Math.min(w / l.piece.w, h / l.piece.h, MAX_UP);
+      l.w = l.piece.w * l.scale;
       l.h = l.piece.h * l.scale;
-      l.bottom = l.a.height === 'ground' ? ground
-        : Math.min(ground, Math.max(STAGE_TOP + l.h, ground - 450 - (l.a.height === 'high' ? 200 : 0) + l.h / 2));
+    };
+    const tall = (l) => l.piece.h > l.piece.w * 1.5; // 서 있는 사람처럼 긴 조각
+    const solos = list.filter((l) => l.a.count === 1);
+    const lead = [...(solos.length ? solos : list)].sort((x, y) => rank[y.a.size] - rank[x.a.size] || x.k - y.k)[0];
+    const rest = list.filter((l) => l !== lead);
+    const others = rest.filter((l) => l.a.count === 1).sort((x, y) => tall(y) - tall(x));
+    const place = PLACES[lead.a.place];
+    const side = place < 0.5 ? -1 : place > 0.5 ? 1 : s.i % 2 ? 1 : -1; // 주인공이 치우치는 쪽
+    const number = s.type === 'number';
+
+    // 주인공
+    if (lead.a.count > 1) row(lead);
+    else {
+      const diag = others.some((l) => l.a.height === 'high') || (others.length && s.i % 3 === 2);
+      const top = number ? 1120 : STAGE_TOP + (diag ? 130 : 0);
+      const close = !rest.length && s.type !== 'ending' && !number; // 혼자 나오면 화면 밖으로 잘릴 만큼 클로즈업
+      fit(lead, close ? 1180 : rest.length ? 900 : 980, tall(lead) ? 1300 : close ? 1300 : 1080);
+      lead.x = W / 2 + side * (rest.length ? W * 0.2 : close ? W * 0.1 : 0);
+      // 긴 조각은 자막 바로 아래부터 시작해 발이 화면 밖으로, 납작한 조각은 가운데에 묵직하게
+      lead.bottom = Math.max(top + lead.h, lead.a.height === 'ground' ? GROUND + 40 : 1170 + lead.h / 2);
+      lead.tilt = (tall(lead) ? 0.035 : close ? 0.12 : 0.075) * side * (s.i % 2 ? 1 : -1);
     }
-    return new Map(list.map((l) => [l.k, l]));
+
+    // 조연
+    others.forEach((l, n) => {
+      let kind = l.a.height === 'high' || n ? 'diag' : ['front', 'corner', 'diag'][s.i % 3];
+      if (kind === 'corner' && tall(l)) kind = 'front';
+      if (number) kind = 'front';
+      // 셋이 나오는데 사람이 있으면 세 번째는 얼굴을 피해 맨 앞 아래에
+      const low = n > 0 && (tall(lead) || others.some(tall));
+      if (low) kind = 'front';
+      const many = others.length > 1 ? 0.86 : 1;
+      if (low) fit(l, 500, 420);
+      else if (kind === 'corner') fit(l, 820 * many, 820 * many); // 카메라 바로 앞에 있는 듯 크게, 모서리에서 잘림
+      else if (tall(l)) fit(l, 620 * many, 900 * many);
+      else fit(l, 600 * many, 620 * many);
+      l.x = W / 2 - side * (W / 2 - l.w * (kind === 'corner' ? 0.34 : 0.42));
+      // 주인공 얼굴(위쪽 가운데)은 가리지 않게 바깥으로 밀어냄
+      const face = lead.x - side * lead.w * 0.2;
+      const inner = l.x + side * (l.w / 2);
+      if (tall(lead) && (inner - face) * side > 0 && kind !== 'front') l.x -= inner - face;
+      if (low) l.x = W / 2 - side * 70;
+      l.bottom = low ? GROUND + 190 : kind === 'diag' ? STAGE_TOP + 10 + l.h : kind === 'corner' ? 1150 + l.h : GROUND + 90;
+      l.tilt = (tall(l) ? 0.05 : 0.14) * side * (kind === 'front' ? 1 : -1);
+    });
+    rest.filter((l) => l.a.count > 1).forEach(row);
+
+    /** 여럿이 늘어선 줄: 맨 앞에서 화면 양쪽 끝까지, 가까운 쪽일수록 크게 */
+    function row(l) {
+      const spread = 1 + QUEUE_GAP * (l.a.count - 1);
+      fit(l, (W * 1.12) / spread, rest.length ? 820 : 1000);
+      l.x = W / 2;
+      l.bottom = GROUND + 110;
+      l.tilt = 0;
+      l.grow = 0.34 * (s.i % 2 ? 1 : -1);
+    }
+    return [lead, ...others, ...rest.filter((l) => l.a.count > 1)];
   }
   const spots = tl.scenes.map(placeActors);
 
-  function drawActor(ctx, s, a, k, local, p) {
-    const spot = spots[s.i].get(k);
-    if (!spot) return;
+  function drawActor(ctx, s, spot, z, local, p) {
+    const { a, k } = spot;
     const t0 = enterAt(s, a);
     const tq = Math.floor(local * STEP_FPS) / STEP_FPS;
     if (a.enter !== 'none' && tq < t0) return;
-    const { piece, scale, w, h, x: cx0, bottom } = spot;
+    const { piece, scale, w, h, x: cx0, bottom, tilt, grow = 0 } = spot;
     const gap = QUEUE_GAP;
     const span = w * gap * (a.count - 1);
     // 앞쪽 조각일수록 카메라에 더 많이 반응 (깊이감)
-    const depth = 1 + k * 0.5;
+    const depth = 1 + z * 0.8;
     const push = s.camera === 'in' ? 0.05 * p * depth : s.camera === 'out' ? 0.05 * (1 - p) * depth : 0;
-    const pan = (s.camera === 'left' ? 0.5 - p : s.camera === 'right' ? p - 0.5 : 0) * 70 * depth;
+    const pan = (s.camera === 'left' ? 0.5 - p : s.camera === 'right' ? p - 0.5 : 0) * 90 * depth;
     // 자막이 바뀔 때마다 서 있는 조각이 통통 튀며 반응
     const beat = [...s.says].reverse().find((v) => v <= tq) ?? 0;
     const since = tq - beat;
@@ -273,13 +309,13 @@ export function createStage(o) {
       const q = a.enter === 'none' ? 1 : clamp01(t / ENTER);
       let x = cx0 - span / 2 + n * w * gap + pan;
       let y = bottom - hop * 34;
-      let sc = 1 + push + hop * 0.03;
-      let rot = hop * 0.035 * ((n + k) % 2 ? -1 : 1);
-      if (a.enter === 'pop') sc *= Math.max(0.02, backOut(q));
+      let sc = (1 + push + hop * 0.04) * (a.count > 1 ? 1 + grow * (n / (a.count - 1) - 0.5) : 1);
+      let rot = tilt + hop * 0.045 * ((n + k) % 2 ? -1 : 1);
+      if (a.enter === 'pop') sc *= Math.max(0.02, popOut(q));
       if (a.enter === 'drop') y -= (1 - bounceOut(q)) * (bottom + 60);
-      if (a.enter === 'left') { x -= (1 - backOut(q)) * (cx0 + w); rot -= (1 - q) * 0.12; }
-      if (a.enter === 'right') { x += (1 - backOut(q)) * (W - cx0 + w); rot += (1 - q) * 0.12; }
-      if (a.enter === 'rise') y += (1 - backOut(q)) * (H - bottom + h);
+      if (a.enter === 'left') { x -= (1 - popOut(q)) * (cx0 + w); rot -= (1 - q) * 0.3; }
+      if (a.enter === 'right') { x += (1 - popOut(q)) * (W - cx0 + w); rot += (1 - q) * 0.3; }
+      if (a.enter === 'rise') y += (1 - popOut(q)) * (H - bottom + h);
       // 스톱모션 손떨림: 1초에 4번 아주 조금씩 다른 각도로 놓임
       const jig = seeded(s.i * 31 + k * 7 + n, Math.floor(local * 4));
       rot += (jig() - 0.5) * 0.018;
@@ -487,8 +523,16 @@ export function createStage(o) {
   function drawScene(ctx, s, local) {
     ctx.globalAlpha = 1;
     const p = clamp01(local / s.len);
+    // 핵심 낱말이 나오는 순간 화면이 확 다가감 (첫 덩어리면 이미 크게 시작하므로 건너뜀)
+    const hot = s.emph ? s.say.findIndex((c) => c.includes(s.emph)) : -1;
+    const z = hot > 0 ? 1 + ZOOM * Math.min(1.15, popOut(clamp01((local - s.says[hot]) / 0.3))) * (local >= s.says[hot] ? 1 : 0) : 1;
+    ctx.save();
+    ctx.translate(W / 2, 1100);
+    ctx.scale(z, z);
+    ctx.translate(-W / 2, -1100);
     drawBackdrop(ctx, s, p);
-    s.actors.forEach((a, k) => drawActor(ctx, s, a, k, local, p));
+    spots[s.i].forEach((spot, n) => drawActor(ctx, s, spot, n, local, p));
+    ctx.restore();
     if (s.type === 'number') drawNumber(ctx, s, local);
     if (s.type === 'ending') drawEnding(ctx, s, local);
     drawCaption(ctx, s, local);

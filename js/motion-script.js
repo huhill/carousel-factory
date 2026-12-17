@@ -1,7 +1,7 @@
 // 모션그래픽 릴스 1단계: 원문 + 카드 글 → 장면표(대본·소품·움직임). AI 는 글로 된 표만 쓰고, 그림과 움직임은 앱이 맡음
 
-import { TEXT_MODEL } from './config.js?v=20261217155649';
-import { requestStructured } from './providers/openai-text.js?v=20261217155649';
+import { TEXT_MODEL } from './config.js?v=20261217160621';
+import { requestStructured } from './providers/openai-text.js?v=20261217160621';
 
 export const PLACES = { 'far-left': 0.15, left: 0.29, center: 0.5, right: 0.71, 'far-right': 0.85 };
 export const SIZES = ['s', 'm', 'l'];
@@ -38,7 +38,7 @@ const RULES = `너는 지식 채널의 숏폼 영상 연출가다. 입력은 원
 - bg: A, B, paper(빈 종이), accent(포인트 색종이). 같은 배경이 세 번 이어지지 않게 한다. number 와 ending 은 paper 나 accent.
 - actors 는 화면에 나오는 조각. 장면마다 1~3개. 말하는 내용이 눈에 보이게 고른다. 같은 조각은 전체에서 세 장면까지만 쓰고, 이어지는 두 장면의 주인공은 서로 다르게 한다. 두 번째 조각은 그것을 말하는 덩어리에서 나중에 나타나게 해 장면 중간에도 변화가 있게 한다. number 장면은 0~1개.
 - prop 은 props 의 번호(1~8). at 은 몇 번째 say 덩어리에서 나타나는지(0부터). 그 사물을 말하는 덩어리에 맞춘다.
-- place 는 가로 자리, height 는 ground(바닥에 섬) mid(가운데 뜸) high(위에 뜸), size 는 s m l. 사람과 건물은 ground. 주인공은 l 이나 m. 자리가 겹치지 않게 한다.
+- place 는 가로 자리, height 는 ground(바닥에 섬) mid(가운데 뜸) high(위에 뜸), size 는 s m l. 사람과 건물은 ground. 장면마다 주인공 하나만 l 이고 화면을 거의 채운다. 나머지는 s 나 m 이며 주인공 앞뒤에 겹쳐 놓인다. 주인공은 left 와 right 를 번갈아 쓴다.
 - enter: pop(튀어나옴) drop(위에서 떨어짐) left/right(그쪽에서 들어옴) rise(아래에서 올라옴) none(처음부터 있음).
 - loop: march(사람이 걷거나 줄 섬) wave(물 위에 떠서 흔들림) swing(매달려 흔들림) float(둥둥) shake(떨림) none. 사물의 성질에 맞춘다.
 - count 는 같은 조각을 나란히 몇 개 놓을지(1~5). 줄 선 사람처럼 많아야 뜻이 사는 것만 늘린다.
