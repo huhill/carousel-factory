@@ -117,6 +117,16 @@ function vboxOff(doc, win) {
   if (v?.checked) { v.checked = false; v.dispatchEvent(new win.Event('change')); }
 }
 
+const MOTION_SCRIPT = {
+  props: Array.from({ length: 8 }, (_, i) => ({ id: i + 1, name: `소품${i + 1}`, drawing: 'a box' })),
+  backdrops: { A: 'street', B: 'sea' },
+  scenes: [['hook', 'A', 1], ['number', 'paper', 5], ['ending', 'accent', 2]].map(([type, bg, prop]) => ({
+    type, bg, say: ['검사용 자막 606'], emph: '자막', camera: 'in',
+    number: type === 'number' ? { value: '606', unit: '만 부', label: '검사' } : { value: '', unit: '', label: '' },
+    actors: [{ prop, at: 0, place: 'left', height: 'ground', size: 'l', enter: 'pop', loop: 'none', count: 2 }],
+  })),
+};
+
 // ── 가짜 OpenAI 응답 ──
 function mockOpenAI(win) {
   win.__calls = [];
@@ -153,6 +163,7 @@ function mockOpenAI(win) {
       // 검토 단계(호출 3): 같은 원고 + 고친 곳 메모
       if (String(opts.body ?? '').includes('"name":"card_news_review"')) data.review_notes = ['검사용 고침'];
       if (String(opts.body ?? '').includes('"name":"card_news_check"')) data.notes = ['검사용 고침'];
+      if (String(opts.body ?? '').includes('"name":"motion_reel"')) Object.assign(data, MOTION_SCRIPT);
       return new win.Response(JSON.stringify({
         status: 'completed',
         output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(data) }] }],
@@ -163,6 +174,12 @@ function mockOpenAI(win) {
     c.width = 96; c.height = 64;
     const x = c.getContext('2d');
     x.fillStyle = '#4a6b8a'; x.fillRect(0, 0, 96, 64);
+    if (String(opts.body?.get?.('prompt') ?? opts.body ?? '').includes('prop sheet')) { // 초록 배경에 소품 4개
+      c.width = 256; c.height = 384;
+      x.fillStyle = '#00ff00'; x.fillRect(0, 0, 256, 384);
+      x.fillStyle = '#c33'; x.fillRect(30, 30, 70, 130); x.fillRect(160, 40, 60, 100);
+      x.fillStyle = '#239'; x.fillRect(30, 230, 70, 120); x.fillRect(150, 220, 80, 140);
+    }
     return new win.Response(JSON.stringify({
       data: [{ b64_json: c.toDataURL('image/png').split(',')[1] }],
       usage: { input_tokens: 300, input_tokens_details: { text_tokens: 300, image_tokens: 0 }, output_tokens: 1300 },
@@ -385,6 +402,35 @@ const CHECKS = [
     const mobileHidden = win.matchMedia('(max-width: 860px), (pointer: coarse)').matches
       ? win.getComputedStyle(doc.getElementById('reelsOpen')).display === 'none' : 'desktop';
     return `opened=${opened} ${summary} | ${saved.name.replace(/\d{8}/, 'YYYYMMDD')} ${saved.blob.type} ${ftyp} ${saved.blob.size > 50000} | mobile=${mobileHidden}`;
+  }],
+  ['모션그래픽 릴스 (가짜 응답)', async (win, doc) => {
+    const $ = (id) => doc.getElementById(id);
+    const set = (id, v) => { if (typeof v === 'boolean') $(id).checked = v; else $(id).value = v; $(id).dispatchEvent(new win.Event('change')); };
+    const until = async (ok) => { for (let i = 0; i < 1200 && !ok(); i++) await sleep(50); };
+    let saved = null;
+    const origClick = win.HTMLAnchorElement.prototype.click;
+    win.HTMLAnchorElement.prototype.click = function click() { saved = this.download; };
+    try {
+      if (!$('reelsDialog').open) $('reelsOpen').click();
+      set('reelsKind', 'motion');
+      set('motionVoice', false);
+      $('motionWrite').click();
+      await until(() => !$('motionMakeBox').hidden || !$('motionError').hidden);
+      const scenes = doc.querySelectorAll('.motion-scene').length;
+      const make = $('motionMake').textContent.replace(/약 [\d,]+원/, '약 N원');
+      $('motionMake').click();
+      await until(() => $('motionMake').textContent.includes('완료') || !$('motionError').hidden);
+      await sleep(300);
+      const labels = [...doc.querySelectorAll('.motion-image span')].map((e) => e.textContent).join(',');
+      $('reelsRun').click();
+      await until(() => saved || !$('reelsError').hidden);
+      if (!saved) return `FAIL: ${$('reelsError').textContent || $('motionError').textContent || '시간 초과'}`;
+      return `장면=${scenes} ${make} → ${labels} | ${saved.replace(/\d{8}/, 'YYYYMMDD')}`;
+    } finally {
+      win.HTMLAnchorElement.prototype.click = origClick;
+      set('reelsKind', 'cards');
+      if ($('reelsDialog').open) $('reelsDialog').close();
+    }
   }],
   ['CTA 로고 넣기·빼기', async (win, doc) => {
     const card = doc.querySelector('[data-id="cta"]');

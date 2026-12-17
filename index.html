@@ -8,9 +8,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261216153601">
+  <link rel="stylesheet" href="css/style.css?v=20261217155649">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
-  <script type="module" src="js/app.js?v=20261216153601"></script>
+  <script type="module" src="js/app.js?v=20261217155649"></script>
 </head>
 <body>
   <header class="topbar">
@@ -204,12 +204,38 @@
 
   <dialog class="sheet reels-sheet" id="reelsDialog" aria-labelledby="reelsDialogTitle">
     <div class="sheet-head">
-      <h2 id="reelsDialogTitle">슬라이드형 릴스 만들기</h2>
+      <h2 id="reelsDialogTitle">릴스 만들기</h2>
       <button type="button" class="ghost" id="reelsClose">닫기</button>
     </div>
     <div class="sheet-body reels-body">
-      <canvas id="reelsPreview" class="reels-preview" aria-label="릴스 첫 장면 미리보기"></canvas>
+      <div class="reels-preview-box">
+        <canvas id="reelsPreview" class="reels-preview" aria-label="릴스 첫 장면 미리보기"></canvas>
+        <button type="button" class="ghost wide" id="motionPlay" hidden>▶ 미리보기</button>
+      </div>
       <div class="reels-options">
+        <label class="field">
+          <span>릴스 방식</span>
+          <select id="reelsKind">
+            <option value="cards" selected>카드 넘김</option>
+            <option value="motion">모션그래픽 · 조각이 움직임 (비용 발생)</option>
+          </select>
+        </label>
+        <div class="motion-panel" id="motionPanel" hidden>
+          <label class="field"><span>원문 (넣으면 대본이 더 정확해요)</span><textarea id="motionSource" rows="3" spellcheck="false" placeholder="비워두면 카드 글만 보고 씁니다"></textarea></label>
+          <button type="button" class="ghost wide" id="motionWrite">1. 대본 만들기</button>
+          <p class="hint" id="motionStale" hidden>카드 글이 바뀌었어요. 새 글로 만들려면 대본을 다시 만드세요.</p>
+          <div class="motion-scenes" id="motionScenes"></div>
+          <div id="motionMakeBox" hidden>
+            <label class="check"><input type="checkbox" id="motionVoice" checked> 음성 넣기</label>
+            <div class="voice-panel" id="motionVoiceHost"></div>
+            <label class="check"><input type="checkbox" id="motionSfx" checked> 효과음 넣기 (무료)</label>
+            <label class="check" id="motionRefRow"><input type="checkbox" id="motionRef" checked> 카드 그림의 색과 인물을 참고하기</label>
+            <button type="button" class="ghost wide" id="motionMake">2. 그림·음성 만들기</button>
+            <div class="motion-images" id="motionImages"></div>
+          </div>
+          <p class="notice error" id="motionError" hidden></p>
+        </div>
+        <div class="reels-options" id="reelsCardOptions">
         <label class="field">
           <span>장당 시간</span>
           <select id="reelsDuration">
@@ -249,6 +275,7 @@
           <p class="hint">장마다 카드 글자를 그대로 읽습니다. 장 길이는 읽는 시간에 맞춰 늘어나요. AI가 가끔 글을 바꿔 읽을 수 있어서, 실제로 읽은 문장이 원문과 많이 다르면 '확인 필요'로 표시됩니다.</p>
         </div>
         <p class="hint reels-mode" id="reelsMode"></p>
+        </div>
         <p class="hint">음악은 인스타그램 앱에서 올릴 때 추가하세요.</p>
       </div>
     </div>

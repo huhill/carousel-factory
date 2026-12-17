@@ -3,14 +3,14 @@
 //  - 만든 음성은 메모리에 보관. 대본·목소리·말투가 그대로면 다시 만들지 않음 (비용 절약)
 //  - 읽은 문장을 원문과 비교해서 많이 다르면 '확인 필요' 표시
 
-import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261216153601';
-import { plainText } from './render.js?v=20261216153601';
-import { $, slides, state, touched } from './app-state.js?v=20261216153601';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261216153601';
-import { notify } from './app-ui.js?v=20261216153601';
-import { updateActions } from './app-generate.js?v=20261216153601';
-import { sameness, speak } from './providers/openai-voice.js?v=20261216153601';
-import { shortenPauses } from './voice-align.js?v=20261216153601';
+import { VOICE_LABELS, VOICE_MODEL, VOICE_STYLES, VOICES } from './config.js?v=20261217155649';
+import { plainText } from './render.js?v=20261217155649';
+import { $, slides, state, touched } from './app-state.js?v=20261217155649';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261217155649';
+import { notify } from './app-ui.js?v=20261217155649';
+import { updateActions } from './app-generate.js?v=20261217155649';
+import { sameness, speak } from './providers/openai-voice.js?v=20261217155649';
+import { shortenPauses } from './voice-align.js?v=20261217155649';
 
 const MATCH_OK = 0.9; // 이보다 덜 같으면 확인 필요
 let changed = () => {}; // 릴스 미리보기·예상 길이 다시 계산
@@ -58,14 +58,14 @@ function statusOf(slide) {
 const needsVoice = () => slides().filter((sl) => ['none', 'stale'].includes(statusOf(sl).state));
 
 /** 예상 비용 (글자 수로 읽는 시간 어림) */
-function estimateUsd(list) {
-  const chars = list.reduce((n, sl) => n + scriptOf(sl).length, 0);
+const estimateUsd = (list) => voiceUsdForChars(list.reduce((n, sl) => n + scriptOf(sl).length, 0));
+export function voiceUsdForChars(chars) {
   const sec = chars / VOICE_MODEL.charsPerSec;
   const p = VOICE_MODEL.price;
   return (sec * VOICE_MODEL.tokensPerSec * p.audioOut + chars * 2 * p.textIn + chars * 1.5 * p.textOut) / 1e6;
 }
 
-function usdFromUsage(u) {
+export function usdFromUsage(u) {
   if (!u) return null;
   const p = VOICE_MODEL.price;
   const audioOut = u.output_token_details?.audio_tokens ?? u.output_tokens ?? 0;
@@ -114,6 +114,10 @@ function trimmed(samples, rate) {
   if (!trimCache.has(samples)) trimCache.set(samples, shortenPauses(samples, rate));
   return trimCache.get(samples);
 }
+
+/** 모션그래픽 릴스가 함께 쓰는 목소리 설정 */
+export const voiceChoice = () => ({ voice: voice.voiceId, style: styleText(), speed: voice.speed });
+export const trackOf = (a) => ({ samples: voice.trimPauses ? trimmed(a.samples, a.rate) : a.samples, rate: a.rate });
 
 /** 장마다 { samples, rate } 또는 null (대본이 빈 장) */
 export function voiceTracks() {
@@ -230,9 +234,9 @@ function renderSampleButton() {
 export function renderVoicePanel() {
   const on = voiceEnabled();
   $('voicePanel').hidden = !on;
-  if (!on) return;
   renderSampleButton();
   renderVoiceTags();
+  if (!on) return;
   const list = slides();
   const wrap = $('voiceList');
   wrap.replaceChildren(...list.map((sl) => {

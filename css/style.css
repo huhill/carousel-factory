@@ -478,13 +478,24 @@ button.fmt-btn svg { width: 14px; height: 14px; }
 .reels-sheet[open] { display: flex; flex-direction: column; }
 .reels-sheet .sheet-head { flex: none; }
 .reels-sheet .reels-body { flex: 1; min-height: 0; overflow: auto; }
-.reels-preview { position: sticky; top: 0; }
+.reels-preview-box { position: sticky; top: 0; display: flex; flex-direction: column; gap: 8px; }
 .reels-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); background: #fff; }
 .reels-foot p { margin: 0; }
-.reels-body { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
+.reels-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
 .reels-preview { width: 220px; height: auto; aspect-ratio: 9 / 16; border-radius: 12px; background: #111; }
 .reels-options { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .reels-options .field { margin: 0; }
+.motion-panel, #motionMakeBox, .motion-scenes { display: flex; flex-direction: column; gap: 8px; }
+.motion-panel[hidden], #motionMakeBox[hidden], #reelsCardOptions[hidden], #motionVoiceHost[hidden] { display: none; }
+.motion-panel textarea { width: 100%; resize: vertical; }
+.motion-scene { display: flex; flex-direction: column; gap: 4px; }
+.motion-scene-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.motion-scene-head .props { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.motion-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+.motion-images:empty { display: none; }
+.motion-image { min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.motion-image .thumb { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; background: var(--border); }
+.motion-image .bad { color: var(--warn); font-weight: 700; }
 .reels-mode.warn { color: var(--warn); font-weight: 700; }
 .voice-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
 .voice-opts { display: grid; grid-template-columns: 1fr; gap: 8px; }

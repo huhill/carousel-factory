@@ -4,11 +4,12 @@
 //  - 같은 이미지는 한 번만 저장 (여러 세트가 같은 그림을 써도 한 벌)
 //  - 이 브라우저에만 남음. 브라우저의 사이트 데이터를 지우면 함께 사라짐
 
-import { isPixel, markPixel } from './pixel.js?v=20261216153601';
-import { photoNote, setPhotoNote } from './photo-note.js?v=20261216153601';
-import { loadImage } from './render.js?v=20261216153601';
-import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261216153601';
-import { restoreVoice, voiceData } from './app-voice.js?v=20261216153601';
+import { isPixel, markPixel } from './pixel.js?v=20261217155649';
+import { photoNote, setPhotoNote } from './photo-note.js?v=20261217155649';
+import { loadImage } from './render.js?v=20261217155649';
+import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261217155649';
+import { motionData, restoreMotion } from './motion-state.js?v=20261217155649';
+import { restoreVoice, voiceData } from './app-voice.js?v=20261217155649';
 
 const DB_NAME = new URLSearchParams(location.search).has('selftest') ? 'cardnews-selftest' : 'cardnews';
 const WORK_DELAY = 1500;
@@ -103,6 +104,31 @@ async function slotMedia(s) {
   };
 }
 
+/** 모션그래픽 릴스: 장면표 + 소품 시트·배경 + 음성 (없으면 null) */
+async function captureMotion() {
+  const m = motionData();
+  if (!m.script) return null;
+  return {
+    script: m.script,
+    source: m.source,
+    basis: m.basis,
+    images: Object.fromEntries(await Promise.all(Object.entries(m.images).map(async ([k, img]) => [k, await saveImage(img)]))),
+    audio: await Promise.all([...m.audio].map(async ([key, a]) => [key, { rate: a.rate, score: a.score, samples: await saveAudio(a) }])),
+  };
+}
+
+async function applyMotion(m) {
+  if (!m?.script) return;
+  const images = {};
+  for (const [k, id] of Object.entries(m.images ?? {})) images[k] = await loadImageById(id);
+  const audio = [];
+  for (const [key, a] of m.audio ?? []) {
+    const samples = await loadAudioById(a.samples);
+    if (samples) audio.push([key, { ...a, samples }]);
+  }
+  restoreMotion({ script: m.script, source: m.source, basis: m.basis, images, audio });
+}
+
 /** 지금 작업 → 저장 형태 (이미지·음성은 번호만) */
 export async function captureWork() {
   const v = voiceData();
@@ -126,6 +152,7 @@ export async function captureWork() {
       scripts: v.scripts.map(([id, text]) => [slotById(id) ? slotKey(slotById(id)) : null, text]).filter(([k]) => k),
       audio,
     },
+    motion: await captureMotion(),
     setId: currentSetId,
   };
 }
@@ -170,6 +197,7 @@ async function applyWork(work) {
       audio,
     });
   }
+  await applyMotion(work.motion);
   currentSetId = work.setId ?? null;
 }
 
@@ -308,6 +336,8 @@ async function cleanup() {
         for (const st of m.stickers ?? []) if (st.image) used.add(st.image);
       }
       for (const [, a] of work.voice?.audio ?? []) if (a.samples) used.add(a.samples);
+      for (const id of Object.values(work.motion?.images ?? {})) if (id) used.add(id);
+      for (const [, a] of work.motion?.audio ?? []) if (a.samples) used.add(a.samples);
     };
     mark(await get('meta', 'work'));
     for (const s of await all('sets')) mark(s.work);

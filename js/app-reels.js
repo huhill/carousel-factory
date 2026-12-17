@@ -7,30 +7,26 @@
 //  - 스티커: 장이 자리 잡으면 스티커가 0.2초 간격으로 하나씩 붙고(착·뿅·툭·페이드), 그다음 형광펜이 칠해짐
 //  - 본문 모션: 글자가 한 줄씩 떠오르고(음성이 있으면 그 줄을 읽는 순간), 숫자는 0부터 올라가고,
 //    본문 사진은 장 내내 천천히 확대·이동 (카드 그림을 프레임마다 다시 그림)
-//  - 영상 인코딩은 브라우저의 WebCodecs(H.264) + mp4-muxer. 소리 없는 영상 (음악은 인스타 앱에서 추가)
+//  - 영상 저장은 reel-encode.js, 조각이 움직이는 모션그래픽 방식은 app-motion.js
 
-import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261216153601';
-import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261216153601';
-import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261216153601';
-import { countText, plainText, renderSlide } from './render.js?v=20261216153601';
-import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261216153601';
-import { notify } from './app-ui.js?v=20261216153601';
-import { downloadBlob, fileStem } from './app-export.js?v=20261216153601';
+import { drawStickers, STICKER_TIME, stickerAnim } from './stickers.js?v=20261217155649';
+import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261217155649';
+import { initVoice, missingVoices, renderVoicePanel, voiceEnabled, voiceScript, voiceTracks } from './app-voice.js?v=20261217155649';
+import { countText, plainText, renderSlide } from './render.js?v=20261217155649';
+import { $, currentFonts, currentSize, effectiveColors, isTouchDevice, slides, state, usesImage } from './app-state.js?v=20261217155649';
+import { notify } from './app-ui.js?v=20261217155649';
+import { initMotion, isMotionMode, makeMotionReel, openMotion, stopMotionPreview } from './app-motion.js?v=20261217155649';
+import { encodeVideo, H, mixTracks, UI_BOTTOM, UI_TOP, W } from './reel-encode.js?v=20261217155649';
+import { downloadBlob, fileStem } from './app-export.js?v=20261217155649';
 
-const MUXER_URL = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.min.js';
-// 위변조 검사(SRI): 파일 내용이 바뀌면 브라우저가 실행을 거부
-const MUXER_SRI = 'sha384-/SrqGyKWdHdA1DvCUrcHH6+JyRYd598F7gKkkifPOwnNV82MrPDwG7RyV3AlJIRh';
-const W = 1080;
-const H = 1920;
 const FIT_W = 0.92;        // 카드를 가운데 놓을 때 최대 폭 (화면 폭 대비)
-const FPS = 30;
 const TRANSITION = 0.45;   // 장 넘김 시간(초)
 const ZOOM = 0.035;        // 한 장 동안 커지는 비율
 const MARK_TIME = 0.6;     // 형광펜 하나 칠하는 시간(초)
 const MARK_DELAY = 0.25;   // 장이 자리 잡은 뒤 칠하기 시작까지(초)
 const MARK_STAGGER = 0.25; // 다음 형광펜이 출발하는 간격(초). 앞 것이 다 칠해지기 전에 겹쳐 출발
 const STICKER_STAGGER = 0.2; // 스티커가 하나씩 붙는 간격(초)
-const MARK_TAIL = 0.4;
+const MARK_TAIL = 0.4;     // 다 칠한 뒤 넘어가기 전까지 보여주는 시간(초)
 const VOICE_DELAY = 0.2;   // 장이 자리 잡은 뒤 읽기 시작까지(초)
 const VOICE_TAIL = 0.5;   // 다 읽은 뒤 넘어가기 전까지(초)
 const LINE_TIME = 0.5;     // 한 줄이 떠오르는 시간(초)
@@ -39,10 +35,6 @@ const LINE_LEAD = 0.12;    // 음성 있을 때 읽기 조금 전에 나타남(�
 const COUNT_TIME = 0.9;    // 숫자가 다 올라가는 시간(초)
 const PHOTO_ZOOM = 0.08;   // 한 장 동안 사진이 커지는 비율
 const PHOTO_PAN = 0.06;    // 한 장 동안 사진 초점이 옆으로 옮겨가는 정도
-const AUDIO_RATE = 48000;     // 다 칠한 뒤 넘어가기 전까지 보여주는 시간(초)
-// 릴스 화면에서 인스타 UI가 덮는 대략적인 영역 (1080×1920 기준, 미리보기에만 표시)
-const UI_TOP = 220;
-const UI_BOTTOM = 380;
 const SAFE_H = H - UI_TOP - UI_BOTTOM; // 카드를 가운데 놓을 때는 이 사이에 들어가게 함
 
 let running = false;
@@ -66,6 +58,8 @@ export function initReels() {
     $(id).addEventListener('change', () => { updateReelsSummary(); drawPreview(); });
   }
   initVoice(() => drawPreview());
+  initMotion(() => drawPreview());
+  $('reelsDialog').addEventListener('close', stopMotionPreview);
 }
 
 function openReels() {
@@ -79,6 +73,7 @@ function openReels() {
   $('reelsCancel').hidden = true;
   updateReelsSummary();
   renderVoicePanel();
+  openMotion();
   $('reelsDialog').showModal();
   drawPreview();
 }
@@ -98,6 +93,7 @@ function options() {
 }
 
 function updateReelsSummary(scene = null) {
+  if (isMotionMode()) return; // 모션그래픽은 app-motion 이 표시
   const count = slides().length;
   const { duration } = options();
   const full = isFullScreen();
@@ -447,6 +443,7 @@ function buildScene() {
 
 /** 미리보기: 첫 장면 + 인스타 UI가 덮는 영역(빗금) 표시 */
 function drawPreview() {
+  if (isMotionMode()) return;
   const canvas = $('reelsPreview');
   canvas.width = W;
   canvas.height = H;
@@ -477,148 +474,22 @@ function drawPreview() {
 
 // ── 영상 만들기 ────────────────────────────────
 
-async function loadMuxer() {
-  if (window.Mp4Muxer) return window.Mp4Muxer;
-  await new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = MUXER_URL;
-    s.integrity = MUXER_SRI;
-    s.crossOrigin = 'anonymous';
-    s.referrerPolicy = 'no-referrer';
-    s.onload = resolve;
-    s.onerror = () => reject(new Error('영상 도구를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'));
-    document.head.appendChild(s);
-  });
-  return window.Mp4Muxer;
-}
-
-async function pickCodec() {
-  // 1080×1920 은 H.264 레벨 4.0(…28)까지로 충분. 지원되는 첫 번째 설정을 사용
-  for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.420028']) {
-    const config = { codec, width: W, height: H, bitrate: 8_000_000, framerate: FPS };
-    try {
-      if ((await VideoEncoder.isConfigSupported(config)).supported) return config;
-    } catch { /* 다음 후보 */ }
-  }
-  return null;
-}
-
-// ── 음성 ──────────────────────────────────────
-
-async function pickAudioCodec() {
-  if (!('AudioEncoder' in window) || !('AudioData' in window)) return null;
-  const config = { codec: 'mp4a.40.2', sampleRate: AUDIO_RATE, numberOfChannels: 1, bitrate: 128000 };
-  try {
-    return (await AudioEncoder.isConfigSupported(config)).supported ? config : null;
-  } catch {
-    return null;
-  }
-}
-
-/** 장마다 음성을 제자리에 놓은 한 줄짜리 소리 (48kHz, 24kHz 음성은 늘려서 맞춤) */
-function mixVoices(scene) {
-  const out = new Float32Array(Math.ceil(scene.total * AUDIO_RATE));
-  scene.voices.forEach((v, i) => {
-    if (!v) return;
-    const start = Math.round((scene.starts[i] + voiceStart(scene, i)) * AUDIO_RATE);
-    const ratio = v.rate / AUDIO_RATE;
-    const n = Math.floor(v.samples.length / ratio);
-    for (let k = 0; k < n && start + k < out.length; k++) {
-      const pos = k * ratio;
-      const j = Math.floor(pos);
-      const f = pos - j;
-      const a = v.samples[j];
-      const b = v.samples[Math.min(j + 1, v.samples.length - 1)];
-      out[start + k] = a + (b - a) * f;
-    }
-  });
-  return out;
-}
-
-async function encodeAudio(muxer, config, samples) {
-  let error = null;
-  const enc = new AudioEncoder({
-    output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
-    error: (e) => { error = e; },
-  });
-  enc.configure(config);
-  const STEP = 1024;
-  for (let i = 0; i < samples.length; i += STEP) {
-    const part = samples.subarray(i, Math.min(samples.length, i + STEP));
-    const data = new AudioData({
-      format: 'f32-planar', sampleRate: AUDIO_RATE, numberOfFrames: part.length, numberOfChannels: 1,
-      timestamp: Math.round((i * 1e6) / AUDIO_RATE), data: part,
-    });
-    enc.encode(data);
-    data.close();
-    if (enc.encodeQueueSize > 20) await sleep(2);
-  }
-  await enc.flush();
-  enc.close();
-  if (error) throw new Error(`음성 인코딩 오류: ${error.message}`);
-}
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 /** 영상을 만들어 Blob 으로 돌려줌 (취소하면 null) */
 export async function makeReel(onProgress = () => {}) {
-  if (!('VideoEncoder' in window) || !('VideoFrame' in window)) {
-    throw new Error('이 브라우저는 영상 만들기를 지원하지 않아요. PC의 최신 Chrome이나 Edge를 써주세요.');
-  }
-  const { Muxer, ArrayBufferTarget } = await loadMuxer();
-  const config = await pickCodec();
-  if (!config) throw new Error('이 브라우저에서 H.264 영상 인코딩을 쓸 수 없어요. PC의 최신 Chrome이나 Edge를 써주세요.');
-
-  if (voiceEnabled() && missingVoices()) {
-    throw new Error(`음성이 없거나 글이 바뀐 장이 ${missingVoices()}개 있어요. '음성 만들기'를 먼저 눌러주세요.`);
-  }
-  const scene = buildScene();
-  const total = Math.round(scene.total * FPS);
-  const audioConfig = scene.voices ? await pickAudioCodec() : null;
-  if (scene.voices && !audioConfig) {
-    throw new Error('이 브라우저에서 음성(AAC) 인코딩을 쓸 수 없어요. PC의 최신 Chrome이나 Edge를 써주세요.');
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
-
-  const muxer = new Muxer({
-    target: new ArrayBufferTarget(),
-    video: { codec: 'avc', width: W, height: H, frameRate: FPS },
-    ...(audioConfig ? { audio: { codec: 'aac', numberOfChannels: 1, sampleRate: AUDIO_RATE } } : {}),
-    fastStart: 'in-memory',
+  const isCancelled = () => cancelled;
+  if (isMotionMode()) return makeMotionReel({ onProgress, isCancelled });
+  return encodeVideo({
+    onProgress,
+    isCancelled,
+    prepare: () => {
+      if (voiceEnabled() && missingVoices()) {
+        throw new Error(`음성이 없거나 글이 바뀐 장이 ${missingVoices()}개 있어요. '음성 만들기'를 먼저 눌러주세요.`);
+      }
+      const scene = buildScene();
+      const parts = (scene.voices ?? []).map((v, i) => v && { ...v, start: scene.starts[i] + voiceStart(scene, i) }).filter(Boolean);
+      return { total: scene.total, draw: (ctx, t) => drawFrame(ctx, scene, t), audio: scene.voices ? mixTracks(parts, scene.total) : null };
+    },
   });
-  let encodeError = null;
-  const encoder = new VideoEncoder({
-    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
-    error: (e) => { encodeError = e; },
-  });
-  encoder.configure(config);
-
-  for (let f = 0; f < total; f++) {
-    if (cancelled || encodeError) break;
-    drawFrame(ctx, scene, f / FPS);
-    const frame = new VideoFrame(canvas, { timestamp: Math.round((f * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
-    encoder.encode(frame, { keyFrame: f % (FPS * 2) === 0 });
-    frame.close();
-    while (encoder.encodeQueueSize > 6) await sleep(4);
-    if (f % 10 === 0) {
-      onProgress(f / total);
-      await sleep(0);
-    }
-  }
-  if (encodeError) throw new Error(`영상 인코딩 오류: ${encodeError.message}`);
-  if (cancelled) {
-    encoder.close();
-    return null;
-  }
-  await encoder.flush();
-  encoder.close();
-  if (audioConfig) await encodeAudio(muxer, audioConfig, mixVoices(scene));
-  muxer.finalize();
-  onProgress(1);
-  return new Blob([muxer.target.buffer], { type: 'video/mp4' });
 }
 
 async function runReels() {
@@ -629,6 +500,7 @@ async function runReels() {
   }
   running = true;
   cancelled = false;
+  stopMotionPreview();
   $('reelsError').hidden = true;
   $('reelsRun').hidden = true;
   $('reelsCancel').hidden = false;

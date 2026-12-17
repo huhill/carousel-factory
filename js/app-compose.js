@@ -1,16 +1,16 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261216153601';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261216153601';
-import { KIND_LABELS, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261216153601';
-import { composeOnce } from './compose-check.js?v=20261216153601';
-import { planNote, resultTexts, reviewNote, runPlan, runWrite, SCORE_KEYS, selectPlan, signatureCheck, signatureText } from './compose-v5.js?v=20261216153601';
-import { emptyLinks, fetchLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261216153601';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261216153601';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261216153601';
-import { changed, notify } from './app-ui.js?v=20261216153601';
-import { toggleSettings } from './app-settings.js?v=20261216153601';
-import { updateActions } from './app-generate.js?v=20261216153601';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261217155649';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261217155649';
+import { KIND_LABELS, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261217155649';
+import { composeOnce } from './compose-check.js?v=20261217155649';
+import { planNote, resultTexts, reviewNote, runPlan, runWrite, SCORE_KEYS, selectPlan, signatureCheck, signatureText } from './compose-v5.js?v=20261217155649';
+import { emptyLinks, fetchLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261217155649';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261217155649';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261217155649';
+import { changed, notify } from './app-ui.js?v=20261217155649';
+import { toggleSettings } from './app-settings.js?v=20261217155649';
+import { updateActions } from './app-generate.js?v=20261217155649';
 
 // ── 시작 ───────────────────────────────────────
 
