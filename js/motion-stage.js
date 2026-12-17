@@ -2,12 +2,12 @@
 //  - 조각은 1초에 12번만 움직여 손으로 찍은 스톱모션 느낌, 카메라와 장면 넘김은 부드럽게
 //  - 자막은 음성이 그 덩어리를 읽는 순간 바뀌고, 조각은 정해 둔 덩어리에서 등장
 
-import { seeded } from './collage.js?v=20261217160621';
-import { fontStack } from './fonts.js?v=20261217160621';
-import { contrastText } from './render.js?v=20261217160621';
-import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261217160621';
-import { PLACES, sceneText } from './motion-script.js?v=20261217160621';
-import { AUDIO_RATE, H, mixTracks, W } from './reel-encode.js?v=20261217160621';
+import { seeded } from './collage.js?v=20261217161505';
+import { fontStack } from './fonts.js?v=20261217161505';
+import { contrastText } from './render.js?v=20261217161505';
+import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261217161505';
+import { PLACES, sceneText } from './motion-script.js?v=20261217161505';
+import { AUDIO_RATE, H, mixTracks, W } from './reel-encode.js?v=20261217161505';
 
 const STEP_FPS = 12;       // 조각이 움직이는 초당 횟수
 const LEAD = 0.4;          // 장면이 열리고 읽기 시작까지(초)
@@ -26,12 +26,14 @@ const INK = '#1D1D1F';
 const PAPER = '#F3EDDF';
 const QUEUE_GAP = 0.74;    // 같은 조각을 나란히 세울 때 간격 (폭 대비)
 const MAX_UP = 2.3;        // 조각 그림을 이보다 더 키우지 않음 (흐려짐)
-const ZOOM = 0.09;         // 핵심 낱말에서 화면이 확 다가가는 정도
+const ACTOR_SIZE = 0.88;   // 조각 전체 크기 배율
+const TILT = 0.6;          // 기울기·흔들림 세기
+const ZOOM = 0.04;         // 핵심 낱말에서 화면이 다가가는 정도
+const MARK_MIN = 0.28;     // 형광펜이 칠해지는 최소 시간(초)
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const easeInOut = (p) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
 const backOut = (p) => 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2;
-const popOut = (p) => 1 + 3.6 * (p - 1) ** 3 + 2.6 * (p - 1) ** 2; // 조각 등장: 더 크게 튀었다가 제자리
 const bounceOut = (p) => {
   if (p < 0.55) return (p / 0.55) ** 2;
   if (p < 0.82) return 1 - 0.07 * (1 - ((p - 0.685) / 0.135) ** 2);
@@ -48,10 +50,12 @@ export function buildTimeline(script, tracks = []) {
     const text = sceneText(s);
     let says;
     let end;
+    let charAt; // 글자 위치 → 장면 안의 시각
     const lead = i === 0 ? FIRST_LEAD : LEAD;
     const first = i === 0 ? 0 : LEAD - 0.1; // 영상 첫 순간부터 자막이 보이게
     if (v) {
       const at = charTimer(text, speechTimeline(v.samples, v.rate));
+      charAt = (c) => lead + at(c);
       let prev = 0;
       says = markOffsets(text, s.say).map((o, k) => {
         prev = k === 0 ? first : Math.max(prev + 0.3, lead + at(o ?? 0) - 0.08);
@@ -62,14 +66,32 @@ export function buildTimeline(script, tracks = []) {
       let t = first;
       says = s.say.map((c) => { const now = t; t += Math.max(0.75, c.length / CHARS_PER_SEC); return now; });
       end = t;
+      charAt = (c) => { // 음성이 없으면 덩어리 안에서 읽는 속도대로
+        let from = 0;
+        let k = 0;
+        while (k < s.say.length - 1 && c > from + s.say[k].length) { from += s.say[k].length + 1; k += 1; }
+        return says[k] + (c - from) / CHARS_PER_SEC;
+      };
     }
     if (s.type === 'number') end = Math.max(end, says[numberBeat(s)] + COUNT + 0.5);
     const len = end + (i === script.scenes.length - 1 ? END_TAIL : TAIL);
-    const out = { ...s, i, start, len, lead, says, voice: v };
+    const out = { ...s, i, start, len, lead, says, mark: markTime(s, says, charAt, end), voice: v };
     start += len;
     return out;
   });
   return { scenes, total: start };
+}
+
+/** 핵심 낱말에 형광펜이 칠해지는 때: { k(덩어리), from, to }. 그 낱말을 읽는 동안 칠해짐 */
+function markTime(s, says, charAt, end) {
+  const k = s.emph ? s.say.findIndex((c) => c.includes(s.emph)) : -1;
+  if (k < 0) return null;
+  const c = s.say.slice(0, k).reduce((n, t) => n + t.length + 1, 0) + s.say[k].indexOf(s.emph);
+  const until = says[k + 1] ?? end;
+  const dur = Math.max(MARK_MIN, charAt(c + s.emph.length) - charAt(c));
+  // 자막이 뜬 뒤에 시작하고, 다음 자막으로 바뀌기 전에 다 칠함
+  const from = Math.max(says[k] + 0.12, Math.min(charAt(c), until - dur - 0.15));
+  return { k, from, to: from + dur };
 }
 
 /** 숫자를 말하는 덩어리 번호 */
@@ -224,7 +246,7 @@ export function createStage(o) {
     const list = s.actors.map((a, k) => ({ a, k, piece: o.pieces[a.prop - 1] })).filter((l) => l.piece);
     if (!list.length) return [];
     const fit = (l, w, h) => {
-      l.scale = Math.min(w / l.piece.w, h / l.piece.h, MAX_UP);
+      l.scale = Math.min(w / l.piece.w, h / l.piece.h, MAX_UP) * ACTOR_SIZE;
       l.w = l.piece.w * l.scale;
       l.h = l.piece.h * l.scale;
     };
@@ -296,9 +318,9 @@ export function createStage(o) {
     const gap = QUEUE_GAP;
     const span = w * gap * (a.count - 1);
     // 앞쪽 조각일수록 카메라에 더 많이 반응 (깊이감)
-    const depth = 1 + z * 0.8;
-    const push = s.camera === 'in' ? 0.05 * p * depth : s.camera === 'out' ? 0.05 * (1 - p) * depth : 0;
-    const pan = (s.camera === 'left' ? 0.5 - p : s.camera === 'right' ? p - 0.5 : 0) * 90 * depth;
+    const depth = 1 + z * 0.5;
+    const push = s.camera === 'in' ? 0.035 * p * depth : s.camera === 'out' ? 0.035 * (1 - p) * depth : 0;
+    const pan = (s.camera === 'left' ? 0.5 - p : s.camera === 'right' ? p - 0.5 : 0) * 60 * depth;
     // 자막이 바뀔 때마다 서 있는 조각이 통통 튀며 반응
     const beat = [...s.says].reverse().find((v) => v <= tq) ?? 0;
     const since = tq - beat;
@@ -308,27 +330,27 @@ export function createStage(o) {
       if (a.enter !== 'none' && t < 0) continue;
       const q = a.enter === 'none' ? 1 : clamp01(t / ENTER);
       let x = cx0 - span / 2 + n * w * gap + pan;
-      let y = bottom - hop * 34;
-      let sc = (1 + push + hop * 0.04) * (a.count > 1 ? 1 + grow * (n / (a.count - 1) - 0.5) : 1);
-      let rot = tilt + hop * 0.045 * ((n + k) % 2 ? -1 : 1);
-      if (a.enter === 'pop') sc *= Math.max(0.02, popOut(q));
+      let y = bottom - hop * 15;
+      let sc = (1 + push + hop * 0.018) * (a.count > 1 ? 1 + grow * (n / (a.count - 1) - 0.5) : 1);
+      let rot = tilt * TILT + hop * 0.02 * ((n + k) % 2 ? -1 : 1);
+      if (a.enter === 'pop') sc *= Math.max(0.02, backOut(q));
       if (a.enter === 'drop') y -= (1 - bounceOut(q)) * (bottom + 60);
-      if (a.enter === 'left') { x -= (1 - popOut(q)) * (cx0 + w); rot -= (1 - q) * 0.3; }
-      if (a.enter === 'right') { x += (1 - popOut(q)) * (W - cx0 + w); rot += (1 - q) * 0.3; }
-      if (a.enter === 'rise') y += (1 - popOut(q)) * (H - bottom + h);
+      if (a.enter === 'left') { x -= (1 - backOut(q)) * (cx0 + w); rot -= (1 - q) * 0.16; }
+      if (a.enter === 'right') { x += (1 - backOut(q)) * (W - cx0 + w); rot += (1 - q) * 0.16; }
+      if (a.enter === 'rise') y += (1 - backOut(q)) * (H - bottom + h);
       // 스톱모션 손떨림: 1초에 4번 아주 조금씩 다른 각도로 놓임
       const jig = seeded(s.i * 31 + k * 7 + n, Math.floor(local * 4));
       rot += (jig() - 0.5) * 0.018;
       x += (jig() - 0.5) * 4;
-      if (a.loop === 'none') rot += Math.sin((tq * Math.PI * 2) / 3.2 + n + k) * 0.018;
+      if (a.loop === 'none') rot += Math.sin((tq * Math.PI * 2) / 3.2 + n + k) * 0.011;
       const turn = tq * Math.PI * 2;
       const ph = n * 1.3 + k;
       let pivotTop = false;
-      if (a.loop === 'float') y += Math.sin(turn / 2.4 + ph) * 20;
-      if (a.loop === 'wave') { y += Math.sin(turn / 1.9 + ph) * 18; rot += Math.sin(turn / 1.9 + ph + 1) * 0.075; }
-      if (a.loop === 'shake') { rot += Math.sin(turn * 4 + ph) * 0.035; x += Math.cos(turn * 4.5) * 5; }
-      if (a.loop === 'march') { y -= Math.abs(Math.sin(turn * 0.85 + ph)) * 20; rot += Math.sin(turn * 0.85 + ph) * 0.035; }
-      if (a.loop === 'swing') { rot += Math.sin(turn / 1.8 + ph) * 0.085; pivotTop = true; }
+      if (a.loop === 'float') y += Math.sin(turn / 2.4 + ph) * 14;
+      if (a.loop === 'wave') { y += Math.sin(turn / 1.9 + ph) * 12; rot += Math.sin(turn / 1.9 + ph + 1) * 0.075 * TILT; }
+      if (a.loop === 'shake') { rot += Math.sin(turn * 4 + ph) * 0.035 * TILT; x += Math.cos(turn * 4.5) * 3; }
+      if (a.loop === 'march') { y -= Math.abs(Math.sin(turn * 0.85 + ph)) * 12; rot += Math.sin(turn * 0.85 + ph) * 0.035 * TILT; }
+      if (a.loop === 'swing') { rot += Math.sin(turn / 1.8 + ph) * 0.085 * TILT; pivotTop = true; }
       const u = scale * sc;
       ctx.save();
       ctx.translate(x, pivotTop ? y - h : y);
@@ -343,8 +365,9 @@ export function createStage(o) {
   }
 
   /** 글을 폭에 맞춰 최대 3줄로. 줄 길이가 비슷해지게 나눔 */
-  function wrap(ctx, text, px, maxW) {
-    const words = text.split(' ');
+  function wrap(ctx, text, px, maxW, keep = '') {
+    // 핵심 낱말은 띄어쓰기가 있어도 한 줄에 둠 (형광펜이 끊기지 않게)
+    const words = (keep ? text.replace(keep, keep.replaceAll(' ', '\u0001')) : text).split(' ').map((w) => w.replaceAll('\u0001', ' '));
     for (let size = px; size >= 44; size -= 4) {
       setFont(ctx, size);
       const width = (a, b) => ctx.measureText(words.slice(a, b).join(' ')).width;
@@ -370,9 +393,9 @@ export function createStage(o) {
   const wrapCache = new Map(); // 글|크기|폭 → 줄 나눔 (프레임마다 다시 재지 않게)
 
   /** 종이 띠 위에 글. 핵심 낱말은 포인트 색 띠 */
-  function drawStrips(ctx, text, { y, px, emph = '', hotColor = o.accent, seed, maxW = 900 }) {
-    const key = `${text}|${px}|${maxW}`;
-    if (!wrapCache.has(key)) wrapCache.set(key, wrap(ctx, text, px, maxW));
+  function drawStrips(ctx, text, { y, px, emph = '', paint = 1, hotColor = o.accent, seed, maxW = 900 }) {
+    const key = `${text}|${px}|${maxW}|${emph}`;
+    if (!wrapCache.has(key)) wrapCache.set(key, wrap(ctx, text, px, maxW, emph));
     const { size, lines } = wrapCache.get(key);
     const lineH = size * 1.42;
     const padX = size * 0.3;
@@ -405,19 +428,32 @@ export function createStage(o) {
       };
       strip(-total / 2 - padX, total + padX * 2, size * 1.3, '#FFFDF8');
       let x = -total / 2;
-      runs.forEach(([t, hot], r) => { // 띠를 먼저 깔아야 옆 글자를 덮지 않음
-        const w = ctx.measureText(t).width;
+      ctx.fillStyle = INK;
+      for (const [t] of runs) {
+        ctx.fillText(t, x, size * 0.05);
+        x += ctx.measureText(t).width;
+      }
+      const r = runs.findIndex(([, hot]) => hot);
+      if (r >= 0) {
+        // 형광펜: 왼쪽부터 paint(0~1)만큼만 보이게 잘라서 띠와 바뀐 글자색을 덧그림
+        const from = -total / 2 + runs.slice(0, r).reduce((n, [t]) => n + ctx.measureText(t).width, 0);
+        const w = ctx.measureText(runs[r][0]).width;
         const l = r === 0 ? padX : size * 0.04;
         const e = r === runs.length - 1 ? padX : size * 0.04;
-        if (hot) strip(x - l, w + l + e, size * 1.3, hotColor);
-        x += w;
-      });
-      x = -total / 2;
-      for (const [t, hot] of runs) {
-        const w = ctx.measureText(t).width;
-        ctx.fillStyle = hot ? contrastText(hotColor) : INK;
-        ctx.fillText(t, x, size * 0.05);
-        x += w;
+        const slant = size * 0.12; // 펜촉처럼 비스듬한 끝
+        const tip = from - l - slant + (w + l + e + slant * 2) * paint;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(from - l - size, -size);
+        ctx.lineTo(tip + slant, -size);
+        ctx.lineTo(tip - slant, size);
+        ctx.lineTo(from - l - size, size);
+        ctx.closePath();
+        ctx.clip();
+        strip(from - l, w + l + e, size * 1.3, hotColor);
+        ctx.fillStyle = contrastText(hotColor);
+        ctx.fillText(runs[r][0], from, size * 0.05);
+        ctx.restore();
       }
       ctx.restore();
     });
@@ -436,7 +472,7 @@ export function createStage(o) {
     ctx.scale(z, z);
     ctx.globalAlpha = Math.min(1, q * 2 + 0.2);
     ctx.translate(-W / 2, -y);
-    drawStrips(ctx, s.say[k], { y, px: big ? 116 : 96, emph: s.emph, hotColor: s.bg === 'accent' ? o.second : o.accent, seed: s.i * 13 + k });
+    drawStrips(ctx, s.say[k], { y, px: big ? 116 : 96, emph: s.mark?.k === k ? s.emph : '', paint: s.mark ? clamp01((local - s.mark.from) / (s.mark.to - s.mark.from)) : 0, hotColor: s.bg === 'accent' ? o.second : o.accent, seed: s.i * 13 + k });
     ctx.restore();
   }
 
@@ -523,9 +559,8 @@ export function createStage(o) {
   function drawScene(ctx, s, local) {
     ctx.globalAlpha = 1;
     const p = clamp01(local / s.len);
-    // 핵심 낱말이 나오는 순간 화면이 확 다가감 (첫 덩어리면 이미 크게 시작하므로 건너뜀)
-    const hot = s.emph ? s.say.findIndex((c) => c.includes(s.emph)) : -1;
-    const z = hot > 0 ? 1 + ZOOM * Math.min(1.15, popOut(clamp01((local - s.says[hot]) / 0.3))) * (local >= s.says[hot] ? 1 : 0) : 1;
+    // 핵심 낱말을 읽는 동안 화면이 살짝 다가감
+    const z = s.mark ? 1 + ZOOM * easeInOut(clamp01((local - s.mark.from) / 0.5)) : 1;
     ctx.save();
     ctx.translate(W / 2, 1100);
     ctx.scale(z, z);
