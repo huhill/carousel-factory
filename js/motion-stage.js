@@ -2,12 +2,12 @@
 //  - 조각은 1초에 12번만 움직여 손으로 찍은 스톱모션 느낌, 카메라와 장면 넘김은 부드럽게
 //  - 자막은 음성이 그 덩어리를 읽는 순간 바뀌고, 조각은 정해 둔 덩어리에서 등장
 
-import { seeded } from './collage.js?v=20261217161505';
-import { fontStack } from './fonts.js?v=20261217161505';
-import { contrastText } from './render.js?v=20261217161505';
-import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261217161505';
-import { PLACES, sceneText } from './motion-script.js?v=20261217161505';
-import { AUDIO_RATE, H, mixTracks, W } from './reel-encode.js?v=20261217161505';
+import { seeded } from './collage.js?v=20261217162041';
+import { fontStack } from './fonts.js?v=20261217162041';
+import { contrastText } from './render.js?v=20261217162041';
+import { charTimer, markOffsets, speechTimeline } from './voice-align.js?v=20261217162041';
+import { PLACES, sceneText } from './motion-script.js?v=20261217162041';
+import { AUDIO_RATE, H, mixTracks, W } from './reel-encode.js?v=20261217162041';
 
 const STEP_FPS = 12;       // 조각이 움직이는 초당 횟수
 const LEAD = 0.4;          // 장면이 열리고 읽기 시작까지(초)
@@ -29,10 +29,13 @@ const MAX_UP = 2.3;        // 조각 그림을 이보다 더 키우지 않음 (�
 const ACTOR_SIZE = 0.88;   // 조각 전체 크기 배율
 const TILT = 0.6;          // 기울기·흔들림 세기
 const ZOOM = 0.04;         // 핵심 낱말에서 화면이 다가가는 정도
-const MARK_MIN = 0.28;     // 형광펜이 칠해지는 최소 시간(초)
+const MARK_TIME = 0.6;     // 형광펜 하나 칠하는 시간(초). 긴 낱말은 읽는 시간만큼
+const MARK_EARLY = 0.12;   // 곡선이 천천히 출발하는 만큼 미리 시작 (지나가는 순간이 말과 맞게)
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const easeInOut = (p) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
+/** 형광펜 속도: 카드 넘김 릴스와 같은 곡선 (살짝 천천히 → 쉬익 → 부드럽게 멈춤) */
+const easeMark = (p) => (p < 0.5 ? 16 * p ** 5 : 1 - (-2 * p + 2) ** 5 / 2);
 const backOut = (p) => 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2;
 const bounceOut = (p) => {
   if (p < 0.55) return (p / 0.55) ** 2;
@@ -88,9 +91,10 @@ function markTime(s, says, charAt, end) {
   if (k < 0) return null;
   const c = s.say.slice(0, k).reduce((n, t) => n + t.length + 1, 0) + s.say[k].indexOf(s.emph);
   const until = says[k + 1] ?? end;
-  const dur = Math.max(MARK_MIN, charAt(c + s.emph.length) - charAt(c));
+  const room = until - says[k] - 0.2;
+  const dur = Math.min(room, Math.max(MARK_TIME, charAt(c + s.emph.length) - charAt(c)));
   // 자막이 뜬 뒤에 시작하고, 다음 자막으로 바뀌기 전에 다 칠함
-  const from = Math.max(says[k] + 0.12, Math.min(charAt(c), until - dur - 0.15));
+  const from = Math.max(says[k] + 0.06, Math.min(charAt(c) - MARK_EARLY, until - dur - 0.08));
   return { k, from, to: from + dur };
 }
 
@@ -427,34 +431,41 @@ export function createStage(o) {
         ctx.shadowColor = 'transparent';
       };
       strip(-total / 2 - padX, total + padX * 2, size * 1.3, '#FFFDF8');
-      let x = -total / 2;
-      ctx.fillStyle = INK;
-      for (const [t] of runs) {
-        ctx.fillText(t, x, size * 0.05);
-        x += ctx.measureText(t).width;
-      }
       const r = runs.findIndex(([, hot]) => hot);
+      const starts = [];
+      runs.reduce((x, [t]) => { starts.push(x); return x + ctx.measureText(t).width; }, -total / 2);
+      const write = (k, color) => { ctx.fillStyle = color; ctx.fillText(runs[k][0], starts[k], size * 0.05); };
       if (r >= 0) {
-        // 형광펜: 왼쪽부터 paint(0~1)만큼만 보이게 잘라서 띠와 바뀐 글자색을 덧그림
-        const from = -total / 2 + runs.slice(0, r).reduce((n, [t]) => n + ctx.measureText(t).width, 0);
-        const w = ctx.measureText(runs[r][0]).width;
-        const l = r === 0 ? padX : size * 0.04;
-        const e = r === runs.length - 1 ? padX : size * 0.04;
+        write(r, INK);
+        // 형광펜: 낱말이 줄 어디에 있든 실제 글자 모양 양쪽으로 똑같이 남기고, 왼쪽부터 paint(0~1)만큼만 보이게 함
+        const m = ctx.measureText(runs[r][0]);
+        const pad = size * 0.1;
+        const left = starts[r] - m.actualBoundingBoxLeft - pad;
+        const right = starts[r] + m.actualBoundingBoxRight + pad;
+        const half = size * 0.56;
         const slant = size * 0.12; // 펜촉처럼 비스듬한 끝
-        const tip = from - l - slant + (w + l + e + slant * 2) * paint;
+        const tip = left - slant + (right - left + slant * 2) * paint;
+        const wob = () => (rnd() - 0.5) * size * 0.03;
         ctx.save();
         ctx.beginPath();
-        ctx.moveTo(from - l - size, -size);
+        ctx.moveTo(left - size, -size);
         ctx.lineTo(tip + slant, -size);
         ctx.lineTo(tip - slant, size);
-        ctx.lineTo(from - l - size, size);
+        ctx.lineTo(left - size, size);
         ctx.closePath();
         ctx.clip();
-        strip(from - l, w + l + e, size * 1.3, hotColor);
-        ctx.fillStyle = contrastText(hotColor);
-        ctx.fillText(runs[r][0], from, size * 0.05);
+        ctx.fillStyle = hotColor;
+        ctx.beginPath();
+        ctx.moveTo(left, -half + wob());
+        ctx.lineTo(right, -half + wob());
+        ctx.lineTo(right, half + wob());
+        ctx.lineTo(left, half + wob());
+        ctx.closePath();
+        ctx.fill();
+        write(r, contrastText(hotColor));
         ctx.restore();
       }
+      runs.forEach((_, k) => { if (k !== r) write(k, INK); }); // 옆 글자는 형광펜 위에
       ctx.restore();
     });
   }
@@ -472,7 +483,7 @@ export function createStage(o) {
     ctx.scale(z, z);
     ctx.globalAlpha = Math.min(1, q * 2 + 0.2);
     ctx.translate(-W / 2, -y);
-    drawStrips(ctx, s.say[k], { y, px: big ? 116 : 96, emph: s.mark?.k === k ? s.emph : '', paint: s.mark ? clamp01((local - s.mark.from) / (s.mark.to - s.mark.from)) : 0, hotColor: s.bg === 'accent' ? o.second : o.accent, seed: s.i * 13 + k });
+    drawStrips(ctx, s.say[k], { y, px: big ? 116 : 96, emph: s.mark?.k === k ? s.emph : '', paint: s.mark ? easeMark(clamp01((local - s.mark.from) / (s.mark.to - s.mark.from))) : 0, hotColor: s.bg === 'accent' ? o.second : o.accent, seed: s.i * 13 + k });
     ctx.restore();
   }
 
