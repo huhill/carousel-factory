@@ -1,6 +1,6 @@
 // 상태 · 저장 · 장 목록 · 색/톤 계산 (다른 모듈이 공통으로 쓰는 값)
 
-import { isPixel } from './pixel.js?v=20261217162041';
+import { isPixel } from './pixel.js?v=20261218090528';
 import {
   BRAND,
   DEFAULT_BODY_COUNT,
@@ -9,10 +9,11 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261217162041';
-import { contrastText } from './render.js?v=20261217162041';
-import { readIssues } from './fact-check.js?v=20261217162041';
-import { fontById } from './fonts.js?v=20261217162041';
+} from './config.js?v=20261218090528';
+import { contrastText } from './render.js?v=20261218090528';
+import { normalizeTypo, pickedStyle } from './lettering.js?v=20261218090528';
+import { readIssues } from './fact-check.js?v=20261218090528';
+import { fontById } from './fonts.js?v=20261218090528';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -60,7 +61,7 @@ export const state = {
   ctaAlts: [],     // 원문 구성이 준 마지막 장 문구 후보 (CTA 카드에서 바꿔 끼우기)
   fileKeys: {},    // 타이틀 → 파일 이름용 핵심어 (원문 구성 또는 저장할 때 AI가 뽑음)
   bodies: [],
-  cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, seed: 0, photoColor: false, credit: '', creditMark: true, subtitle: '' },
+  cover: { ...makeSlot('cover'), layout: COVER_LAYOUTS[0].id, seed: 0, photoColor: false, credit: '', creditMark: true, subtitle: '', typo: normalizeTypo(null), lettering: null, letterStatus: 'idle', letterError: '' },
   ctaSlot: makeSlot('cta'),
   sizePreset: SIZE_PRESETS[0].id,
   customW: 1080,
@@ -113,6 +114,7 @@ export function loadDraft() {
     state.cover.layout = COVER_LAYOUTS.some((l) => l.id === draft.coverLayout) ? draft.coverLayout : COVER_LAYOUTS[0].id;
     state.cover.seed = Number.isInteger(draft.coverSeed) ? draft.coverSeed : 0; // 콜라주 조각 모양
     state.cover.photoColor = draft.coverPhotoColor === true; // 콜라주 사진을 원래 색으로
+    state.cover.typo = normalizeTypo(draft.coverTypo); // 타이포그래피 썸네일 설정
     state.cover.credit = draft.coverCredit ?? '';
     state.cover.subtitle = typeof draft.coverSubtitle === 'string' ? draft.coverSubtitle : ''; // 썸네일 보조 문구 (제목 밑 작은 글씨)
     state.cover.creditMark = draft.coverCreditMark !== false;
@@ -153,6 +155,7 @@ export function draftData() {
     coverLayout: state.cover.layout,
     coverSeed: state.cover.seed,
     coverPhotoColor: state.cover.photoColor,
+    coverTypo: state.cover.typo,
     coverCredit: state.cover.credit,
     coverSubtitle: state.cover.subtitle,
     coverCreditMark: state.cover.creditMark,
@@ -185,7 +188,7 @@ export function slides() {
   return [
     {
       kind: 'cover', slot: state.cover, label: '#1 썸네일', layout: state.cover.layout, seed: state.cover.seed, photoColor: state.cover.photoColor, credit: state.cover.credit, creditMark: state.cover.creditMark,
-      title: state.title, subtitle: state.cover.subtitle, image: state.cover.image, focus: state.cover.focus,
+      title: state.title, subtitle: state.cover.subtitle, typo: state.cover.typo, lettering: state.cover.lettering, image: state.cover.image, focus: state.cover.focus,
     },
     ...state.bodies.map((b, i) => ({
       kind: 'body', slot: b, label: `#${i + 2} ${layoutById(b.layout).label}`, layout: b.layout,
@@ -254,6 +257,12 @@ export function currentFonts() {
   return { title: fontById(state.settings.titleFont), body: fontById(state.settings.bodyFont) };
 }
 
+/** 배경 없이 주인공만 오려 쓰는 썸네일: 콜라주, 타이포그래피 '꽉 채움' */
+export const isCutLayout = (slide) => slide?.kind === 'cover'
+  && (slide.layout === 'collage' || (slide.layout === 'typo' && pickedStyle(normalizeTypo(slide.typo)).id === 'fill'));
+/** 그림 프롬프트·비율을 정할 때 쓰는 형식 이름 */
+export const pictureLayout = (slide, cut) => (slide.layout === 'typo' && cut ? 'typofill' : slide.layout);
+
 const toneImages = () => slides().filter((sl) => canHoldImage(sl) && sl.slot.image);
 
 /**
@@ -266,7 +275,7 @@ export function toneBase() {
   const manual = list.find((sl) => sl.slot.isBase);
   if (manual) return pick(manual, true);
   // 콜라주 썸네일의 오려낸 사진은 그림체가 달라서 자동 기준에서 뺌
-  const ai = list.filter((sl) => sl.slot.source !== 'upload' && !(sl.kind === 'cover' && sl.layout === 'collage' && !isPixel(sl.slot.image))).sort((a, b) => (a.slot.aiAt ?? 0) - (b.slot.aiAt ?? 0));
+  const ai = list.filter((sl) => sl.slot.source !== 'upload' && !(isCutLayout(sl) && !isPixel(sl.slot.image))).sort((a, b) => (a.slot.aiAt ?? 0) - (b.slot.aiAt ?? 0));
   return ai.length ? pick(ai[0], false) : null;
 }
 

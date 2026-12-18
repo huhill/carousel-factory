@@ -8,7 +8,7 @@ export function imageShapeFor(kind, width, height, layout = 'basic') {
   // 상단 띠·반쪽 색면 썸네일은 사진이 가로로 넓은 영역에만 들어감
   if (kind === 'cover' && (layout === 'band' || layout === 'split')) return 'landscape';
   // 콜라주 썸네일은 제목 조각 아래 남는 자리에 사진이 들어감
-  if (kind === 'cover' && layout === 'collage') return height / width > 1.1 ? 'square' : 'landscape';
+  if (kind === 'cover' && (layout === 'collage' || layout === 'typofill')) return height / width > 1.1 ? 'square' : 'landscape';
   // 썸네일과 텍스트 강조형은 화면 전체를 채움
   return height / width > 1.1 ? 'portrait' : 'square';
 }
@@ -20,6 +20,15 @@ const COVER_HINTS = {
   band: 'Wide landscape composition. The headline sits in a separate color band above the image, so the full image stays visible.',
   box: 'A text box will cover the center of the image, so place the main subject toward the edges and keep the center simple.',
   split: 'Wide landscape composition. The headline sits on a separate color panel below the image, so the full image stays visible.',
+  // 타이포그래피: 위쪽 절반에 AI 가 그린 제목 글자가 올라감
+  typo: 'Large hand-lettered title art will be pasted over the top 45 percent of the frame. Keep that area a plain, calm, evenly lit background '
+    + 'with nothing important in it (a wall, sky or empty space of one quiet tone). Place the main subject in the lower part, very large and expressive, filling the frame from edge to edge '
+    + 'and from the bottom up to just below the middle, with no empty band under the title area.',
+  // 타이포그래피 '꽉 채움': 오려낸 주인공이 글자 앞에 섬
+  typofill: 'The subject will be cut out and placed in front of huge poster lettering. Show one single iconic main subject from the story, complete and not cropped, '
+    + 'with a strong, simple, instantly recognizable silhouette, standing upright and filling most of the frame. '
+    + 'The entire background must be one perfectly flat, pure chroma green (#00FF00) with no scenery, floor, shadow, gradient or reflection. '
+    + 'Use no bright green on the subject. Keep clear green space on all four sides. Do not draw outlines or frames.',
   // 앱이 초록 배경을 지우고 주인공만 오려 씀 (js/cutout.js)
   collage: 'The subject will be cut out with scissors and pasted into a paper collage. Show one bold main subject, or two or three closely related objects '
     + 'overlapping as one compact group, with a strong, simple, instantly recognizable silhouette that fills most of the frame. '
@@ -138,7 +147,7 @@ export function buildImagePrompt({
       'Read the headline and content, decide the single most fitting visual concept yourself, ' +
         'and depict it as one striking, concrete scene or visual metaphor.',
       (layout === 'collage' && pixel ? COVER_HINTS.collagePixel : COVER_HINTS[layout]) ?? COVER_HINTS.classic,
-      layout === 'collage' && !pixel ? '' : storyLine,
+      (layout === 'collage' && !pixel) || layout === 'typofill' ? '' : storyLine,
       ...seriesLines,
       styleLine,
       ...COMMON_RULES,

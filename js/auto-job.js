@@ -4,23 +4,24 @@
 // job.status: queued(글 만들기 전) → review(글 완성, 사람 승인 대기) → submitting(승인, 접수 전) → waiting(OpenAI 에서 그리는 중) → done | failed
 // 예전 작업(needsReview 없음)은 승인 없이 바로 접수
 
-import { BATCH_DISCOUNT, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261217162041';
-import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261217162041';
-import { modernBlock, normalizeComposition } from './compose.js?v=20261217162041';
-import { composeOnce } from './compose-check.js?v=20261217162041';
-import { reviewNote } from './compose-v5.js?v=20261217162041';
-import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261217162041';
-import { getProvider } from './providers/index.js?v=20261217162041';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261217162041';
-import { COLLAGE_FONTS } from './collage.js?v=20261217162041';
-import { removeGreen } from './cutout.js?v=20261217162041';
-import { markPixel } from './pixel.js?v=20261217162041';
-import { fontById, loadGlyphs } from './fonts.js?v=20261217162041';
-import { loadImage, plainText, renderSlide } from './render.js?v=20261217162041';
-import { checkComposition } from './app-compose.js?v=20261217162041';
-import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261217162041';
-import { clampSize, effectiveColors, layoutById, normalizeSchedule, spotColor } from './app-state.js?v=20261217162041';
-import { addFinishedSet, saveJob } from './app-storage.js?v=20261217162041';
+import { BATCH_DISCOUNT, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261218090528';
+import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261218090528';
+import { modernBlock, normalizeComposition } from './compose.js?v=20261218090528';
+import { composeOnce } from './compose-check.js?v=20261218090528';
+import { reviewNote } from './compose-v5.js?v=20261218090528';
+import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261218090528';
+import { getProvider } from './providers/index.js?v=20261218090528';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261218090528';
+import { COLLAGE_FONTS } from './collage.js?v=20261218090528';
+import { cutLettering, LETTER_QUALITY, LETTER_TEXT_USD, letteringPrompt, normalizeTypo, pickedStyle, planLettering, readLettering, typoColor } from './lettering.js?v=20261218090528';
+import { removeGreen } from './cutout.js?v=20261218090528';
+import { markPixel } from './pixel.js?v=20261218090528';
+import { fontById, loadGlyphs } from './fonts.js?v=20261218090528';
+import { loadImage, plainText, renderSlide } from './render.js?v=20261218090528';
+import { checkComposition } from './app-compose.js?v=20261218090528';
+import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261218090528';
+import { clampSize, effectiveColors, layoutById, normalizeSchedule, pictureLayout, spotColor } from './app-state.js?v=20261218090528';
+import { addFinishedSet, saveJob } from './app-storage.js?v=20261218090528';
 
 const DONE = ['completed', 'expired', 'cancelled', 'failed'];
 const TEXT_USD = 0.03; // 글 구성(쓰기 + 검토 2회) 어림값
@@ -35,16 +36,27 @@ function cardSize(draft) {
 }
 const coverOf = (draft) => ({
   kind: 'cover', layout: draft.coverLayout, title: draft.title, subtitle: draft.coverSubtitle ?? '', seed: draft.coverSeed, photoColor: draft.coverPhotoColor, credit: '',
+  typo: normalizeTypo(draft.coverTypo),
 });
+const shapeOf = (slide, w, h, style) => imageShapeFor(slide.kind, w, h, pictureLayout(slide, isCutCover(slide, style)));
+/** 타이포그래피 썸네일이면 글자 스타일·장난을 먼저 정함 (제목이 그대로면 다시 묻지 않음) */
+async function planCover(draft, apiKey) {
+  if (draft.coverLayout !== 'typo') return;
+  draft.coverTypo = await planLettering({
+    apiKey, title: plainText(draft.title).trim(), story: draft.bodies.map((b) => plainText(b.text)).join(' / '), typo: normalizeTypo(draft.coverTypo),
+  });
+}
 
 /** 세트 하나의 예상 비용(USD). 그림은 배치 반값. 품질 단가를 모르면 null */
 export function estimateSet(draft, bodyCount) {
   const [w, h] = cardSize(draft);
-  const one = (slide) => estimateCost(modelOf(draft), qualityFor(slide, draft.settings), sizeOf(imageShapeFor(slide.kind, w, h, slide.layout)))?.usd;
+  const one = (slide) => estimateCost(modelOf(draft), qualityFor(slide, draft.settings), sizeOf(shapeOf(slide, w, h, styleOf(draft))))?.usd;
   const cover = one(coverOf(draft));
   const body = draft.settings.bodyImages ? one({ kind: 'body', layout: 'basic' }) : 0;
-  if (cover == null || body == null) return null;
-  return TEXT_USD + (cover + body * bodyCount) * BATCH_DISCOUNT;
+  const typo = draft.coverLayout === 'typo';
+  const letters = typo ? estimateCost(modelOf(draft), LETTER_QUALITY, sizeOf(pickedStyle(normalizeTypo(draft.coverTypo)).shape))?.usd : 0;
+  if (cover == null || body == null || letters == null) return null;
+  return TEXT_USD + (typo ? LETTER_TEXT_USD : 0) + (cover + letters + body * bodyCount) * BATCH_DISCOUNT;
 }
 
 /** AI 가 준 글 → 보관함 세트의 글 (맡길 때의 설정 + 새 내용) */
@@ -86,10 +98,10 @@ function makeRequests(draft, palette) {
       if (!layoutById(b.layout).noImage && b.text.trim()) list.push({ key: `b${i}`, slide: { kind: 'body', layout: b.layout, text: b.text, index: i } });
     });
   }
-  return list.map(({ key, slide }) => {
+  const requests = list.map(({ key, slide }) => {
     const prompt = buildImagePrompt({
       kind: slide.kind,
-      layout: slide.layout,
+      layout: pictureLayout(slide, isCutCover(slide, style)),
       title: plainText(draft.title),
       text: plainText(slide.text ?? ''),
       bodies: draft.bodies.map((b) => plainText(b.text)),
@@ -105,9 +117,14 @@ function makeRequests(draft, palette) {
     });
     return {
       key,
-      body: { model: modelOf(draft), prompt, size: sizeOf(imageShapeFor(slide.kind, w, h, slide.layout)), quality: qualityFor(slide, draft.settings), n: 1 },
+      body: { model: modelOf(draft), prompt, size: sizeOf(shapeOf(slide, w, h, style)), quality: qualityFor(slide, draft.settings), n: 1 },
     };
   });
+  if (draft.coverLayout === 'typo') {
+    const { prompt, shape } = letteringPrompt(normalizeTypo(draft.coverTypo), plainText(draft.title).trim());
+    requests.push({ key: 'letter', body: { model: modelOf(draft), prompt, size: sizeOf(shape), quality: LETTER_QUALITY, n: 1 } });
+  }
+  return requests;
 }
 
 async function writeText(job, apiKey) {
@@ -130,6 +147,7 @@ async function writeText(job, apiKey) {
   }
   job.draft = makeDraft(result, job.source + modernBlock(job.modern), job.base); // 고른 요즘 이야기는 확인한 자료로 대조
   job.palette = result.palette;
+  await planCover(job.draft, apiKey);
   job.requests = makeRequests(job.draft, result.palette);
   job.name = plainText(result.title).replace(/\s+/g, ' ').trim().slice(0, 30) || job.name;
 }
@@ -164,6 +182,9 @@ export async function startJob(job, apiKey, onChange) {
  */
 export async function approveJob(job, draft, apiKey, onChange) {
   job.draft = { ...draft, ctaAlts: draft.ctaAlts ?? [] };
+  try {
+    await planCover(job.draft, apiKey);
+  } catch { /* 장난 없이 제목만으로 그림 */ }
   job.requests = makeRequests(job.draft, job.palette ?? []);
   job.name = plainText(draft.title).replace(/\s+/g, ' ').trim().slice(0, 30) || job.name;
   job.approved = true;
@@ -187,7 +208,7 @@ export async function checkJob(job, apiKey, onChange) {
       return false;
     }
     const missing = job.requests.length - images.size;
-    const setId = await finish(job, images);
+    const setId = await finish(job, images, apiKey);
     for (const r of job.requests) {
       const usd = costFromUsage(r.body.model, images.get(r.key)?.usage);
       if (usd == null) continue;
@@ -205,7 +226,7 @@ export async function checkJob(job, apiKey, onChange) {
 }
 
 /** 받은 그림을 다듬어 보관함 세트로 저장 */
-async function finish(job, results) {
+async function finish(job, results, apiKey) {
   const { draft } = job;
   const style = styleOf(draft);
   const cover = coverOf(draft);
@@ -228,6 +249,16 @@ async function finish(job, results) {
     return { ...slot, image: id, source: 'ai', aiAt: now + order, pixel: Boolean(style.pixel) };
   };
   const work = { draft, cover: await media('cover', 0), cta: await media('cta', 0), bodies: [], setId: null };
+  const letters = results.get('letter');
+  const cutLetters = letters ? cutLettering(await loadImage(letters.src)) : null;
+  if (cutLetters) {
+    cover.lettering = await loadImage(cutLetters);
+    const typo = normalizeTypo(draft.coverTypo);
+    draft.coverTypo = {
+      ...typo, title: plainText(draft.title).trim(), made: `${pickedStyle(typo).id}|${typoColor(typo)}`, read: await readLettering(cover.lettering, apiKey),
+    };
+    work.cover.lettering = { id: `m${job.id}${job.attempt}letter`, blob: await (await fetch(cutLetters)).blob() };
+  }
   for (let i = 0; i < draft.bodies.length; i++) work.bodies.push(await media(`b${i}`, i + 1));
   const set = {
     id: `auto-${job.id}`, name: job.name, savedAt: now, count: draft.bodies.length + 2, thumb: await thumbnail(draft, cover, coverImage), work,

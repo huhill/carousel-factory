@@ -1,24 +1,25 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND, CUTOUT_STYLE, IMAGE_STYLES } from './config.js?v=20261217162041';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261217162041';
-import { getProvider } from './providers/index.js?v=20261217162041';
-import { removeGreen } from './cutout.js?v=20261217162041';
-import { markPixel } from './pixel.js?v=20261217162041';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261217162041';
-import { loadImage, plainText } from './render.js?v=20261217162041';
-import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261217162041';
-import { extractPalette } from './palette.js?v=20261217162041';
-import { $, CENTER, currentModel, currentSize, hasContent, slides, spotColor, state, toneBase, usesImage } from './app-state.js?v=20261217162041';
-import { hideNotice, notify } from './app-ui.js?v=20261217162041';
-import { toggleSettings } from './app-settings.js?v=20261217162041';
-import { scheduleRender } from './app-cards.js?v=20261217162041';
-import { downloadZip } from './app-export.js?v=20261217162041';
+import { BRAND, CUTOUT_STYLE, IMAGE_STYLES } from './config.js?v=20261218090528';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261218090528';
+import { getProvider } from './providers/index.js?v=20261218090528';
+import { removeGreen } from './cutout.js?v=20261218090528';
+import { markPixel } from './pixel.js?v=20261218090528';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261218090528';
+import { loadImage, plainText } from './render.js?v=20261218090528';
+import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261218090528';
+import { extractPalette } from './palette.js?v=20261218090528';
+import { drawLettering, letteringCost, needsLettering, planCover } from './app-typo.js?v=20261218090528';
+import { $, CENTER, currentModel, currentSize, hasContent, isCutLayout, pictureLayout, slides, spotColor, state, toneBase, usesImage } from './app-state.js?v=20261218090528';
+import { hideNotice, notify } from './app-ui.js?v=20261218090528';
+import { toggleSettings } from './app-settings.js?v=20261218090528';
+import { scheduleRender } from './app-cards.js?v=20261218090528';
+import { downloadZip } from './app-export.js?v=20261218090528';
 
 // ── 이미지 생성 ─────────────────────────────────
 
 export function pendingSlides() {
-  return slides().filter((s) => usesImage(s) && hasContent(s) && !s.slot.image);
+  return slides().filter((s) => usesImage(s) && hasContent(s) && (!s.slot.image || needsLettering(s)));
 }
 
 export const QUALITY_RANK = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -38,7 +39,7 @@ const attachesReference = () => refStrength() === 'strong';
 
 export function sizeKeyFor(slide, willHaveBase = Boolean(toneBase())) {
   const { width, height } = currentSize();
-  const shape = imageShapeFor(slide.kind, width, height, slide.layout);
+  const shape = imageShapeFor(slide.kind, width, height, pictureLayout(slide, isCutCover(slide)));
   let provider;
   try { provider = getProvider(state.settings.provider); } catch { return shape; }
   const size = provider.sizeFor?.(shape) ?? shape;
@@ -51,10 +52,10 @@ export function sizeKeyFor(slide, willHaveBase = Boolean(toneBase())) {
 const leadOf = (targets) => (toneBase() ? null : targets.find((t) => t.kind === 'cover' && !isCutCover(t)) ?? targets.find((t) => !isCutCover(t)) ?? null);
 
 const currentStyle = () => IMAGE_STYLES.find((st) => st.id === state.settings.imageStyle) ?? IMAGE_STYLES[0];
-/** 콜라주 썸네일: 주인공만 오려 쓰는 그림 (픽셀아트는 그대로 붙임) */
-export const isCutCover = (slide, style = currentStyle()) => Boolean(slide?.kind === 'cover' && slide.layout === 'collage' && !style.pixel);
-/** 그중 그림체 대신 또렷한 사진으로 만드는 경우: 흑백이거나 종이 콜라주 그림체 */
-export const isPlainCover = (slide, style = currentStyle()) => isCutCover(slide, style) && Boolean(!slide.photoColor || style.plain);
+/** 콜라주·타이포그래피 '꽉 채움' 썸네일: 주인공만 오려 쓰는 그림 (픽셀아트는 그대로 붙임) */
+export const isCutCover = (slide, style = currentStyle()) => Boolean(isCutLayout(slide) && !style.pixel);
+/** 콜라주 중 그림체 대신 또렷한 사진으로 만드는 경우: 흑백이거나 종이 콜라주 그림체 */
+export const isPlainCover = (slide, style = currentStyle()) => slide?.layout === 'collage' && isCutCover(slide, style) && Boolean(!slide.photoColor || style.plain);
 
 /** 이 장을 만들 때 톤 기준 이미지를 참고 이미지로 함께 보낼지 (직접 넣은 사진은 보내지 않음) */
 export function usesReference(slide, provider, base = toneBase()) {
@@ -70,9 +71,12 @@ export function costOf(targets) {
   let measured = 0;
   const lead = leadOf(targets);
   for (const slide of targets) {
-    const est = estimateCost(currentModel(), qualityFor(slide), sizeKeyFor(slide, slide !== lead));
+    const letters = needsLettering(slide) ? letteringCost() : null;
+    // 그림은 있고 글자만 없는 타이포그래피 썸네일은 글자값만
+    const est = slide.slot.image && letters ? { usd: 0, measured: letters.measured }
+      : estimateCost(currentModel(), qualityFor(slide), sizeKeyFor(slide, slide !== lead));
     if (!est) { unknown += 1; continue; }
-    usd += est.usd;
+    usd += est.usd + (letters?.usd ?? 0);
     if (est.measured) measured += 1;
   }
   return { usd, unknown, measured, total: targets.length };
@@ -101,7 +105,8 @@ export function updateActions() {
   $('spend').title = Number.isNaN(since.getTime()) ? '' : `${since.toLocaleDateString('ko-KR')}부터 이 브라우저에서 생성한 합계`;
 }
 
-export async function generate(targets) {
+/** redraw: 그림이 이미 있어도 새로 그림 (카드의 '다시 생성') */
+export async function generate(targets, { redraw = false } = {}) {
   if (!targets.length) return;
   if (!state.apiKey) {
     toggleSettings(true);
@@ -127,7 +132,7 @@ export async function generate(targets) {
   const needsNote = base?.kind === 'photo' && refStrength() !== 'weak' && targets.some((t) => t.slot !== base.slot);
   const noteFailed = needsNote && !(await ensurePhotoNote(base.slot.image, state.apiKey));
   if (lead) {
-    await generateOne(provider, lead, width, height);
+    await generateOne(provider, lead, width, height, redraw);
     done += 1;
     updateLoader(done, targets.length);
     scheduleRender();
@@ -135,7 +140,7 @@ export async function generate(targets) {
   const worker = async () => {
     while (queue.length) {
       const slide = queue.shift();
-      await generateOne(provider, slide, width, height);
+      await generateOne(provider, slide, width, height, redraw);
       done += 1;
       updateLoader(done, targets.length);
       scheduleRender();
@@ -148,7 +153,7 @@ export async function generate(targets) {
   }
 
   state.busy = false;
-  const failed = targets.filter((s) => s.slot.status === 'error');
+  const failed = targets.filter((s) => s.slot.status === 'error' || (s.layout === 'typo' && s.slot.letterStatus === 'error'));
   if (failed.length) notify(`${failed.length}장 생성에 실패했습니다. 카드의 메시지를 확인하세요.`, 'error');
   else if (noteFailed) notify('톤 기준 사진의 특징을 읽지 못해 색감만 반영했습니다.');
   scheduleRender();
@@ -202,7 +207,18 @@ export function hideLoader() {
   loaderTimer = null;
 }
 
-export async function generateOne(provider, slide, width, height) {
+/** 한 장 만들기. 타이포그래피 썸네일은 스타일을 먼저 정한 뒤 그림과 제목 글자를 동시에 */
+export async function generateOne(provider, slide, width, height, redraw = false) {
+  const picture = redraw || !slide.slot.image;
+  // '다시 생성'은 그림만. 글자는 따로 다시 뽑음
+  if (!needsLettering(slide) || (redraw && slide.slot.lettering)) return drawPicture(provider, slide, width, height);
+  const planned = await planCover();
+  const now = { ...slide, typo: state.cover.typo };
+  await Promise.all([picture ? drawPicture(provider, now, width, height) : null, planned ? drawLettering(provider) : null]);
+  if (!picture) slide.slot.status = 'done';
+}
+
+async function drawPicture(provider, slide, width, height) {
   const { slot } = slide;
   // 다시 생성하면 권하는 구도를 다음 것으로 (같은 느낌 반복 방지)
   if (slot.image && slot.source === 'ai') slot.shotShift = (slot.shotShift ?? 0) + 1;
@@ -217,7 +233,7 @@ export async function generateOne(provider, slide, width, height) {
   const shots = style.pixel ? PIXEL_SHOTS : SHOTS;
   const prompt = buildImagePrompt({
     kind: slide.kind,
-    layout: slide.layout,
+    layout: pictureLayout(slide, cutCover),
     title: plainText(state.title),
     text: slide.kind === 'body' ? plainText(slot.text) : '',
     bodies: state.bodies.map((b) => plainText(b.text)),
@@ -236,7 +252,7 @@ export async function generateOne(provider, slide, width, height) {
   });
   const model = currentModel();
   const quality = qualityFor(slide);
-  const shape = imageShapeFor(slide.kind, width, height, slide.layout);
+  const shape = imageShapeFor(slide.kind, width, height, pictureLayout(slide, cutCover));
   try {
     const result = await provider.generate({
       prompt, shape, quality, model, apiKey: state.apiKey, reference: withReference ? baseImage : null,

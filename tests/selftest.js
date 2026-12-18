@@ -665,6 +665,58 @@ const CHECKS = [
     await pick(before);
     return `버튼=${hidden && shown && btn.hidden} 섞임=${far(first, mixed)} 유지=${!far(mixed, again)}`;
   }],
+  ['타이포그래피 썸네일·글자 옮기기', async (win, doc) => {
+    const card = doc.querySelector('[data-id="cover"]');
+    const canvas = card.querySelector('canvas');
+    const sel = card.querySelector('.layout-select');
+    const row = card.querySelector('.typo-row');
+    const before = sel.value;
+    const pick = async (v) => { sel.value = v; sel.dispatchEvent(new win.Event('change')); await settle(win, 600); };
+    const hidden = row.hidden;
+    await pick('typo');
+    const shown = !row.hidden;
+    const label = row.querySelector('[data-act="letter"]').textContent;
+    // 초록 배경에 글자 대신 네모 둘 → 배경 지우기
+    const g = doc.createElement('canvas');
+    g.width = 300; g.height = 150;
+    const x = g.getContext('2d');
+    x.fillStyle = '#00ff00'; x.fillRect(0, 0, 300, 150);
+    x.fillStyle = '#ffffff'; x.fillRect(30, 40, 240, 70);
+    if (!win.__hook) {
+      const v = doc.querySelector('script[src*="app.js"]').src.split('app.js')[1];
+      const tag = doc.createElement('script');
+      tag.type = 'module';
+      tag.src = `tests/hook.js${v}`;
+      doc.head.append(tag);
+      for (let i = 0; i < 60 && !win.__hook; i++) await sleep(50);
+    }
+    const L = win.__hook.lettering;
+    const cut = L.cutLettering(g);
+    const img = new win.Image();
+    img.src = cut;
+    await img.decode();
+    const S = win.__hook.appState;
+    S.state.cover.lettering = img;
+    S.state.cover.typo = L.normalizeTypo({ style: 'puffy', title: S.state.title });
+    sel.dispatchEvent(new win.Event('change'));
+    await settle(win, 600);
+    const r = canvas.getBoundingClientRect();
+    const k = r.width / canvas.width;
+    const ev = (t, px, py) => canvas.dispatchEvent(new win.PointerEvent(t, {
+      clientX: r.left + px * k, clientY: r.top + py * k, pointerId: 7, pointerType: 'mouse', bubbles: true, button: 0, buttons: t === 'pointerup' ? 0 : 1,
+    }));
+    const mid = canvas.width / 2;
+    const top = canvas.height * 0.15;
+    ev('pointerdown', mid, top);
+    for (let i = 1; i <= 4; i++) ev('pointermove', mid, top + i * 30);
+    ev('pointerup', mid, top + 120);
+    await settle(win, 400);
+    const dy = Math.round(S.state.cover.typo.dy * canvas.height);
+    S.state.cover.lettering = null;
+    S.state.cover.typo = L.normalizeTypo(null);
+    await pick(before);
+    return `메뉴=${hidden && shown && row.hidden} 버튼=${label} 오림=${img.naturalWidth}x${img.naturalHeight} 이동=${dy}`;
+  }],
 ];
 
 // ── 화면 스타일 지문: 상태별로 모든 요소의 실제 적용 스타일을 모아 해시 (CSS 정리 전후 비교용) ──

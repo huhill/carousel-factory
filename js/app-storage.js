@@ -4,12 +4,12 @@
 //  - 같은 이미지는 한 번만 저장 (여러 세트가 같은 그림을 써도 한 벌)
 //  - 이 브라우저에만 남음. 브라우저의 사이트 데이터를 지우면 함께 사라짐
 
-import { isPixel, markPixel } from './pixel.js?v=20261217162041';
-import { photoNote, setPhotoNote } from './photo-note.js?v=20261217162041';
-import { loadImage } from './render.js?v=20261217162041';
-import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261217162041';
-import { motionData, restoreMotion } from './motion-state.js?v=20261217162041';
-import { restoreVoice, voiceData } from './app-voice.js?v=20261217162041';
+import { isPixel, markPixel } from './pixel.js?v=20261218090528';
+import { photoNote, setPhotoNote } from './photo-note.js?v=20261218090528';
+import { loadImage } from './render.js?v=20261218090528';
+import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261218090528';
+import { motionData, restoreMotion } from './motion-state.js?v=20261218090528';
+import { restoreVoice, voiceData } from './app-voice.js?v=20261218090528';
 
 const DB_NAME = new URLSearchParams(location.search).has('selftest') ? 'cardnews-selftest' : 'cardnews';
 const WORK_DELAY = 1500;
@@ -104,6 +104,23 @@ async function slotMedia(s) {
   };
 }
 
+/**
+ * 타이포그래피 글자 그림은 번호가 아니라 파일째 작업 안에 넣어 보관.
+ * 정식·프리뷰가 저장소를 같이 쓰는데, 이 기능을 모르는 예전 판이 '안 쓰는 그림'으로 보고 지우지 않게
+ */
+const letterFiles = new WeakMap();
+async function saveLettering(img) {
+  if (!img) return null;
+  if (!letterFiles.has(img)) letterFiles.set(img, { id: newId(), blob: await imageBlob(img) });
+  return letterFiles.get(img);
+}
+async function loadLettering(file) {
+  if (!file?.blob) return null;
+  const img = await loadImage(URL.createObjectURL(file.blob));
+  letterFiles.set(img, file);
+  return img;
+}
+
 /** 모션그래픽 릴스: 장면표 + 소품 시트·배경 + 음성 (없으면 null) */
 async function captureMotion() {
   const m = motionData();
@@ -141,7 +158,7 @@ export async function captureWork() {
   }
   return {
     draft: draftData(),
-    cover: await slotMedia(state.cover),
+    cover: { ...await slotMedia(state.cover), lettering: await saveLettering(state.cover.lettering) },
     cta: await slotMedia(state.ctaSlot),
     bodies: await Promise.all(state.bodies.map(slotMedia)),
     voice: {
@@ -177,6 +194,7 @@ async function applySlot(slot, m) {
 async function applyWork(work) {
   if (!work) return;
   await applySlot(state.cover, work.cover);
+  state.cover.lettering = await loadLettering(work.cover?.lettering);
   await applySlot(state.ctaSlot, work.cta);
   const n = Math.min(state.bodies.length, work.bodies?.length ?? 0);
   for (let i = 0; i < n; i++) await applySlot(state.bodies[i], work.bodies[i]);

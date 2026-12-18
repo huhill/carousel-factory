@@ -1,11 +1,12 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261217162041';
-import { fontStack } from './fonts.js?v=20261217162041';
-import { isPixel } from './pixel.js?v=20261217162041';
-import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261217162041';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261217162041';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261218090528';
+import { fontStack } from './fonts.js?v=20261218090528';
+import { isPixel } from './pixel.js?v=20261218090528';
+import { normalizeTypo, pickedStyle } from './lettering.js?v=20261218090528';
+import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261218090528';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261218090528';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -242,6 +243,7 @@ function drawCoverLayout(ctx, W, H, s, fonts, slide) {
   if (slide.layout === 'band') return drawCoverBand(ctx, W, H, s, fonts, slide);
   if (slide.layout === 'box') return drawCoverBox(ctx, W, H, s, fonts, slide);
   if (slide.layout === 'split') return drawCoverSplit(ctx, W, H, s, fonts, slide);
+  if (slide.layout === 'typo') return drawCoverTypo(ctx, W, H, s, fonts, slide);
   if (slide.layout === 'collage') return drawCoverCollage(ctx, W, H, s, fonts, slide);
   return drawCover(ctx, W, H, s, fonts, slide);
 }
@@ -300,6 +302,133 @@ function paintCoverTitle(ctx, fonts, fit, { title, m, w, top, lineH, color, s, b
   if (show) drawLines(ctx, fit, alignX(align.title, m, w), top, lineH, align.title);
   ctx.globalAlpha = 1;
   paintCoverSub(ctx, fonts, sub, { m, w, top: top + fit.lines.length * lineH + SUB_GAP * s, color });
+}
+
+/** 그 자리에 이미 그려진 픽셀의 평균 밝기를 보고 잘 보이는 글자색을 고름 */
+function inkOver(ctx, x, y, w, h) {
+  try {
+    const cw = ctx.canvas.width;
+    const ch = ctx.canvas.height;
+    const x0 = Math.min(cw - 1, Math.max(0, Math.floor(x)));
+    const y0 = Math.min(ch - 1, Math.max(0, Math.floor(y)));
+    const d = ctx.getImageData(x0, y0, Math.max(1, Math.min(cw - x0, Math.ceil(w))), Math.max(1, Math.min(ch - y0, Math.ceil(h)))).data;
+    const sum = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += d[i + k];
+    return contrastText(`#${sum.map((v) => Math.round((v * 4) / d.length).toString(16).padStart(2, '0')).join('')}`);
+  } catch { return '#FFFFFF'; }
+}
+
+/**
+ * 타이포그래피: 그림 위에 AI 가 그린 제목 글자(배경을 지운 그림)를 크게 얹음.
+ *  - 꽉 채움: 면 색 배경 → 글자 → 오려낸 주인공이 글자 앞에
+ *  - 손글씨: 검은 글자가 보이게 사진 위쪽을 하얗게
+ * 글자 그림이 아직 없으면 제목 글꼴로 자리만 보여줌. letterFrame = 글자 그림 자리 (끌어서 옮기기용)
+ */
+function drawCoverTypo(ctx, W, H, s, fonts, { title, subtitle, credit, image, focus, typo, lettering }) {
+  const t = normalizeTypo(typo);
+  const style = pickedStyle(t).id;
+  const fill = style === 'fill';
+  const tall = tallBottom(W, H, s);
+  const cut = fill && image && !isPixel(image) ? cutoutOf(image) : null;
+  const behind = fill && (cut || !image); // 글자 뒤는 단색 면
+  if (behind) {
+    ctx.fillStyle = C.coverPanel;
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    paintCoverImage(ctx, s, fonts, image, focus, 0, 0, W, H);
+  }
+  const margin = (tall ? 240 : 60) * s;
+  const maxH = (H - margin - tall) * (fill ? 0.76 : H / W > 1.1 ? 0.42 : 0.46);
+  if (style === 'pen') {
+    const fade = ctx.createLinearGradient(0, 0, 0, margin + maxH * 1.35);
+    fade.addColorStop(0, 'rgba(255,255,255,1)');
+    fade.addColorStop(0.6, 'rgba(255,255,255,0.94)');
+    fade.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, W, margin + maxH * 1.35);
+  }
+
+  // 글자 자리: 폭에 맞추되 너무 높아지면 높이에 맞춤
+  const maxW = W * 0.9;
+  let box = { x: (W - maxW) / 2, y: margin, w: maxW, h: maxH };
+  if (lettering) {
+    const lw = lettering.naturalWidth || lettering.width;
+    const lh = lettering.naturalHeight || lettering.height;
+    const base = Math.min(maxW / lw, maxH / lh);
+    const w = lw * base * t.size;
+    const h = lh * base * t.size;
+    // 커져도 처음 자리의 가운데를 기준으로
+    box = { x: (W - w) / 2 + t.dx * W, y: margin + (lh * base - h) / 2 + t.dy * H, w, h };
+  }
+  const editing = hiddenField === 'title';
+  const m = 80 * s;
+  const font = fonts.title;
+  const fit = fitCoverTitle(ctx, fonts, title, {
+    maxWidth: W - m * 2, maxHeight: maxH, maxLines: 4, size: 124 * s, minSize: 56 * s, lineHeight: 1.2,
+  });
+  const lineH = fit.size * 1.2;
+  const keep = align;
+  align = { ...align, title: 'center' }; // 이 형식은 늘 가운데
+  textLayer(ctx);
+  if (lettering && !editing) {
+    ctx.save();
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(lettering, box.x, box.y, box.w, box.h);
+    ctx.restore();
+    textBoxes.push({
+      field: 'title', x: box.x, y: box.y, w: box.w, h: box.h, size: fit.size, lineH, weight: font.weights.heavy, family: fontStack(font),
+      color: '#FFFFFF', align: 'center', tracking: -0.03, anchor: 'top', placeholder: PLACEHOLDERS.title,
+    });
+  } else {
+    const h = fit.lines.length * lineH;
+    if (editing) {
+      ctx.fillStyle = 'rgba(20,20,22,0.72)';
+      ctx.fillRect(0, margin - 40 * s, W, h + 80 * s);
+    }
+    const color = editing ? '#FFFFFF' : inkOver(ctx, m, margin, W - m * 2, h);
+    const show = addTextBox({
+      field: 'title', x: m, y: margin, w: W - m * 2, h, size: fit.size, lineH, weight: font.weights.heavy, family: fontStack(font),
+      color, align: 'center', tracking: -0.03, anchor: 'top', placeholder: PLACEHOLDERS.title,
+    });
+    ctx.globalAlpha = title.trim() ? 1 : 0.5;
+    ctx.fillStyle = color;
+    if (show) drawLines(ctx, fit, alignX('center', m, W - m * 2), margin, lineH, 'center');
+    ctx.globalAlpha = 1;
+    if (!lettering) box = { x: m, y: margin, w: W - m * 2, h };
+  }
+
+  if (cut) drawFrontSubject(ctx, W, H, s, cut, focus, tall);
+
+  const sub = fitCoverSub(ctx, fonts, subtitle, W - m * 2, s);
+  if (sub) {
+    // 꽉 채움은 아래쪽 빈 자리에, 나머지는 글자 바로 밑에
+    const subH = sub.lines.length * sub.lineH;
+    const top = Math.min(H - tall - subH - 70 * s, box.y + box.h + (fill ? 34 : 22) * s);
+    paintCoverSub(ctx, fonts, sub, { m, w: W - m * 2, top, color: inkOver(ctx, m * 2, top, W - m * 4, subH) });
+  }
+  align = keep;
+  drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m });
+  return { overflow: !lettering && fit.overflow, uncut: Boolean(fill && image && !cut && !isPixel(image)), letterFrame: lettering ? box : null };
+}
+
+/** 글자 앞에 서는 주인공 (테두리·망점 없이 그림 그대로, 옅은 그림자만) */
+function drawFrontSubject(ctx, W, H, s, cut, focus, tall) {
+  const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, focus?.zoom ?? 1));
+  const scale = Math.min(((H - tall) * 0.43) / cut.canvas.height, (W * 0.6) / cut.canvas.width) * zoom;
+  const w = cut.canvas.width * scale;
+  const h = cut.canvas.height * scale;
+  const rangeX = W * 0.9;
+  const rangeY = H * 0.9;
+  const x = (W - w) / 2 + rangeX * (clamp01(focus?.x ?? 0.5) - 0.5);
+  const y = H - tall - 56 * s - h + rangeY * (clamp01(focus?.y ?? 0.5) - 0.5);
+  ctx.save();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.shadowColor = 'rgba(0,0,0,0.3)';
+  ctx.shadowBlur = 18 * s;
+  ctx.shadowOffsetY = 8 * s;
+  ctx.drawImage(cut.canvas, x, y, w, h);
+  ctx.restore();
+  imageFrame = { x: 0, y: 0, w: W, h: H, overflowX: -rangeX, overflowY: -rangeY, zoom, subject: { x, y, w, h } };
 }
 
 /** 콜라주용으로 배경을 지운 그림을 다른 형식에서 쓸 때, 빈 곳을 썸네일 면 색으로 채움 */

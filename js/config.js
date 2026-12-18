@@ -151,6 +151,7 @@ export const COVER_LAYOUTS = [
   // hidden: 새로 고르는 메뉴에서는 숨김. 이미 이 형식으로 저장한 작업은 그대로 그려짐
   { id: 'box', label: '박스', hidden: true },              // 사진 위에 띄운 색 박스 안에 제목
   { id: 'split', label: '반쪽 색면', hidden: true },       // 위 사진 + 아래 색 면 위 제목
+  { id: 'typo', label: '타이포그래피' },     // AI 가 그린 제목 글자 + 그림
   { id: 'collage', label: '콜라주' },        // 포인트 색 도형 + 오려낸 주인공 + 제목 조각
 ];
 

@@ -461,6 +461,16 @@ button.fmt-btn svg { width: 14px; height: 14px; }
 .logo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
 .logo-row .account-input { flex-basis: 100%; min-width: 0; padding: 6px 9px; font-size: 13px; }
 .logo-row small { flex-basis: 100%; color: var(--muted); font-weight: 400; }
+.typo-row { display: grid; gap: 8px; font-size: 12px; font-weight: 700; }
+.typo-line, .typo-line label, .typo-size { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.typo-line label { flex: 1; white-space: nowrap; }
+.typo-line select { flex: 1; min-width: 0; }
+.typo-line input[type="color"] { flex: none; width: 34px; height: 30px; padding: 2px; }
+.typo-idea { width: 100%; box-sizing: border-box; padding: 6px 9px; font-size: 13px; line-height: 1.5; resize: vertical; }
+.typo-size input { flex: 1; min-width: 0; padding: 0; border: 0; accent-color: var(--sub); }
+.typo-size output { min-width: 40px; text-align: right; color: var(--sub); font-variant-numeric: tabular-nums; }
+.typo-row small { color: var(--muted); font-weight: 400; }
+.typo-row[hidden], .typo-size[hidden] { display: none; }
 .credit-row, .subtitle-row { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
 .credit-row input, .subtitle-row input { flex: 1; min-width: 0; padding: 6px 9px; font-size: 13px; }
 /* 출처 칸 맨 앞의 연한 ⓒ (백스페이스로 끄기, 칸을 비우면 다시 켜짐) */
