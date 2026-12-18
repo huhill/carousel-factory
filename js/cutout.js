@@ -89,6 +89,17 @@ function clearFlatBackground(px, w, h) {
   return true;
 }
 
+/** 초록이 아닌 한 가지 색 배경 → 가장자리에서 이어진 배경을 지운 PNG 주소. 단색이 아니면 null */
+export function removeFlat(img) {
+  const [w, h] = sizeOf(img);
+  const [c, g] = canvasOf(w, h, true);
+  g.drawImage(img, 0, 0);
+  const data = g.getImageData(0, 0, w, h);
+  if (!clearFlatBackground(data.data, w, h)) return null;
+  g.putImageData(data, 0, 0);
+  return c.toDataURL('image/png');
+}
+
 const cutouts = new WeakMap();
 /** 오린 주인공 { canvas, touchBottom } · 배경이 복잡해 오릴 수 없으면 null. 그림마다 한 번만 계산 */
 export function cutoutOf(img) {

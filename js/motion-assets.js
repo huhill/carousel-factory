@@ -1,7 +1,7 @@
 // 모션그래픽 릴스 2단계: 소품 시트(초록 배경에 4개씩) 그리기 → 조각으로 나누기, 빈 배경 그리기
 
-import { removeGreen } from './cutout.js?v=20261218090528';
-import { loadImage } from './render.js?v=20261218090528';
+import { removeFlat, removeGreen } from './cutout.js?v=20261218132303';
+import { loadImage } from './render.js?v=20261218132303';
 
 const COLS = 2;
 const ROWS = 2;
@@ -24,7 +24,7 @@ export function sheetPrompt(props, { palette = [], withReference = false } = {})
     'Leave a wide empty green gap around every piece. Pieces never touch or overlap each other or the image edge. Do not draw any extra small scraps.',
     'No green inside the pieces. Cut tightly along the silhouette, without any white border, outline or drop shadow.',
     `${LOOK}.${colorLine(palette)}`,
-    withReference ? 'The attached image is only a reference for colors and for how the people look and dress. Do not copy its composition, background or layout.' : '',
+    withReference ? 'The attached image is only a reference for colors and for how the people look and dress. Do not copy its composition, background or layout. Its background color must not appear: the background stays chroma key green.' : '',
     NO_TEXT,
   ].filter(Boolean).join('\n');
 }
@@ -90,8 +90,9 @@ function blobs(alpha, w, h) {
  * @returns {Promise<{pieces:(object|null)[], problem:string}>}
  */
 export async function splitSheet(img, count = SHEET_CELLS) {
-  const src = removeGreen(img);
-  if (!src) return { pieces: Array(count).fill(null), problem: '배경이 초록 한 색이 아니라 조각을 나누지 못했어요' };
+  // 참고 그림 때문에 배경이 초록이 아니라 다른 한 색으로 나올 때도 있어, 그 색을 빼고 오림
+  const src = removeGreen(img) || removeFlat(img);
+  if (!src) return { pieces: Array(count).fill(null), problem: '배경이 한 색이 아니라 조각을 나누지 못했어요' };
   const cut = await loadImage(src);
   const W = cut.naturalWidth;
   const H = cut.naturalHeight;
