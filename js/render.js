@@ -1,12 +1,12 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261218132303';
-import { fontStack } from './fonts.js?v=20261218132303';
-import { isPixel } from './pixel.js?v=20261218132303';
-import { normalizeTypo, pickedStyle } from './lettering.js?v=20261218132303';
-import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261218132303';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261218132303';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261221091836';
+import { fontStack } from './fonts.js?v=20261221091836';
+import { isPixel } from './pixel.js?v=20261221091836';
+import { normalizeTypo, pickedStyle, typoShade } from './lettering.js?v=20261221091836';
+import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261221091836';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261221091836';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -318,10 +318,32 @@ function inkOver(ctx, x, y, w, h) {
   } catch { return '#FFFFFF'; }
 }
 
+const whiteInks = new WeakMap();
+/** 손글씨의 검은 획만 희게 (색이 있는 강조 글자는 그대로). 글자 그림마다 한 번만 계산 */
+function whiteInk(img) {
+  if (whiteInks.has(img)) return whiteInks.get(img);
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth || img.width;
+  c.height = img.naturalHeight || img.height;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0);
+  const data = g.getImageData(0, 0, c.width, c.height);
+  const px = data.data;
+  for (let i = 0; i < px.length; i += 4) {
+    if (!px[i + 3]) continue;
+    const gray = 1 - Math.min(1, (Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2])) / 90);
+    for (let k = 0; k < 3; k++) px[i + k] += (255 - 2 * px[i + k]) * gray;
+  }
+  g.putImageData(data, 0, 0);
+  whiteInks.set(img, c);
+  return c;
+}
+
 /**
  * 타이포그래피: 그림 위에 AI 가 그린 제목 글자(배경을 지운 그림)를 크게 얹음.
  *  - 꽉 채움: 면 색 배경 → 글자 → 오려낸 주인공이 글자 앞에
  *  - 손글씨: 검은 글자가 보이게 사진 위쪽을 하얗게
+ *  - 배경 어둡게: 배경 위·글자 아래에 검은 막 (손글씨는 흰 바탕 대신, 검은 획을 희게)
  * 글자 그림이 아직 없으면 제목 글꼴로 자리만 보여줌. letterFrame = 글자 그림 자리 (끌어서 옮기기용)
  */
 function drawCoverTypo(ctx, W, H, s, fonts, { title, subtitle, credit, image, focus, typo, lettering }) {
@@ -331,6 +353,7 @@ function drawCoverTypo(ctx, W, H, s, fonts, { title, subtitle, credit, image, fo
   const tall = tallBottom(W, H, s);
   const cut = fill && image && !isPixel(image) ? cutoutOf(image) : null;
   const behind = fill && (cut || !image); // 글자 뒤는 단색 면
+  const shade = typoShade(t);
   if (behind) {
     ctx.fillStyle = C.coverPanel;
     ctx.fillRect(0, 0, W, H);
@@ -339,7 +362,10 @@ function drawCoverTypo(ctx, W, H, s, fonts, { title, subtitle, credit, image, fo
   }
   const margin = (tall ? 240 : 60) * s;
   const maxH = (H - margin - tall) * (fill ? 0.76 : H / W > 1.1 ? 0.42 : 0.46);
-  if (style === 'pen') {
+  if (shade) {
+    ctx.fillStyle = `rgba(0,0,0,${shade})`;
+    ctx.fillRect(0, 0, W, H);
+  } else if (style === 'pen') {
     const fade = ctx.createLinearGradient(0, 0, 0, margin + maxH * 1.35);
     fade.addColorStop(0, 'rgba(255,255,255,1)');
     fade.addColorStop(0.6, 'rgba(255,255,255,0.94)');
@@ -371,9 +397,10 @@ function drawCoverTypo(ctx, W, H, s, fonts, { title, subtitle, credit, image, fo
   align = { ...align, title: 'center' }; // 이 형식은 늘 가운데
   textLayer(ctx);
   if (lettering && !editing) {
+    const flip = shade && style === 'pen' && inkOver(ctx, box.x, box.y, box.w, box.h) === '#FFFFFF';
     ctx.save();
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(lettering, box.x, box.y, box.w, box.h);
+    ctx.drawImage(flip ? whiteInk(lettering) : lettering, box.x, box.y, box.w, box.h);
     ctx.restore();
     textBoxes.push({
       field: 'title', x: box.x, y: box.y, w: box.w, h: box.h, size: fit.size, lineH, weight: font.weights.heavy, family: fontStack(font),

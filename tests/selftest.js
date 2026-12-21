@@ -712,10 +712,18 @@ const CHECKS = [
     ev('pointerup', mid, top + 120);
     await settle(win, 400);
     const dy = Math.round(S.state.cover.typo.dy * canvas.height);
+    // 배경 어둡게 100% → 글자 밖은 검은 단색
+    const darkBox = row.querySelector('.typo-shade [type="checkbox"]');
+    const depth = row.querySelector('.typo-shade [type="range"]');
+    darkBox.click();
+    depth.value = 100;
+    depth.dispatchEvent(new win.Event('input'));
+    await settle(win, 400);
+    const corner = [...canvas.getContext('2d').getImageData(3, 3, 1, 1).data].slice(0, 3).join(',');
     S.state.cover.lettering = null;
     S.state.cover.typo = L.normalizeTypo(null);
     await pick(before);
-    return `메뉴=${hidden && shown && row.hidden} 버튼=${label} 오림=${img.naturalWidth}x${img.naturalHeight} 이동=${dy}`;
+    return `메뉴=${hidden && shown && row.hidden} 버튼=${label} 오림=${img.naturalWidth}x${img.naturalHeight} 이동=${dy} 어둡게=${corner}`;
   }],
 ];
 
