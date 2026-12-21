@@ -4,9 +4,9 @@
 //  ③ cutLettering : 단색 배경 지우고 글자만 남김 (무료)
 //  ④ readLettering : 글 모델이 그려진 글자를 다시 읽어 제목과 비교 (몇 원)
 
-import { TEXT_MODEL } from './config.js?v=20261221091836';
-import { addSpend } from './pricing.js?v=20261221091836';
-import { requestStructured } from './providers/openai-text.js?v=20261221091836';
+import { TEXT_MODEL } from './config.js?v=20261221092725';
+import { addSpend } from './pricing.js?v=20261221092725';
+import { requestStructured } from './providers/openai-text.js?v=20261221092725';
 
 /** 글자 그림은 늘 중간 품질: 높은 품질과 차이가 작고 값은 1/4 */
 export const LETTER_QUALITY = 'medium';
@@ -58,6 +58,7 @@ export function normalizeTypo(t) {
     size: num(t?.size, 1, 0.4, 1.8),
     dark: t?.dark === true,              // 배경 어둡게 (글자 뒤에 검은 막)
     shade: num(t?.shade, 0.5, 0, 1),     // 검은 막 진하기
+    paint: Array.isArray(t?.paint) ? t.paint.filter((x) => Array.isArray(x) && Number.isInteger(x[0]) && x[0] >= 0 && HEX.test(x[1] ?? '')) : [], // 칠한 조각: [조각 픽셀 번호, 색]
     title: typeof t?.title === 'string' ? t.title : '', // 글자 그림에 쓴 제목
     made: typeof t?.made === 'string' ? t.made : '',    // 글자 그림을 그릴 때의 스타일|색
     read: typeof t?.read === 'string' ? t.read : '',    // 글자 검사에서 읽힌 글

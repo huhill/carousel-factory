@@ -1,12 +1,12 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { issueText, liveIssues } from './fact-check.js?v=20261221091836';
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261221091836';
-import { formatKrw, formatUsd } from './pricing.js?v=20261221091836';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261221091836';
-import { loadGlyphs } from './fonts.js?v=20261221091836';
-import { COLLAGE_FONTS } from './collage.js?v=20261221091836';
-import { isPixel } from './pixel.js?v=20261221091836';
+import { issueText, liveIssues } from './fact-check.js?v=20261221092725';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261221092725';
+import { formatKrw, formatUsd } from './pricing.js?v=20261221092725';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261221092725';
+import { loadGlyphs } from './fonts.js?v=20261221092725';
+import { COLLAGE_FONTS } from './collage.js?v=20261221092725';
+import { isPixel } from './pixel.js?v=20261221092725';
 import {
   touched,
   $,
@@ -29,16 +29,17 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261221091836';
-import { changed, notify } from './app-ui.js?v=20261221091836';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261221091836';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261221091836';
-import { clearLogo, setLogo } from './app-logo.js?v=20261221091836';
-import { drawStickers } from './stickers.js?v=20261221091836';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261221091836';
-import { initTypoRow, updateTypoRow } from './app-typo.js?v=20261221091836';
-import { generate, updateActions } from './app-generate.js?v=20261221091836';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261221091836';
+} from './app-state.js?v=20261221092725';
+import { changed, notify } from './app-ui.js?v=20261221092725';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261221092725';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261221092725';
+import { clearLogo, setLogo } from './app-logo.js?v=20261221092725';
+import { drawStickers } from './stickers.js?v=20261221092725';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261221092725';
+import { pickPiece } from './letter-paint.js?v=20261221092725';
+import { initTypoRow, updateTypoRow } from './app-typo.js?v=20261221092725';
+import { generate, updateActions } from './app-generate.js?v=20261221092725';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261221092725';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -409,8 +410,33 @@ export function createCard(slot) {
   const setTypo = (patch) => { slot.typo = { ...slot.typo, ...patch }; renderCardSoon(slot.id); };
   let letterPan = null;
   let moved = 0;
+  // 조각 칠하기: 누르거나 문지른 자리의 조각을 고른 색으로. 이미 그 색인 조각에서 시작하면 원래 색으로 되돌림
+  const onPaint = (pt) => Boolean(card.painting) && !card.editing && within(pt, card.letterFrame);
+  let brush = null;
+  const paintAt = (pt) => {
+    const f = card.letterFrame;
+    const img = slot.lettering;
+    if (!f || !img) return;
+    const hit = pickPiece(img, (pt.x - f.x) / f.w, (pt.y - f.y) / f.h, 8 * (canvas.width / canvas.clientWidth) * (img.naturalWidth / f.w));
+    if (!hit) return;
+    brush.tone ??= hit.tone; // 글자를 문지르다 테두리·그림자까지 칠하지 않게, 처음 누른 것과 원래 색이 같은 조각만
+    if (hit.tone !== brush.tone) return;
+    const { spot } = hit;
+    const now = slot.typo.paint.find((x) => x[0] === spot)?.[1];
+    brush.erase ??= now === brush.color;
+    if (now === (brush.erase ? undefined : brush.color)) return;
+    const rest = slot.typo.paint.filter((x) => x[0] !== spot);
+    setTypo({ paint: brush.erase ? rest : [...rest, [spot, brush.color]] });
+  };
+  const brushTo = (pt) => {
+    // 빨리 문질러도 건너뛰지 않게 사이를 채움
+    const step = 10 * (canvas.width / canvas.clientWidth);
+    const n = Math.max(1, Math.ceil(Math.hypot(pt.x - brush.at.x, pt.y - brush.at.y) / step));
+    for (let i = 1; i <= n; i++) paintAt({ x: brush.at.x + ((pt.x - brush.at.x) * i) / n, y: brush.at.y + ((pt.y - brush.at.y) * i) / n });
+    brush.at = pt;
+  };
   canvas.addEventListener('click', (e) => {
-    if (card.adjusting || moved > 4) return;
+    if (card.adjusting || card.painting || moved > 4) return;
     const box = hitText(toCanvas(e));
     if (!box || onSubject(toCanvas(e))) return;
     if (box.field === 'schedule') openScheduleEditor(slot);
@@ -432,6 +458,14 @@ export function createCard(slot) {
 
   canvas.addEventListener('pointerdown', (e) => {
     moved = 0;
+    if (e.button <= 0 && !brush && !pointers.size && onPaint(toCanvas(e))) {
+      e.preventDefault();
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* 캡처가 안 되는 환경에선 그대로 진행 */ }
+      brush = { id: e.pointerId, at: toCanvas(e), color: card.typo.paintColor.value.toLowerCase(), erase: null };
+      paintAt(brush.at);
+      return;
+    }
+    if (brush) return;
     if (e.pointerType !== 'mouse' && !card.adjusting) return;
     if (e.button > 0) return;
     const pt = toCanvas(e);
@@ -454,8 +488,12 @@ export function createCard(slot) {
   });
   canvas.addEventListener('pointermove', (e) => {
     const pt = toCanvas(e);
+    if (brush) {
+      if (brush.id === e.pointerId) brushTo(pt);
+      return;
+    }
     if (!pointers.has(e.pointerId)) {
-      if (e.pointerType === 'mouse') canvas.style.cursor = onLetters(pt) ? 'move' : hitText(pt) && !onSubject(pt) ? 'text' : inFrame(pt) ? 'grab' : '';
+      if (e.pointerType === 'mouse') canvas.style.cursor = onPaint(pt) ? 'crosshair' : onLetters(pt) ? 'move' : hitText(pt) && !onSubject(pt) ? 'text' : inFrame(pt) ? 'grab' : '';
       return;
     }
     pointers.set(e.pointerId, pt);
@@ -481,6 +519,7 @@ export function createCard(slot) {
     renderCardSoon(slot.id);
   });
   const endPointer = (e) => {
+    if (brush?.id === e.pointerId) { brush = null; changed(); return; }
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;

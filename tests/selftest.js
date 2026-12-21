@@ -712,6 +712,21 @@ const CHECKS = [
     ev('pointerup', mid, top + 120);
     await settle(win, 400);
     const dy = Math.round(S.state.cover.typo.dy * canvas.height);
+    // 조각 칠하기: 글자 가운데를 누르면 고른 색, 다시 누르면 원래 색
+    const paintBtn = row.querySelector('[data-act="paint"]');
+    paintBtn.click();
+    row.querySelector('.typo-paint-color').value = '#3366ff';
+    await settle(win, 400);
+    const midY = top + 120;
+    const inkAt = () => [...canvas.getContext('2d').getImageData(mid, midY, 1, 1).data].slice(0, 3).join(',');
+    const inks = [inkAt()];
+    for (let i = 0; i < 2; i++) {
+      ev('pointerdown', mid, midY);
+      ev('pointerup', mid, midY);
+      await settle(win, 400);
+      inks.push(inkAt());
+    }
+    paintBtn.click();
     // 배경 어둡게 100% → 글자 밖은 검은 단색
     const darkBox = row.querySelector('.typo-shade [type="checkbox"]');
     const depth = row.querySelector('.typo-shade [type="range"]');
@@ -723,7 +738,7 @@ const CHECKS = [
     S.state.cover.lettering = null;
     S.state.cover.typo = L.normalizeTypo(null);
     await pick(before);
-    return `메뉴=${hidden && shown && row.hidden} 버튼=${label} 오림=${img.naturalWidth}x${img.naturalHeight} 이동=${dy} 어둡게=${corner}`;
+    return `메뉴=${hidden && shown && row.hidden} 버튼=${label} 오림=${img.naturalWidth}x${img.naturalHeight} 이동=${dy} 칠=${inks.join('/')} 어둡게=${corner}`;
   }],
 ];
 
