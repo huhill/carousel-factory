@@ -4,12 +4,12 @@
 //  - 같은 이미지는 한 번만 저장 (여러 세트가 같은 그림을 써도 한 벌)
 //  - 이 브라우저에만 남음. 브라우저의 사이트 데이터를 지우면 함께 사라짐
 
-import { isPixel, markPixel } from './pixel.js?v=20261222110457';
-import { photoNote, setPhotoNote } from './photo-note.js?v=20261222110457';
-import { loadImage } from './render.js?v=20261222110457';
-import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261222110457';
-import { motionData, restoreMotion } from './motion-state.js?v=20261222110457';
-import { restoreVoice, voiceData } from './app-voice.js?v=20261222110457';
+import { isPixel, markPixel } from './pixel.js?v=20261222112929';
+import { photoNote, setPhotoNote } from './photo-note.js?v=20261222112929';
+import { loadImage } from './render.js?v=20261222112929';
+import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261222112929';
+import { motionData, restoreMotion } from './motion-state.js?v=20261222112929';
+import { restoreVoice, voiceData } from './app-voice.js?v=20261222112929';
 
 const DB_NAME = new URLSearchParams(location.search).has('selftest') ? 'cardnews-selftest' : 'cardnews';
 const WORK_DELAY = 1500;
@@ -342,21 +342,24 @@ export async function deleteSet(id) {
   await cleanup();
 }
 
+/** 작업 하나가 쓰는 이미지·음성 저장 번호를 모두 used 에 넣음 */
+function markMedia(work, used) {
+  if (!work) return;
+  for (const m of [work.cover, work.cta, ...(work.bodies ?? [])]) {
+    if (!m) continue;
+    if (m.image) used.add(m.image);
+    for (const st of m.stickers ?? []) if (st.image) used.add(st.image);
+  }
+  for (const [, a] of work.voice?.audio ?? []) if (a.samples) used.add(a.samples);
+  for (const id of Object.values(work.motion?.images ?? {})) if (id) used.add(id);
+  for (const [, a] of work.motion?.audio ?? []) if (a.samples) used.add(a.samples);
+}
+
 /** 어디에서도 쓰지 않는 이미지·음성 지우기 */
 async function cleanup() {
   try {
     const used = new Set();
-    const mark = (work) => {
-      if (!work) return;
-      for (const m of [work.cover, work.cta, ...(work.bodies ?? [])]) {
-        if (!m) continue;
-        if (m.image) used.add(m.image);
-        for (const st of m.stickers ?? []) if (st.image) used.add(st.image);
-      }
-      for (const [, a] of work.voice?.audio ?? []) if (a.samples) used.add(a.samples);
-      for (const id of Object.values(work.motion?.images ?? {})) if (id) used.add(id);
-      for (const [, a] of work.motion?.audio ?? []) if (a.samples) used.add(a.samples);
-    };
+    const mark = (work) => markMedia(work, used);
     mark(await get('meta', 'work'));
     for (const s of await all('sets')) mark(s.work);
     for (const id of await keys('blobs')) {
@@ -365,6 +368,86 @@ async function cleanup() {
   } catch (e) {
     console.warn('정리 실패', e);
   }
+}
+
+// ── 세트 파일 주고받기 (다른 브라우저로 옮기기) ───────────
+// .cardset = ZIP: set.json(글·설정·번호) + media/번호(이미지·음성) + letter(썸네일 글자 그림) + logo.png(있으면)
+// API 키·사용 금액 기록은 넣지 않음
+
+const SET_FORMAT = 'cardnews-set';
+const MEDIA_ID = /^m[a-z0-9]{4,40}$/;
+
+/** 저장된 세트 → .cardset 파일 (logo: 로고 data URL 또는 null) */
+export async function exportSetFile(id, logo = null) {
+  const set = await get('sets', id);
+  if (!set) throw new Error('세트를 찾을 수 없습니다.');
+  const zip = new window.JSZip();
+  const used = new Set();
+  markMedia(set.work, used);
+  const media = {};
+  for (const mid of used) {
+    const blob = await get('blobs', mid);
+    if (!blob) continue;
+    zip.file(`media/${mid}`, blob);
+    media[mid] = blob.type || '';
+  }
+  const work = structuredClone(set.work);
+  const letter = work.cover?.lettering;
+  if (letter?.blob) {
+    zip.file('letter', letter.blob);
+    work.cover.lettering = { id: letter.id, type: letter.blob.type || 'image/png' };
+  }
+  if (logo) zip.file('logo.png', (await fetch(logo)).blob());
+  zip.file('set.json', JSON.stringify({
+    format: SET_FORMAT, version: 1, exportedAt: Date.now(),
+    set: { name: set.name, count: set.count, thumb: set.thumb, work }, media,
+  }));
+  return zip.generateAsync({ type: 'blob', compression: 'STORE' });
+}
+
+const blobOf = async (zip, path, type) => {
+  const f = zip.file(path);
+  return f ? new Blob([await f.async('arraybuffer')], { type }) : null;
+};
+
+/** .cardset 파일 → 새 세트로 추가. { set, logo } (logo: 파일에 든 로고 data URL 또는 null) */
+export async function importSetFile(file) {
+  let zip;
+  try { zip = await window.JSZip.loadAsync(file); } catch { throw new Error('세트 파일이 아니거나 손상됐습니다.'); }
+  let data;
+  try { data = JSON.parse(await zip.file('set.json').async('string')); } catch { throw new Error('세트 파일이 아니거나 손상됐습니다.'); }
+  if (data?.format !== SET_FORMAT || !data.set?.work) throw new Error('카드뉴스 공장 세트 파일이 아닙니다.');
+  if (data.version > 1) throw new Error('더 새 판에서 만든 파일입니다. 앱을 새로고침한 뒤 다시 해 보세요.');
+  const work = data.set.work;
+  // 이미지·음성: 이미 같은 번호가 있으면 그대로 둠(같은 그림) → 기존 세트를 덮어쓰지 않음
+  const have = new Set(await keys('blobs'));
+  const used = new Set();
+  markMedia(work, used);
+  for (const mid of used) {
+    if (!MEDIA_ID.test(mid) || have.has(mid)) continue;
+    const blob = await blobOf(zip, `media/${mid}`, String(data.media?.[mid] ?? ''));
+    if (blob) { await put('blobs', blob, mid); stored.add(mid); }
+  }
+  const letter = work.cover?.lettering;
+  if (letter) {
+    const blob = await blobOf(zip, 'letter', String(letter.type || 'image/png'));
+    work.cover.lettering = blob ? { id: newId(), blob } : null;
+  }
+  const names = new Set((await all('sets')).map((x) => x.name));
+  let name = String(data.set.name || '가져온 세트').slice(0, 60);
+  if (names.has(name)) name = `${name} (가져옴)`;
+  const thumb = typeof data.set.thumb === 'string' && data.set.thumb.startsWith('data:image/') ? data.set.thumb : '';
+  const set = {
+    id: newId(), name, savedAt: Date.now(),
+    count: Number(data.set.count) || (work.bodies?.length ?? 0) + 2,
+    thumb, work: { ...work, setId: null },
+  };
+  await put('sets', set);
+  navigator.storage?.persist?.().catch(() => {});
+  let logo = null;
+  const lf = await blobOf(zip, 'logo.png', 'image/png');
+  if (lf) logo = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = () => r(null); fr.readAsDataURL(lf); });
+  return { set, logo };
 }
 
 // ── 자동 제작 작업 ─────────────────────────────

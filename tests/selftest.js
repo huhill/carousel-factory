@@ -650,8 +650,32 @@ const CHECKS = [
     doc.querySelectorAll('.set-item')[0].querySelector('[data-act="delete"]').click();
     for (let i = 0; i < 60 && doc.querySelectorAll('.set-item').length > 1; i++) await sleep(50);
     const n3 = doc.querySelectorAll('.set-item').length;
+    // 파일로 내보내기 → 파일 가져오기 (다른 브라우저로 옮기기)
+    let saved = null;
+    const origClick = win.HTMLAnchorElement.prototype.click;
+    win.HTMLAnchorElement.prototype.click = function () { saved = { name: this.download, href: this.href }; };
+    doc.querySelector('.set-item [data-act="export"]').click();
+    for (let i = 0; i < 100 && !saved; i++) await sleep(50);
+    win.HTMLAnchorElement.prototype.click = origClick;
+    if (!saved) return 'FAIL: 내보내기 없음';
+    const blob = await (await win.fetch(saved.href)).blob();
+    const zip = await win.JSZip.loadAsync(blob);
+    const media = Object.keys(zip.files).filter((f) => f.startsWith('media/')).length;
+    const dt2 = new win.DataTransfer();
+    dt2.items.add(new win.File([blob], saved.name));
+    const imp = doc.getElementById('libraryImport');
+    imp.files = dt2.files;
+    imp.dispatchEvent(new win.Event('change'));
+    for (let i = 0; i < 100 && doc.querySelectorAll('.set-item').length < 2; i++) await sleep(50);
+    const names = [...doc.querySelectorAll('.set-item b')].map((b) => b.textContent);
+    // 가져온 세트의 사진이 저장소에 있는지
+    const idb = await new Promise((r) => { const q = win.indexedDB.open('cardnews-selftest'); q.onsuccess = () => r(q.result); });
+    const read = (st, k) => new Promise((r) => { const q = idb.transaction(st).objectStore(st)[k === undefined ? 'getAll' : 'get'](k); q.onsuccess = () => r(q.result); });
+    const got = (await read('sets')).find((x) => x.name.endsWith('(가져옴)'));
+    const photo = got ? Boolean(await read('blobs', got.work.bodies[0].image)) : false;
+    idb.close();
     doc.getElementById('libraryDialog').close();
-    return `새로고침후사진=${kept} 저장=${n1} ${cur} 복제=${n2} 삭제후=${n3}`;
+    return `새로고침후사진=${kept} 저장=${n1} ${cur} 복제=${n2} 삭제후=${n3} 파일=${saved.name.endsWith('.cardset')} 그림${media > 0} 가져옴=${names.length} 사진=${photo}`;
   }],
   ['콜라주 썸네일·다시 섞기', async (win, doc) => {
     const card = doc.querySelector('[data-id="cover"]');

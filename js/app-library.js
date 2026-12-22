@@ -1,11 +1,12 @@
 // 세트 보관함 화면: 지금 작업 저장 · 저장된 세트 열기/복제/이름 바꾸기/삭제 · 새 세트 시작
 
-import { $, state } from './app-state.js?v=20261222110457';
-import { cards } from './app-cards.js?v=20261222110457';
-import { notify } from './app-ui.js?v=20261222110457';
+import { $, state } from './app-state.js?v=20261222112929';
+import { cards } from './app-cards.js?v=20261222112929';
+import { notify } from './app-ui.js?v=20261222112929';
+import { savedLogo, useLogoData } from './app-logo.js?v=20261222112929';
 import {
-  currentSet, deleteSet, duplicateSet, listSets, openSet, renameSet, saveSet, setOnWorkSaved, startNewSet, storageUsage,
-} from './app-storage.js?v=20261222110457';
+  currentSet, deleteSet, duplicateSet, exportSetFile, importSetFile, listSets, openSet, renameSet, saveSet, setOnWorkSaved, startNewSet, storageUsage,
+} from './app-storage.js?v=20261222112929';
 
 /** 썸네일: 첫 장(썸네일 카드)을 작게 줄인 그림 */
 function thumbnail() {
@@ -46,6 +47,7 @@ async function render() {
         <button type="button" class="ghost icon" data-act="open">열기</button>
         <button type="button" class="ghost icon" data-act="copy">복제</button>
         <button type="button" class="ghost icon" data-act="rename">이름</button>
+        <button type="button" class="ghost icon" data-act="export">파일로</button>
         <button type="button" class="ghost icon danger-outline" data-act="delete">삭제</button>
       </div>`;
     if (s.thumb) li.querySelector('img').src = s.thumb;
@@ -60,6 +62,7 @@ async function render() {
       const name = prompt('새 이름', s.name)?.trim();
       if (name) { await renameSet(s.id, name); render(); }
     });
+    li.querySelector('[data-act="export"]').addEventListener('click', (e) => exportOne(s, e.currentTarget));
     li.querySelector('[data-act="delete"]').addEventListener('click', async () => {
       if (!confirm(`“${s.name}” 세트를 삭제할까요? 되돌릴 수 없습니다.`)) return;
       await deleteSet(s.id);
@@ -70,6 +73,46 @@ async function render() {
   $('libraryEmpty').hidden = sets.length > 0;
   const mb = await storageUsage();
   $('libraryUsage').textContent = mb == null ? '' : `이 브라우저에서 쓰는 저장 공간 약 ${mb < 10 ? mb.toFixed(1) : Math.round(mb)}MB`;
+}
+
+const safeName = (n) => n.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || '세트';
+
+/** 세트 하나를 .cardset 파일로 내려받기 (그림·음성·로고 포함) */
+async function exportOne(s, btn) {
+  if (!window.JSZip) return notify('ZIP 라이브러리를 불러오지 못했습니다. 네트워크를 확인하세요.', 'error');
+  btn.disabled = true;
+  try {
+    const blob = await exportSetFile(s.id, savedLogo());
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName(s.name)}.cardset`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify(`“${s.name}” 세트를 파일로 내보냈습니다. 다른 브라우저의 보관함에서 '파일 가져오기'로 여세요.`);
+  } catch (e) {
+    notify(`내보내지 못했습니다: ${e?.message || e}`, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/** .cardset 파일 → 보관함에 새 세트로 */
+async function importFiles(files) {
+  if (!window.JSZip) return notify('ZIP 라이브러리를 불러오지 못했습니다. 네트워크를 확인하세요.', 'error');
+  for (const file of files) {
+    try {
+      const { set, logo } = await importSetFile(file);
+      const mine = savedLogo();
+      if (logo && logo !== mine && (!mine || confirm('이 세트 파일에 다른 로고가 들어 있어요. 보낸 로고로 바꿀까요?'))) await useLogoData(logo);
+      notify(`“${set.name}” 세트를 가져왔습니다. 목록에서 '열기'로 여세요.`);
+    } catch (e) {
+      notify(`${file.name}: ${e?.message || e}`, 'error');
+    }
+  }
+  await render();
 }
 
 async function save(asNew) {
@@ -97,6 +140,11 @@ export function initLibrary() {
   $('libraryClose').addEventListener('click', () => $('libraryDialog').close());
   $('librarySave').addEventListener('click', () => save(false));
   $('librarySaveAs').addEventListener('click', () => save(true));
+  $('libraryImport').addEventListener('change', async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (files.length) await importFiles(files);
+  });
   $('libraryNew').addEventListener('click', async () => {
     if (!confirm('빈 새 세트로 시작합니다. 지금 작업은 저장하지 않았다면 사라집니다. 시작할까요?')) return;
     await startNewSet();
