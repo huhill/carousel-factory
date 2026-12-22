@@ -1,6 +1,9 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261222093937';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261222101613';
+
+/** 인스타그램이 받는 해시태그 수 */
+export const MAX_HASHTAGS = 5;
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -158,7 +161,7 @@ title과 대안 4개는 호기심, 찔림, 상식 뒤집기, 손해, 편 가르�
 
 [근거와 형식]
 사실·수치·인용·시점은 입력 자료 그대로 지키고, 추정은 추정으로, 가정은 조건이나 질문으로 드러낸다. 자료가 부족하면 insufficient=true, missing에 부족한 정보 한 문장, 다른 값은 빈 문자열이나 빈 배열로 둔다.
-기본 해요체이며 요청 설정이 있으면 따른다. 지정된 JSON만 출력한다. 제목은 각각 24자·2줄 이내. 본문은 필요할 만큼 최대 9장, basic 2~3줄, 한 줄 26자 이내, rows와 captions는 빈 배열. evidence는 입력 자료에서 필요한 절만 8~60자 그대로 1~2개 복사한다. cta와 대안은 2줄 이내, 줄당 16자 이내. 해시태그 6~10개.
+기본 해요체이며 요청 설정이 있으면 따른다. 지정된 JSON만 출력한다. 제목은 각각 24자·2줄 이내. 본문은 필요할 만큼 최대 9장, basic 2~3줄, 한 줄 26자 이내, rows와 captions는 빈 배열. evidence는 입력 자료에서 필요한 절만 8~60자 그대로 1~2개 복사한다. cta와 대안은 2줄 이내, 줄당 16자 이내. 해시태그 최대 5개.
 
 [예시 · 현재 입력의 사실과 분리한다]
 꼬리 없는 쥐 · 사건이 끌고 가는 글
@@ -514,7 +517,7 @@ function buildNoticeRequest({ source, slideCount, tone, allowSchedule, withPalet
     '- caption: 인스타그램 게시글 본문. 3~6문장, 문단 사이 빈 줄. 이모지는 0~3개. 개념·책 소개 글은 2~4문장, 1~2문단으로 짧게.',
     '  카드를 소개하거나 요약했다고 알리지 말고("카드에서 확인해 보세요", "함께 짚어봤어요" 금지), 캡션만 읽어도 이야기가 되게 원문의 구체적인 사실로 쓴다.',
     '  마지막 본문 장과 같은 교훈이나 아이러니로 맺는다. 본문 문장을 그대로 옮기지 말고 캡션에 맞게 풀어 쓴다. 억지 질문은 붙이지 않는다.',
-    '- hashtags: 관련 해시태그 6~10개. 각 항목은 # 로 시작, 띄어쓰기 없이.',
+    '- hashtags: 관련 해시태그 최대 5개. 각 항목은 # 로 시작, 띄어쓰기 없이.',
     '',
     '[규칙]',
     '- 말투: 맨 아래 [이번 요청 설정]의 말투를 따른다.',
@@ -575,7 +578,8 @@ export function normalizeComposition(data) {
   const hashtags = (data.hashtags ?? [])
     .map((h) => h.trim().replace(/\s+/g, ''))
     .filter(Boolean)
-    .map((h) => (h.startsWith('#') ? h : `#${h}`));
+    .map((h) => (h.startsWith('#') ? h : `#${h}`))
+    .slice(0, MAX_HASHTAGS);
   return {
     insufficient: Boolean(data.insufficient),
     missing: (data.missing ?? '').trim(),

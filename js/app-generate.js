@@ -1,25 +1,39 @@
 // AI 이미지 생성 · 예상/실제 비용 · 톤 기준 표시 · 로딩 화면
 
-import { BRAND, CUTOUT_STYLE, IMAGE_STYLES } from './config.js?v=20261222093937';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261222093937';
-import { getProvider } from './providers/index.js?v=20261222093937';
-import { removeGreen } from './cutout.js?v=20261222093937';
-import { markPixel } from './pixel.js?v=20261222093937';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261222093937';
-import { loadImage, plainText } from './render.js?v=20261222093937';
-import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261222093937';
-import { extractPalette } from './palette.js?v=20261222093937';
-import { drawLettering, letteringCost, needsLettering, planCover } from './app-typo.js?v=20261222093937';
-import { $, CENTER, currentModel, currentSize, hasContent, isCutLayout, pictureLayout, slides, spotColor, state, toneBase, usesImage } from './app-state.js?v=20261222093937';
-import { hideNotice, notify } from './app-ui.js?v=20261222093937';
-import { toggleSettings } from './app-settings.js?v=20261222093937';
-import { scheduleRender } from './app-cards.js?v=20261222093937';
-import { downloadZip } from './app-export.js?v=20261222093937';
+import { BRAND, CUTOUT_STYLE, IMAGE_STYLES } from './config.js?v=20261222101613';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, getSpend, recordUsage } from './pricing.js?v=20261222101613';
+import { getProvider } from './providers/index.js?v=20261222101613';
+import { removeGreen } from './cutout.js?v=20261222101613';
+import { markPixel } from './pixel.js?v=20261222101613';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261222101613';
+import { loadImage, plainText } from './render.js?v=20261222101613';
+import { ensurePhotoNote, photoNote } from './photo-note.js?v=20261222101613';
+import { extractPalette } from './palette.js?v=20261222101613';
+import { drawLettering, letteringCost, needsLettering, planCover } from './app-typo.js?v=20261222101613';
+import { $, CENTER, currentModel, currentSize, hasContent, isCutLayout, isUploaded, pictureLayout, slides, spotColor, state, toneBase, usesImage } from './app-state.js?v=20261222101613';
+import { hideNotice, notify } from './app-ui.js?v=20261222101613';
+import { toggleSettings } from './app-settings.js?v=20261222101613';
+import { scheduleRender } from './app-cards.js?v=20261222101613';
+import { downloadZip } from './app-export.js?v=20261222101613';
 
 // ── 이미지 생성 ─────────────────────────────────
 
 export function pendingSlides() {
   return slides().filter((s) => usesImage(s) && hasContent(s) && (!s.slot.image || needsLettering(s)));
+}
+
+/** '전부 다시 그리기' 대상: 그림을 쓰는 장 전부 (직접 넣은 사진은 그대로 둠) */
+export function redrawSlides() {
+  return slides().filter((s) => usesImage(s) && hasContent(s) && !isUploaded(s));
+}
+
+const hasAiImage = () => slides().some((s) => usesImage(s) && s.slot.image && s.slot.source === 'ai');
+
+export function redrawAll() {
+  const targets = redrawSlides();
+  if (!targets.length || state.busy) return;
+  if (!confirm(`그림 ${targets.length}장을 모두 새로 그립니다 (직접 넣은 사진은 그대로).\n${costText(targets)}\n지금 그림은 새 그림으로 바뀝니다. 진행할까요?`)) return;
+  generate(targets, { redraw: true, all: true });
 }
 
 export const QUALITY_RANK = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -50,6 +64,13 @@ export function sizeKeyFor(slide, willHaveBase = Boolean(toneBase())) {
 
 /** 기준이 아직 없을 때 먼저 만들어 기준으로 삼을 장: 썸네일, 없으면 첫 장 */
 const leadOf = (targets) => (toneBase() ? null : targets.find((t) => t.kind === 'cover' && !isCutCover(t)) ?? targets.find((t) => !isCutCover(t)) ?? null);
+
+/** 전부 다시 그릴 때 먼저 그릴 장: 지금 톤 기준인 AI 그림 (사진이 기준이면 기준은 그대로라 먼저 그릴 장 없음) */
+function leadForAll(targets) {
+  const base = toneBase();
+  if (!base) return leadOf(targets);
+  return base.kind === 'ai' ? targets.find((t) => t.slot === base.slot) ?? null : null;
+}
 
 const currentStyle = () => IMAGE_STYLES.find((st) => st.id === state.settings.imageStyle) ?? IMAGE_STYLES[0];
 /** 콜라주·타이포그래피 '꽉 채움' 썸네일: 주인공만 오려 쓰는 그림 (픽셀아트는 그대로 붙임) */
@@ -95,6 +116,10 @@ export function updateActions() {
   const gen = $('generate');
   gen.disabled = state.busy || pending.length === 0;
   gen.textContent = state.busy ? '생성 중…' : `이미지 생성 (${pending.length}장)`;
+  const again = $('redrawAll');
+  again.hidden = !hasAiImage();
+  again.disabled = state.busy;
+  again.textContent = `전부 다시 그리기 (${redrawSlides().length}장)`;
   $('downloadZip').disabled = state.busy;
   $('cost').textContent = pending.length ? costText(pending) : '';
 
@@ -105,8 +130,11 @@ export function updateActions() {
   $('spend').title = Number.isNaN(since.getTime()) ? '' : `${since.toLocaleDateString('ko-KR')}부터 이 브라우저에서 생성한 합계`;
 }
 
-/** redraw: 그림이 이미 있어도 새로 그림 (카드의 '다시 생성') */
-export async function generate(targets, { redraw = false } = {}) {
+/**
+ * redraw: 그림이 이미 있어도 새로 그림 (카드의 '다시 생성')
+ * all: '전부 다시 그리기'. 지금 톤 기준(AI 그림)을 먼저 새로 그리고, 나머지는 새 기준을 따라 그림
+ */
+export async function generate(targets, { redraw = false, all = false } = {}) {
   if (!targets.length) return;
   if (!state.apiKey) {
     toggleSettings(true);
@@ -123,7 +151,7 @@ export async function generate(targets, { redraw = false } = {}) {
 
   const { width, height } = currentSize();
   // 톤 기준이 아직 없으면 한 장을 먼저 만들어 기준으로 삼음 (있으면 전부 동시에)
-  const lead = leadOf(targets);
+  const lead = all ? leadForAll(targets) : leadOf(targets);
   const queue = targets.filter((t) => t !== lead);
   let done = 0;
   showLoader(targets.length);

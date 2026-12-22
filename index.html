@@ -8,9 +8,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261222093937">
+  <link rel="stylesheet" href="css/style.css?v=20261222101613">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
-  <script type="module" src="js/app.js?v=20261222093937"></script>
+  <script type="module" src="js/app.js?v=20261222101613"></script>
 </head>
 <body>
   <header class="topbar">
@@ -28,6 +28,7 @@
       <button type="button" id="composeOpen" class="ghost compose-open">원문으로 구성</button>
       <button type="button" id="autoOpen" class="ghost compose-open">자동 제작</button>
       <button type="button" id="generate" class="primary">이미지 생성</button>
+      <button type="button" id="redrawAll" class="ghost" hidden>전부 다시 그리기</button>
       <span class="tone-menu" id="toneMenu">
         <button type="button" id="toneToggle" class="ghost" aria-expanded="false" aria-controls="tonePanel" title="이미지 톤 설정"><span id="toneName"></span> ▾</button>
         <div class="tone-panel" id="tonePanel" role="group" aria-label="이미지 톤 설정" hidden>

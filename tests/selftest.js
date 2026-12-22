@@ -315,6 +315,23 @@ const CHECKS = [
     const usage = [...doc.querySelectorAll('.slide-card .usage')].filter((u) => !u.hidden).length;
     return `${label} → ${after} | 실사용표시=${usage} | 호출=${win.__calls.sort().join(',')}`;
   }],
+  ['전부 다시 그리기 (가짜 응답)', async (win, doc) => {
+    const btn = doc.getElementById('redrawAll');
+    const label = btn.textContent;
+    const shown = !btn.hidden;
+    const before = win.__calls.length;
+    btn.click();
+    for (let i = 0; i < 100 && !doc.getElementById('loader').hidden; i++) await sleep(50);
+    for (let i = 0; i < 100 && doc.getElementById('loader').hidden === false; i++) await sleep(50);
+    await settle(win, 600);
+    return `보임=${shown} ${label} → 호출=${win.__calls.length - before} 남은생성=${doc.getElementById('generate').textContent}`;
+  }],
+  ['해시태그 최대 5개', async (win) => {
+    const v = new URL(win.document.querySelector('script[type="module"]').src).search;
+    const { normalizeComposition } = await import(`../js/compose.js${v}`);
+    const r = normalizeComposition({ slides: [], hashtags: ['#a', 'b', '#c', '#d', '#e', '#f', '#g', '#h'] });
+    return r.hashtags.join(' ');
+  }],
   ['원문으로 구성 · 기본 (가짜 응답)', async (win, doc) => {
     doc.getElementById('composeOpen').click();
     const src = doc.getElementById('composeSource');
