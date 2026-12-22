@@ -1,15 +1,15 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261222104633';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261222104633';
-import { KIND_LABELS, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261222104633';
-import { composeOnce } from './compose-check.js?v=20261222104633';
-import { emptyLinks, fetchLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261222104633';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261222104633';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261222104633';
-import { changed, notify } from './app-ui.js?v=20261222104633';
-import { toggleSettings } from './app-settings.js?v=20261222104633';
-import { updateActions } from './app-generate.js?v=20261222104633';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261222110457';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261222110457';
+import { KIND_LABELS, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261222110457';
+import { composeOnce } from './compose-check.js?v=20261222110457';
+import { emptyLinks, fetchLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261222110457';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261222110457';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261222110457';
+import { changed, notify } from './app-ui.js?v=20261222110457';
+import { toggleSettings } from './app-settings.js?v=20261222110457';
+import { updateActions } from './app-generate.js?v=20261222110457';
 
 // ── 시작 ───────────────────────────────────────
 

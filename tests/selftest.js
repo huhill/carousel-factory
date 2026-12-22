@@ -380,7 +380,6 @@ const CHECKS = [
     const { fontById } = await import(`../js/fonts.js${v}`);
     const fonts = { title: fontById('pretendard'), body: fontById('pretendard') };
     // 그림 없는 기본형 본문: 화면용에는 '이미지 생성 전'이 찍히고, 내보내기용은 빈 배경만
-    // → 문구 없이 칠한 배경(그라데이션)과 같아야 함
     const draw = (exporting, text = '검사') => {
       const c = document.createElement('canvas');
       renderSlide(c, { kind: 'body', layout: 'basic', text, image: null, index: 2, total: 4 }, { width: 1080, height: 1350, fonts, logo: null, bodyImages: true, exporting });
@@ -389,8 +388,9 @@ const CHECKS = [
     const diff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 8) n++; return n; };
     const screen = draw(false);
     const out = draw(true);
-    // 문구가 있던 가운데 줄을 빼면 그라데이션은 같음 → 차이는 문구 자리에서만
-    return `차이있음=${diff(screen, out) > 50} 내보내기에밝은점=${(() => { let n = 0; for (let i = 0; i < out.length; i += 4) if (out[i] > 225 && out[i + 1] > 225 && out[i + 2] > 225) n++; return n; })()}`;
+    // 배경(밝은 본문색)과 모눈은 밝고, 문구만 진함 → 진한 점 수로 문구가 있는지 봄
+    const darkDots = (d) => { let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 200) n++; return n; };
+    return `차이있음=${diff(screen, out) > 50} 화면문구=${darkDots(screen) > 0} 내보내기문구점=${darkDots(out)}`;
   }],
   ['릴스 영상 만들기 (MP4)', async (win, doc) => {
     let saved = null;

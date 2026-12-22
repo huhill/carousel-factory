@@ -1,13 +1,13 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261222104633';
-import { fontStack } from './fonts.js?v=20261222104633';
-import { isPixel } from './pixel.js?v=20261222104633';
-import { normalizeTypo, pickedStyle, typoShade } from './lettering.js?v=20261222104633';
-import { paintedLettering } from './letter-paint.js?v=20261222104633';
-import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261222104633';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261222104633';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261222110457';
+import { fontStack } from './fonts.js?v=20261222110457';
+import { isPixel } from './pixel.js?v=20261222110457';
+import { normalizeTypo, pickedStyle, typoShade } from './lettering.js?v=20261222110457';
+import { paintedLettering } from './letter-paint.js?v=20261222110457';
+import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261222110457';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261222110457';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -1839,16 +1839,33 @@ function drawBlurredCover(ctx, img, W, H, blur, focus) {
   ctx.restore();
 }
 
+/**
+ * 그림이 없는 칸: 본문 배경색 + 희미한 모눈 (스티커만 얹어 쓰는 장도 그대로 내보낼 수 있게)
+ * 안내 문구('이미지 생성 전')는 편집 화면에서만
+ */
 function drawPlaceholder(ctx, x, y, w, h, s, font, withLabel = true) {
-  const g = ctx.createLinearGradient(x, y, x + w, y + h);
-  g.addColorStop(0, '#D9CFC2');
-  g.addColorStop(1, '#A89B8C');
-  ctx.fillStyle = g;
+  ctx.save();
+  ctx.fillStyle = C.bg;
   ctx.fillRect(x, y, w, h);
+  const ink = contrastText(C.bg) === '#FFFFFF' ? '255,255,255' : '0,0,0';
+  const step = 40 * s;
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.strokeStyle = `rgba(${ink},0.07)`;
+  ctx.lineWidth = Math.max(1, 1.5 * s);
+  ctx.beginPath();
+  // 칸 가운데를 기준으로 맞춰 좌우 여백이 같게
+  const ox = x + ((w / 2) % step);
+  const oy = y + ((h / 2) % step);
+  for (let gx = ox; gx <= x + w; gx += step) { ctx.moveTo(gx, y); ctx.lineTo(gx, y + h); }
+  for (let gy = oy; gy <= y + h; gy += step) { ctx.moveTo(x, gy); ctx.lineTo(x + w, gy); }
+  ctx.stroke();
+  ctx.restore();
   if (!withLabel || exporting) return;
   setFont(ctx, font, font.weights.body, 28 * s, 0);
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.fillStyle = contrastText(C.bg) === '#FFFFFF' ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.35)';
   ctx.fillText(PLACEHOLDERS.image, x + w / 2, y + Math.min(h / 2, h * 0.3));
 }
 

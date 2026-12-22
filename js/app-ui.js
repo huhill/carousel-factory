@@ -1,7 +1,7 @@
 // 알림 · 변경 처리 (저장 + 다시 그리기)
 
-import { $, saveDraft } from './app-state.js?v=20261222104633';
-import { scheduleRender } from './app-cards.js?v=20261222104633';
+import { $, saveDraft } from './app-state.js?v=20261222110457';
+import { scheduleRender } from './app-cards.js?v=20261222110457';
 
 // ── 알림 ───────────────────────────────────────
 
