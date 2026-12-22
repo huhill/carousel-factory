@@ -130,6 +130,7 @@ const MOTION_SCRIPT = {
 // ── 가짜 OpenAI 응답 ──
 function mockOpenAI(win) {
   win.__calls = [];
+  win.__bodies = [];
   const real = win.fetch.bind(win);
   win.fetch = async (url, opts = {}) => {
     const u = String(url);
@@ -139,19 +140,8 @@ function mockOpenAI(win) {
       return new win.Response(JSON.stringify({ value: 'ek_test', expires_at: 0 }), { status: 200 });
     }
     if (u.includes('/responses')) {
-      // 기획 단계(채널 운영안 v5 호출 1): 세 안 + 평가. 2안이 최고점
-      const isPlan = String(opts.body ?? '').includes('"name":"channel_plan"');
-      const plan = (t) => ({
-        plan_type: t, axis: '', goal: '공유', share_trigger: '토론', send_line: '테스트 상대에게', headline: '테스트', cover_visual: '',
-        opening_type: '원문 장면', mood: '지적 호기심', anchor: '', first_slide: '', turning_point: '', flow: [], ending_line: '', caption_seed: '',
-        essential_missing: [], optional_research: [],
-      });
-      const ev = (id, n) => ({ plan_id: id, weakness: '', disqualified: false, cover_pull: n, discovery: 10, momentum: 10, clarity: 10, ending: 10, share_reason: 10 });
-      const data = isPlan ? {
-        insufficient: false, missing: '', source_checks: [], signature_elements: ['검사용 원문'],
-        plans: [plan('A 원문 속 행동·선택'), plan('B 과감한 뒤집기'), plan('C 독자 참여·판단·사고실험')],
-        evaluations: [ev(1, 10), ev(2, 18), ev(3, 15)],
-      } : {
+      win.__bodies.push(String(opts.body ?? ''));
+      const data = {
         title: '테스트 타이틀', cta: '테스트 CTA',
         slides: [
           { layout: 'basic', text: '첫 번째 본문입니다.', rows: [], captions: [] },
@@ -160,9 +150,6 @@ function mockOpenAI(win) {
         ],
         caption: '테스트 캡션', hashtags: ['#테스트', '해시'],
       };
-      // 검토 단계(호출 3): 같은 원고 + 고친 곳 메모
-      if (String(opts.body ?? '').includes('"name":"card_news_review"')) data.review_notes = ['검사용 고침'];
-      if (String(opts.body ?? '').includes('"name":"card_news_check"')) data.notes = ['검사용 고침'];
       if (String(opts.body ?? '').includes('"name":"motion_reel"')) Object.assign(data, MOTION_SCRIPT);
       return new win.Response(JSON.stringify({
         status: 'completed',
@@ -337,37 +324,28 @@ const CHECKS = [
     doc.getElementById('composeRun').click();
     for (let i = 0; i < 100 && doc.getElementById('composeDialog').open; i++) await sleep(50);
     await settle(win, 600);
-    const notice = doc.getElementById('notice').textContent;
+    const body = win.__bodies.at(-1);
     const ids = [...doc.querySelectorAll('.slide-card .layout-select')].filter((s) => !s.hidden).map((s) => s.value).join(',');
-    return `기획창=${!doc.getElementById('composePlans').hidden} | ${ids} | 호출=${win.__calls.length - before} 검토알림=${/검토 단계에서 1곳을 고쳤어요/.test(notice)} 구성알림=${/사건 이야기/.test(notice)}`;
+    const ctaEmpty = [...doc.querySelectorAll('.cta-empty-hint')].some((h) => !h.hidden);
+    return `${ids} | 호출=${win.__calls.length - before} 이야기지시문=${body.includes('친구에게 보내고 싶게')} 원문만=${body.includes('원문 속 사례와 사실만')} 최대9장=${body.includes('최대 9장')} | 끝장빔=${ctaEmpty} 캡션=${!doc.getElementById('captionPanel').hidden} ${doc.getElementById('captionTags').value}`;
   }],
-  ['원문으로 구성 (가짜 응답)', async (win, doc) => {
+  ['원문으로 구성 · 공지 (가짜 응답)', async (win, doc) => {
     doc.getElementById('composeOpen').click();
-    const src = doc.getElementById('composeSource');
-    src.value = '검사용 원문입니다. '.repeat(10);
-    src.dispatchEvent(new win.Event('input'));
-    doc.getElementById('composePlanMode').checked = true;
-    doc.getElementById('composeRun').click();
-    // 1단계: 기획 세 안이 뜨고 추천(2안)이 골라져 있어야 함
-    const box = doc.getElementById('composePlans');
-    for (let i = 0; i < 100 && box.hidden; i++) await sleep(50);
-    const radios = [...box.querySelectorAll('input[type="radio"]')];
-    const picked = radios.find((r) => r.checked)?.value;
-    const label = doc.getElementById('composeRun').textContent;
-    // 2단계: 고른 안으로 쓰기 → 검토 (호출 2번)
+    const kind = doc.getElementById('composeKind');
+    const kinds = [...kind.options].map((o) => o.textContent).join('/');
+    kind.value = 'notice';
     const before = win.__calls.length;
     doc.getElementById('composeRun').click();
     for (let i = 0; i < 100 && doc.getElementById('composeDialog').open; i++) await sleep(50);
     await settle(win, 600);
-    const ids = [...doc.querySelectorAll('.slide-card .layout-select')].filter((s) => !s.hidden).map((s) => s.value).join(',');
-    const reviewed = /검토 단계에서 1곳을 고쳤어요/.test(doc.getElementById('notice').textContent);
-    return `기획=${radios.length} 고른=${picked} 버튼=${label} | ${ids} | 캡션=${!doc.getElementById('captionPanel').hidden} ${doc.getElementById('captionTags').value} | 집필호출=${win.__calls.length - before} 검토알림=${reviewed}`;
+    const body = win.__bodies.at(-1);
+    kind.value = 'auto';
+    return `${kinds} | 호출=${win.__calls.length - before} 공지지시문=${body.includes('행사·공지·제품 글')} 이야기지시문=${body.includes('친구에게 보내고 싶게')}`;
   }],
-  ['빈 CTA·원문 재료 검사', async (win) => {
+  ['빈 CTA 검사', async (win) => {
     const v = new URL(win.document.querySelector('script[type="module"]').src).search;
     const { renderSlide } = await import(`../js/render.js${v}`);
     const { fontById } = await import(`../js/fonts.js${v}`);
-    const { signatureCheck } = await import(`../js/compose-v5.js${v}`);
     const c = document.createElement('canvas');
     const fonts = { title: fontById('pretendard'), body: fontById('pretendard') };
     const r = renderSlide(c, { kind: 'cta', layout: 'logo', text: '', account: '' }, { width: 1080, height: 1350, fonts, logo: null });
@@ -377,8 +355,7 @@ const CHECKS = [
     const top = ctx.getImageData(0, 0, c.width, Math.round(c.height * 0.4)).data;
     let ink = 0;
     for (let i = 0; i < top.length; i += 4) if (`${top[i]},${top[i + 1]},${top[i + 2]},${top[i + 3]}` !== bg) ink++;
-    const sig = signatureCheck(['교관이 훈련생을 혼냈다', '동전 던지기 실험', '핀란드 국경선'], ['교관은 훈련생을 혼냈지만', '동전을 던져 보게 했어요']);
-    return `글상자=${r.textBoxes.length} 위쪽잉크=${ink} | 재료 ${sig.total}개 빠짐=${sig.missing.join('/')} 경고=${sig.warn}`;
+    return `글상자=${r.textBoxes.length} 위쪽잉크=${ink}`;
   }],
   ['릴스 영상 만들기 (MP4)', async (win, doc) => {
     let saved = null;

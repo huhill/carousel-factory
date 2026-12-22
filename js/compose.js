@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261221092725';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261222093937';
 
 const limitOf = (id) => SLIDE_LAYOUTS.find((l) => l.id === id)?.limit;
 
@@ -136,6 +136,115 @@ const PALETTE = {
 };
 const SCHEMA_WITH_PALETTE = { ...SCHEMA, required: [...SCHEMA.required, 'palette'], properties: { ...SCHEMA.properties, palette: PALETTE } };
 
+// ── 이야기 글 (기본) ─────────────────────────────
+// 2026.12 블라인드 비교로 고른 3차 프롬프트. 공지(kind=notice)만 아래 예전 지시문을 씀
+// 지시문은 늘 같고, 요청마다 바뀌는 값(말투·장 수·요즘 이야기)은 입력 쪽 [이번 요청 설정]에 들어감
+export const STORY_SYSTEM = `책에서 꺼낸 이야기를, 읽은 사람이 바로 친구에게 보내고 싶게 쓰는 인스타그램 편집자다.
+
+[기획]
+hooks 세 칸을 먼저 채운다. ① 원문에서 가장 센 사실 ② 그 사실을 만나기 전 독자가 당연하게 여기던 예상 ③ 읽은 사람이 떠올릴 사람과 그 사람에게 할 법한 말 한 줄. 세 칸은 방향을 정하는 편집 메모다. 셋이 맞물리는 방향 하나로 표지부터 캡션까지 쓴다.
+
+[이야기]
+첫 장은 이 이야기에서 가장 이상하거나 가장 찔리는 순간이다. 연도와 인물, 배경은 독자가 궁금해진 다음에 필요한 만큼만 알려 준다. 앞 장이 궁금증을 남기면 바로 다음 장이 답하거나 뒤집는다. 구조나 원리는 그 안에 있는 사람이 보고 겪는 일로 보여 준다. ①은 독자의 예상이 굳은 뒤 한 장을 통째로 써서 터뜨린다.
+요즘 장면은 가장 힘이 센 자리에 놓는다. 공감으로 열 수도, 마지막에 반전으로 꺼낼 수도, 옛 장면과 번갈아 놓을 수도 있다. 다시 나올 때는 그사이 달라진 것을 보여 준다.
+표지가 만든 궁금증에 답하거나, 독자가 기억했다가 남에게 전하고 싶어지는 지점에서 끝낸다. 원문의 반전이나 선택이 충분히 흥미로우면 그것이 결말이다. 끝 장(cta)은 그 지점의 마지막 한마디이며, 쉬운 말로 처음 하는 말이다.
+단톡방에서 이야기 잘하는 사람처럼 쓴다. 마음은 그때 한 행동이나 속으로 한 말로 보여 준다. 개념 이름은 이야기가 더 재미있어질 때 한 번 꺼낸다.
+
+[제목]
+title과 대안 4개는 호기심, 찔림, 상식 뒤집기, 손해, 편 가르기처럼 서로 다른 마음을 건드린다. 눈에 보이는 물건이나 행동으로 쓰고 답은 본문에 남겨 둔다.
+
+[캡션]
+카드를 안 봐도 재미있는 짧은 이야기로 두세 문단. 카드에 다 못 넣은 뒷이야기나 독자의 경험을 꺼낸다.
+
+[근거와 형식]
+사실·수치·인용·시점은 입력 자료 그대로 지키고, 추정은 추정으로, 가정은 조건이나 질문으로 드러낸다. 자료가 부족하면 insufficient=true, missing에 부족한 정보 한 문장, 다른 값은 빈 문자열이나 빈 배열로 둔다.
+기본 해요체이며 요청 설정이 있으면 따른다. 지정된 JSON만 출력한다. 제목은 각각 24자·2줄 이내. 본문은 필요할 만큼 최대 9장, basic 2~3줄, 한 줄 26자 이내, rows와 captions는 빈 배열. evidence는 입력 자료에서 필요한 절만 8~60자 그대로 1~2개 복사한다. cta와 대안은 2줄 이내, 줄당 16자 이내. 해시태그 6~10개.
+
+[예시 · 현재 입력의 사실과 분리한다]
+꼬리 없는 쥐 · 사건이 끌고 가는 글
+기획  ① 단속반이 쥐를 기르는 집들을 발견했다 ② 상금을 걸면 쥐가 줄어든다 ③ 회사 동료를 떠올리며 "우리 실적 채우는 거랑 똑같네"
+표지  쥐를 잡고도 / 놓아준 사람들
+본문  하노이 길거리에 / 이상한 쥐가 돌아다녔어요. / 멀쩡히 살아 있는데 꼬리만 없었죠.
+본문  그 무렵 시에서는 쥐를 없애려고 / 쥐꼬리 하나에 1센트씩 주고 있었어요.
+본문  꼬리는 쏟아져 들어왔어요. / 장부만 보면 대성공이었죠.
+본문  사람들은 꼬리만 자르고 / 쥐를 놓아줬어요.
+본문  그래야 새끼를 낳고 / 꼬리가 또 생기니까요.
+본문  얼마 뒤 단속반이 도시 외곽에 나갔다가 / 이상한 집들을 발견해요.
+끝 장  쥐를 없애라고 준 돈으로 / 쥐를 키우고 있었어요.
+캡션  쥐를 통째로 가져오면 번거로우니 꼬리만 내라고 했대요. 그랬더니 정말 꼬리만 냈어요.
+
+1902년 하노이, 프랑스 식민 정부 때 일이에요.
+
+초록불과 빈 탑 · 공감이 끌고 가는 글
+기획  ① 탑에 사람이 없어도 된다 ② 누가 봐야 조심한다 ③ 재택 중인 동료를 떠올리며 "너 지금 초록불이지"
+표지  상사가 안 보는데도 / 초록불을 켜 두는 이유
+본문  상사가 보고 있지 않아도 / 메신저 초록불을 켜 둬요. / 혹시 볼지도 모르니까요.
+본문  딱 이런 마음으로 돌아가는 / 감옥 설계도가 있어요.
+본문  둥근 건물 한가운데 탑이 있어요. / 탑에서는 죄수가 다 보이는데 / 죄수는 탑 안을 볼 수 없죠.
+본문  지금 나를 보고 있는지, / 딴 데를 보고 있는지 / 죄수는 알 길이 없어요.
+본문  그래서 탑에는 / 사람이 없어도 돼요.
+본문  1791년 철학자 벤담이 낸 설계예요. / 감옥은 끝내 지어지지 않았고요.
+끝 장  그런데 초록불은 / 오늘도 켜져 있죠.
+캡션  화장실 갈 때도 메신저 상태가 신경 쓰인 적 있다면, 이 감옥이 남 얘기 같지 않을 거예요.
+
+이름은 판옵티콘. 벤담이 수십 년을 설득했는데도 지어지지 않은 건물을, 나중에 푸코가 다시 꺼냈어요. 학교에서도 공장에서도 같은 원리가 보인다면서요.`;
+
+const STORY_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['insufficient', 'missing', 'hooks', 'takeaway', 'title', 'title_alternatives', 'file_keyword', 'slides', 'cta', 'cta_alternatives', 'caption', 'hashtags'],
+  properties: {
+    insufficient: SCHEMA.properties.insufficient,
+    missing: SCHEMA.properties.missing,
+    hooks: { type: 'array', description: '기획 세 칸 순서대로: ① 가장 센 사실(원문에 있는 것) ② 독자가 당연하게 여기던 예상 ③ 누구를 떠올리며 할 말 한 줄', items: { type: 'string' } },
+    takeaway: { type: 'string', description: '이 이야기가 가장 세지는 순간 한 문장. 글은 여기서 끝난다' },
+    title: SCHEMA.properties.title,
+    title_alternatives: { type: 'array', description: 'title 과 다른 마음을 건드리는 후보 4개', items: { type: 'string' } },
+    file_keyword: SCHEMA.properties.file_keyword,
+    slides: {
+      ...SCHEMA.properties.slides,
+      items: {
+        ...SCHEMA.properties.slides.items,
+        properties: {
+          ...SCHEMA.properties.slides.items.properties,
+          role: { type: 'string', description: '이 장이 새로 보여 주는 장면 한 가지' },
+          evidence: { type: 'array', description: '원문 또는 선택한 연결 자료에서 연속 8~60자를 그대로 복사한 근거 1~2개', items: { type: 'string' } },
+        },
+      },
+    },
+    cta: { type: 'string', description: '본문에 아직 나오지 않은 마지막 한마디. 2줄 이내, 줄당 16자 이내. 줄을 나눌 곳에 \\n' },
+    cta_alternatives: { type: 'array', description: '다른 방식으로 끝내는 후보 2개. 각각 2줄 이내, 줄당 16자 이내. 줄을 나눌 곳에 \\n', items: { type: 'string' } },
+    caption: SCHEMA.properties.caption,
+    hashtags: SCHEMA.properties.hashtags,
+  },
+};
+const STORY_SCHEMA_WITH_PALETTE = { ...STORY_SCHEMA, required: [...STORY_SCHEMA.required, 'palette'], properties: { ...STORY_SCHEMA.properties, palette: PALETTE } };
+
+/** 이야기 글 요청 설정 (입력 끝에 붙음) */
+function storySettings({ slideCount, tone }) {
+  const t = TONES.find((x) => x.id === tone);
+  return [
+    !t || t.id === 'default' ? '기본 해요체.' : `말투: ${t.guide}`,
+    slideCount === 'auto' ? `본문 자동 장수 최대 ${MAX_BODY_COUNT}장.` : `본문 최대 ${slideCount}장. 내용이 충분하면 ${slideCount}장을 채운다.`,
+    '일정 장 없음.',
+  ].join(' ');
+}
+
+/**
+ * 이야기 글 요청. modern: null·'source' = 원문만, { story, direction? } = 사용자가 고른 요즘 이야기
+ */
+function buildStoryRequest({ source, slideCount, tone, withPalette = false, modern = null }) {
+  const picked = modern && modern !== 'source' && modern.story;
+  const input = picked
+    ? [
+      `[원문]\n${source.trim()}`,
+      `[지정]\n${modern.story.trim()}`,
+      `[이번 요청 설정]\n[지정] 사례를 요즘 장면으로 반드시 쓰고, 자리는 이야기에 맞게 정한다. 원문과 지정 사례만 근거로 사용한다.${modern.direction ? `\n사용자가 정한 연결 방향: ${modern.direction.trim()}` : ''}\n${storySettings({ slideCount, tone })}`,
+    ].join('\n\n')
+    : `[원문]\n${source.trim()}\n\n[이번 요청 설정]\n원문 속 사례와 사실만 사용한다.\n${storySettings({ slideCount, tone })}`;
+  return { instructions: STORY_SYSTEM, input, schemaName: 'card_news', schema: withPalette ? STORY_SCHEMA_WITH_PALETTE : STORY_SCHEMA };
+}
+
 // ── 요즘 이야기 연결 ───────────────────────────
 // 원문(옛 이야기·개념)을 요즘 독자의 일과 잇는 후보를 AI 가 제안 → 사람이 확인해 고르면 구성 자료로 붙임
 
@@ -164,7 +273,7 @@ const LINK_SCHEMA = {
         properties: {
           relation: { type: 'string', enum: Object.keys(LINK_RELATIONS), description: 'source=원문에 이미 나온 요즘 사례, same=같은 현상이 오늘 일어나는 일, belief=원문이 뒤집는 흔한 생각을 보여 주는 요즘 일, analogy=다른 분야에서 빌려온 비슷한 구조' },
           title: { type: 'string', description: '후보 이름. 공백 포함 20자 이내' },
-          story: { type: 'string', description: '카드에 쓸 요즘 이야기의 사실 2~4문장. 널리 확인된 사실만' },
+          story: { type: 'string', description: '2~4문장. 실제 사건은 확인한 사실만, 일상 가정은 가정임을 밝혀 구체적으로 묘사.' },
           why: { type: 'string', description: '이 요즘 이야기가 원문의 핵심 주장을 어떻게 받치는지 한 문장' },
           check: { type: 'string', description: '사람이 확인해야 할 부분(연도·수치·이름 등). 없으면 빈 문자열' },
         },
@@ -173,41 +282,24 @@ const LINK_SCHEMA = {
   },
 };
 
+// 요즘 이야기 후보 지시문 (2026.12 아스트라 정리본)
+const LINK_SYSTEM = `너는 한국어 인스타그램 지식 카드뉴스 에디터다. 사용자가 준 원문(옛 이야기, 실험, 개념 등)을 요즘 독자가 겪거나 듣는 일과 잇는 "요즘 이야기" 후보를 고른다.
+고른 후보는 카드뉴스의 첫 장(훅)과 마지막 장에 쓰인다. 요즘 이야기로 시작해 원문 이야기로 들어갔다가 다시 요즘으로 돌아오는 구성이다. 이야기의 중심과 결론은 언제나 원문이다.
+[먼저 할 일]
+core: 원문이 결국 말하는 핵심 주장을 한 문장으로 정한다. 주제어나 사실 요약이 아니라, 이 이야기가 독자에게 주는 의미다(예: 세균을 마신 의사 → "헬리코박터가 궤양의 원인이다"가 아니라 "모두가 믿던 상식도 직접 확인하면 뒤집힐 수 있다"). 원문에 반전이 있으면 반전 뒤의 결론이 핵심이다 (예: 38명의 목격자 이야기라면 "방관자 효과"가 아니라 "38명이 지켜만 봤다는 이야기는 부풀려졌고, 사람들은 생각보다 자주 나선다").
+heavy: 학살·전쟁·참사·중대 범죄의 피해와 고통 자체가 원문의 주제면 true(예: 아이히만 재판, 라듐 노동자의 피해). 전쟁·사고가 배경일 뿐이고 핵심이 원리·생각법·발견이면 false(예: 전쟁 중 폭격기 자료로 설명한 생존자 편향). heavy 는 사용자에게 주의를 알리는 표시일 뿐, 후보를 막지 않는다.
+[후보 고르는 기준]
+후보는 1~3개. core를 가장 잘 보여 주면서 한 장면으로 바로 이해되는 후보부터 놓는다. 그 장면을 읽은 사람이 원문 속 인물과 같은 이유로 행동하거나 같은 선택에 부딪히는지 확인한다.
+원문에 나온 일상 장면을 먼저 검토한다. 관계 문제는 불특정 다수의 반응보다 유독 한 사람에게서 기다리는 반응을, 선택 문제는 독자가 직접 돈이나 시간을 쓸 만한 두 대상을 먼저 떠올린다. 통념을 뒤집는 힘이 더 크면 흔한 오해를 택한다.
+story는 눈에 보이는 장면으로만 쓴다. 익숙한 행동 한 가지와 그 행동이 이상해지는 조건 한 가지를 붙인다. 일상 장면은 눈앞에 보이는 물건이나 사람이 하는 행동부터 쓴다. 상상해야 하는 상황은 “한쪽을 열면 다른 쪽이 사라진다면?”처럼 조건을 문장 안에 담는다. 실제 기사라면 확인된 행동과 결과를 쓴다. 의미 해설은 why에 둔다.
+relation은 원문 속 예시 source, 같은 원리 same, 흔한 오해 belief, 다른 분야의 유사한 구조 analogy 중 고른다. 남의 피해를 가벼운 비유로 소비하지 않는다. 적절한 후보가 없으면 none=true, links=[]로 둔다.
+[사실]
+원문에 없는 요즘 이야기는 너의 지식에서 가져오므로, 널리 확인된 사실만 쓴다. 기억이 흐린 연도·수치·인물·기관 이름은 쓰지 않거나 check 에 적는다.
+특정 회사·인물을 깎아내리거나 확인되지 않은 사건을 단정하지 않는다. 최근 1~2년 사이의 일은 바뀌었을 수 있으니 check 에 적는다.
+story 는 카드에 바로 쓸 수 있게 쉬운 말로, 해요체로 쓴다.`;
+
 export function buildLinkRequest({ source }) {
-  const instructions = [
-    '너는 한국어 인스타그램 지식 카드뉴스 에디터다. 사용자가 준 원문(옛 이야기, 실험, 개념 등)을 요즘 독자가 겪거나 듣는 일과 잇는 "요즘 이야기" 후보를 고른다.',
-    '고른 후보는 카드뉴스의 첫 장(훅)과 마지막 장에 쓰인다. 요즘 이야기로 시작해 원문 이야기로 들어갔다가 다시 요즘으로 돌아오는 구성이다. 이야기의 중심과 결론은 언제나 원문이다.',
-    '',
-    '[먼저 할 일]',
-    '- core: 원문이 결국 말하는 핵심 주장을 한 문장으로 정한다. 주제어나 사실 요약이 아니라, 이 이야기가 독자에게 주는 의미다(예: 세균을 마신 의사 → "헬리코박터가 궤양의 원인이다"가 아니라 "모두가 믿던 상식도 직접 확인하면 뒤집힐 수 있다"). 원문에 반전이 있으면 반전 뒤의 결론이 핵심이다 '
-      + '(예: 38명의 목격자 이야기라면 "방관자 효과"가 아니라 "38명이 지켜만 봤다는 이야기는 부풀려졌고, 사람들은 생각보다 자주 나선다").',
-    '- heavy: 학살·전쟁·참사·중대 범죄의 피해와 고통 자체가 원문의 주제면 true(예: 아이히만 재판, 라듐 노동자의 피해). 전쟁·사고가 배경일 뿐이고 핵심이 원리·생각법·발견이면 false(예: 전쟁 중 폭격기 자료로 설명한 생존자 편향). heavy 는 사용자에게 주의를 알리는 표시일 뿐, 후보를 막지 않는다.',
-    '',
-    '[후보 고르는 기준]',
-    '- 모든 후보는 core 를 받쳐야 한다. 주제어만 같고 core 와 다른 말을 하는 이야기는 고르지 않는다.',
-    '- 좋은 순서:',
-    '  1) same: 원문과 같은 현상·원리가 오늘 실제로 일어나는 일. 예: 숫자를 푸는 줄 알았던 말 한스 → 늑대 대신 눈 덮인 배경을 보고 정답을 맞힌 AI. 가장 좋은 연결이다. '
-      + 'same 후보 가운데서는 독자가 원문 속 인물과 같은 자리에서 같은 행동을 하는 장면을, 그 일을 구경하거나 당하는 자리의 장면보다 앞에 둔다(예: 38명의 목격자 → 방관 영상 뉴스를 보는 시청자보다, 단톡방 부탁에 아무도 먼저 답하지 않는 나).',
-    '  2) belief: core 가 흔한 생각을 뒤집는 이야기라면, 그 흔한 생각을 요즘 사람들이 실제로 말하거나 겪는 장면. 카드는 이 장면으로 열고 원문으로 뒤집는다. '
-      + '예: 튤립 광풍이 과장됐다는 원문 → "코인이 폭락하면 튤립 이야기가 꼭 나온다". core 가 무언가를 뒤집는 이야기면 belief 후보를 꼭 하나 넣는다.',
-    '     belief 의 story 에는 원문이 뒤집는 구체적인 주장을 그대로 담는다(예: "투기 열풍의 경고로 소환된다"가 아니라 "튤립 투기로 온 나라가 전 재산을 잃고 경제까지 무너졌다는 이야기가 따라붙어요"). 원문이 반박하는 부분이 여럿이면 모두 담는다.',
-    '  3) source: 원문 안에 이미 나온 요즘 사례. 후보에 넣되, 원문의 결론이나 반전을 보여 주는 근거(예: 통념을 뒤집은 연구 결과)는 첫 장에 쓰면 반전이 미리 드러나므로 후보로 쓰지 않는다.',
-    '  4) analogy: 다른 분야에서 빌려온 비슷한 구조. 이야기가 두 갈래로 나뉘기 쉬우므로 1~3이 없을 때만, 1개까지.',
-    '- 원문에 없는 오늘의 일(same, belief)을 적어도 하나는 찾아본다. 원문 속 사례만으로 후보를 채우지 않는다.',
-    '- heavy 가 true 여도 후보는 평소처럼 낸다(판단은 사용자가 한다). 같은 무게의 오늘 일(예: 같은 종류의 피해를 다루는 오늘의 제도나 재판)을 앞 순서에 두고, 일상 장면 후보는 그 뒤에 둔다.',
-    '- 원문 안에 이미 나온 요즘 사례는 heavy 와 상관없이 후보에 넣는다.',
-    '- 희생자가 있는 실제 참사·사고·범죄(예: 국내외 대형 참사, 특정 피해자가 있는 사건)는 원문이 바로 그 일을 다루는 게 아니면 후보로 쓰지 않는다. 남의 비극을 다른 이야기의 소재로 쓰지 않는다.',
-    '- 독자가 "어, 이거 요즘 그 일이네" 할 만한 것: 이름이 있는 사건·서비스·연구나 누구나 겪어 본 구체적인 장면. 일반적인 현상 설명("팀은 선수가 바뀌어도 같은 팀이다")은 고르지 않는다.',
-    '- 한국 독자가 바로 알아볼 만한 것을 우선한다(국내 서비스·생활·뉴스, 또는 세계적으로 널리 알려진 일). 해외의 좁은 사례는 설명이 길어지므로 뒤로 둔다.',
-    '- story 첫 문장은 카드 첫 장을 열 수 있는 장면이나 사건으로 쓴다(설명으로 시작하지 않는다). story 에 core 와 다른 결론이나 조언("~하면 된다")을 넣지 않는다.',
-    '- 후보는 2~3개를 목표로 하고, 서로 분야가 달라야 한다. core 에 맞는 후보가 정말 1개뿐이면 1개만 낸다. 억지 후보로 개수를 채우지 않는다.',
-    '',
-    '[사실]',
-    '- 원문에 없는 요즘 이야기는 너의 지식에서 가져오므로, 널리 확인된 사실만 쓴다. 기억이 흐린 연도·수치·인물·기관 이름은 쓰지 않거나 check 에 적는다.',
-    '- 특정 회사·인물을 깎아내리거나 확인되지 않은 사건을 단정하지 않는다. 최근 1~2년 사이의 일은 바뀌었을 수 있으니 check 에 적는다.',
-    '- story 는 카드에 바로 쓸 수 있게 쉬운 말로, 해요체로 쓴다.',
-  ].join('\n');
-  return { instructions, input: `[원문]\n${source.trim()}`, schemaName: 'modern_links', schema: LINK_SCHEMA };
+  return { instructions: LINK_SYSTEM, input: `[원문]\n${source.trim()}`, schemaName: 'modern_links', schema: LINK_SCHEMA };
 }
 
 export function normalizeLinks(data) {
@@ -322,9 +414,16 @@ const MODERN_RULES = [
 ].join('\n');
 
 /**
+ * 원문 → 카드뉴스 요청. 글 구성을 '행사·공지·제품'으로 고르면 공지 지시문, 그 밖에는 이야기 지시문
  * @param modern  null | 'source'(원문 속 요즘 이야기로) | { story, relation, core } 사용자가 고른 요즘 이야기
  */
-export function buildComposeRequest({ source, slideCount, tone, allowSchedule, withPalette = false, modern = null, kind = 'auto' }) {
+export function buildComposeRequest(opts) {
+  if (opts.kind !== 'notice') return buildStoryRequest(opts);
+  return buildNoticeRequest(opts);
+}
+
+/** 행사·공지·제품 글: 예전 지시문 그대로 (일정 장, 신청 안내 규칙이 있음) */
+function buildNoticeRequest({ source, slideCount, tone, allowSchedule, withPalette = false, modern = null, kind = 'auto' }) {
   const toneGuide = (TONES.find((t) => t.id === tone) ?? TONES[0]).guide;
   const count = slideCount === 'auto'
     ? `내용에 맞게 ${modern && modern !== 'source' ? '4' : '3'}~${Math.min(8, MAX_BODY_COUNT)}장${modern && modern !== 'source' ? ' (요즘 이야기 2장 포함)' : ''}. 원문의 장면과 근거가 필요한 만큼 쓰고, 장 수를 맞추려고 억지로 줄이거나 늘리지 않는다`

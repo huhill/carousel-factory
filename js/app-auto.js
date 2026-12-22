@@ -1,18 +1,16 @@
 // 자동 제작 화면: 원문 여러 개 → 세트마다 글은 바로, 그림은 배치(반값)로 맡기고, 완성되면 보관함에 넣습니다.
 
-import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261221092725';
-import { TONES } from './compose.js?v=20261221092725';
-import { formatKrw } from './pricing.js?v=20261221092725';
-import { cancelBatch } from './providers/openai-batch.js?v=20261221092725';
-import { $, draftData, saveDraft, state, store } from './app-state.js?v=20261221092725';
-import { notify } from './app-ui.js?v=20261221092725';
-import { toggleSettings } from './app-settings.js?v=20261221092725';
-import { updateActions } from './app-generate.js?v=20261221092725';
-import { deleteJob, endReview, getJob, listJobs, openReview, openSet, reviewJobId, saveJob } from './app-storage.js?v=20261221092725';
-import { approveJob, checkJob, estimateSet, startJob } from './auto-job.js?v=20261221092725';
-import { signatureText } from './compose-v5.js?v=20261221092725';
-import { openComposeWithPlans } from './app-compose.js?v=20261221092725';
-import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261221092725';
+import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261222093937';
+import { TONES } from './compose.js?v=20261222093937';
+import { formatKrw } from './pricing.js?v=20261222093937';
+import { cancelBatch } from './providers/openai-batch.js?v=20261222093937';
+import { $, draftData, saveDraft, state, store } from './app-state.js?v=20261222093937';
+import { notify } from './app-ui.js?v=20261222093937';
+import { toggleSettings } from './app-settings.js?v=20261222093937';
+import { updateActions } from './app-generate.js?v=20261222093937';
+import { deleteJob, endReview, getJob, listJobs, openReview, openSet, reviewJobId, saveJob } from './app-storage.js?v=20261222093937';
+import { approveJob, checkJob, estimateSet, startJob } from './auto-job.js?v=20261222093937';
+import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261222093937';
 
 const MAX_SOURCES = 10;
 const MIN_LENGTH = 30;
@@ -264,8 +262,7 @@ function statusText(job, active) {
   if (job.status === 'done') return `완성 · 보관함에 있어요${job.missing ? ` · 그림 ${job.missing}장은 실패해서 열어서 다시 만들어야 해요` : ''}`;
   if (job.status === 'failed') return `멈춤 · ${job.error}`;
   if (job.status === 'review') {
-    const warn = signatureText(job.signature);
-    return `원고 승인 대기 · '원고 보기'로 열어 고치고 승인하세요${job.plan ? ` · 기획: ${job.plan.type}` : ''}${warn ? ` · ⚠ ${warn}` : ''}`;
+    return '원고 승인 대기 · \'원고 보기\'로 열어 고치고 승인하세요';
   }
   if (job.status === 'waiting') {
     const now = job.cancelling ? '취소하는 중' : `그림 ${job.progress ?? 0}/${job.requests.length}장 · 창을 닫아도 됩니다 · 늦어도 ${fmt(job.sentAt + 86400000)}`;
@@ -393,12 +390,7 @@ async function initReview() {
     return;
   }
   $('reviewBar').hidden = false;
-  $('reviewText').textContent = `${job.plan ? `기획: ${job.plan.type} · 보낼 상대: ${job.plan.sendLine} · ` : ''}${job.reviewNote ? `${job.reviewNote} ` : ''}글을 고친 뒤 승인하면 지금 화면의 글로 그림을 맡겨요.`;
-  const warn = signatureText(job.signature);
-  $('reviewWarn').hidden = !warn;
-  $('reviewWarn').textContent = warn ? `⚠ ${warn}` : '';
-  $('reviewReplan').hidden = !job.planData;
-  $('reviewReplan').onclick = () => openComposeWithPlans({ source: job.source, opts: job.opts, planData: job.planData, index: job.planIndex });
+  $('reviewText').textContent = '글을 고친 뒤 승인하면 지금 화면의 글로 그림을 맡겨요.';
   $('reviewStop').onclick = () => {
     endReview();
     $('reviewBar').hidden = true;

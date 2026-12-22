@@ -8,9 +8,9 @@
   <title>카드뉴스 공장</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261221092725">
+  <link rel="stylesheet" href="css/style.css?v=20261222093937">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
-  <script type="module" src="js/app.js?v=20261221092725"></script>
+  <script type="module" src="js/app.js?v=20261222093937"></script>
 </head>
 <body>
   <header class="topbar">
@@ -172,10 +172,8 @@
       <div class="review-info">
         <b>자동 제작 원고 검수 중</b>
         <span id="reviewText"></span>
-        <span class="review-warn" id="reviewWarn" hidden></span>
       </div>
       <div class="review-actions">
-        <button type="button" class="ghost" id="reviewReplan">다른 기획안으로 다시 쓰기</button>
         <button type="button" class="ghost" id="reviewStop">검수 그만두기</button>
         <button type="button" class="primary" id="reviewApprove">승인하고 그림 맡기기</button>
       </div>
@@ -324,7 +322,7 @@
       </label>
       <div class="modern-toggle">
         <label class="check"><input type="checkbox" id="composeModern"> 요즘 이야기로 시작</label>
-        <small class="hint">요즘 장면 → 원문 → 요즘 순서로 구성해요. AI 후보를 찾거나 직접 적을 수 있어요 (각 약 5원)</small>
+        <small class="hint">고른 요즘 장면을 이야기에서 가장 힘이 센 자리에 넣어요. AI 후보를 찾거나 직접 적을 수 있어요 (각 약 5원)</small>
       </div>
       <div class="modern-links" id="composeLinks" hidden></div>
       <div class="grid2">
@@ -346,10 +344,8 @@
           <small class="effort-note">생각이 깊다고 더 좋은 글이 보장되지는 않아요. 카피는 오히려 '낮음'에서 더 자연스럽게 나올 때도 있습니다.</small>
         </label>
       </div>
-      <label class="check"><input type="checkbox" id="composeSchedule" checked> 일정·행사 정보가 있으면 일정 공지 장 만들기</label>
-      <label class="check"><input type="checkbox" id="composePlanMode"> 기획 세 안을 먼저 보고 고르기</label>
-      <p class="hint compose-note">썸네일 타이틀, 본문, 인스타 캡션을 한 번에 쓰고, 빠진 설명이 없는지 본문을 한 번 더 검토합니다(CTA는 비워 두고 마지막 장은 로고만). 지금 카드의 글은 새 내용으로 바뀌고, 썸네일 이미지는 그대로 둡니다. 원문과 안 맞는 숫자·인용은 '확인 필요'로 표시합니다. 비용은 생각 깊이에 따라 약 30~80원이에요. 기획 세 안을 먼저 보면 약 45~100원이에요. 행사·공지는 검토와 기획 없이 씁니다.</p>
-      <div class="modern-links plan-list" id="composePlans" hidden></div>
+      <label class="check"><input type="checkbox" id="composeSchedule" checked> 행사·공지 글에 일정 정보가 있으면 일정 공지 장 만들기</label>
+      <p class="hint compose-note">썸네일 타이틀, 본문, 마지막 장 문구, 인스타 캡션을 한 번에 씁니다. 지금 카드의 글은 새 내용으로 바뀌고, 썸네일 이미지는 그대로 둡니다. 원문과 안 맞는 숫자·인용은 '확인 필요'로 표시합니다. 비용은 생각 깊이에 따라 약 10~40원이에요.</p>
       <p class="notice error" id="composeError" hidden></p>
       <button type="button" class="primary wide" id="composeRun">카드 만들기</button>
     </div>
