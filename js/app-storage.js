@@ -4,12 +4,12 @@
 //  - 같은 이미지는 한 번만 저장 (여러 세트가 같은 그림을 써도 한 벌)
 //  - 이 브라우저에만 남음. 브라우저의 사이트 데이터를 지우면 함께 사라짐
 
-import { isPixel, markPixel } from './pixel.js?v=20261222135510';
-import { photoNote, setPhotoNote } from './photo-note.js?v=20261222135510';
-import { loadImage } from './render.js?v=20261222135510';
-import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261222135510';
-import { motionData, restoreMotion } from './motion-state.js?v=20261222135510';
-import { restoreVoice, voiceData } from './app-voice.js?v=20261222135510';
+import { isPixel, markPixel } from './pixel.js?v=20261222141057';
+import { photoNote, setPhotoNote } from './photo-note.js?v=20261222141057';
+import { loadImage } from './render.js?v=20261222141057';
+import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261222141057';
+import { motionData, restoreMotion } from './motion-state.js?v=20261222141057';
+import { restoreVoice, voiceData } from './app-voice.js?v=20261222141057';
 
 const DB_NAME = new URLSearchParams(location.search).has('selftest') ? 'cardnews-selftest' : 'cardnews';
 const WORK_DELAY = 1500;
@@ -381,6 +381,17 @@ const MEDIA_ID = /^m[a-z0-9]{4,40}$/;
 export async function exportSetFile(id, logo = null) {
   const set = await get('sets', id);
   if (!set) throw new Error('세트를 찾을 수 없습니다.');
+  return packSet(set, logo);
+}
+
+/** 지금 작업(보관함에 저장하지 않았어도) → .cardset 파일. 열려 있는 세트가 있으면 그 이름으로 */
+export async function exportWorkFile({ name, thumb, logo = null }) {
+  const work = await captureWork();
+  const cur = currentSetId ? await get('sets', currentSetId) : null;
+  return packSet({ name: cur?.name || name, count: (work.bodies?.length ?? 0) + 2, thumb, work: { ...work, setId: null } }, logo);
+}
+
+async function packSet(set, logo) {
   const zip = new window.JSZip();
   const used = new Set();
   markMedia(set.work, used);
@@ -410,10 +421,34 @@ const blobOf = async (zip, path, type) => {
   return f ? new Blob([await f.async('arraybuffer')], { type }) : null;
 };
 
-/** .cardset 파일 → 새 세트로 추가. { set, logo } (logo: 파일에 든 로고 data URL 또는 null) */
+/** 세트마다 쓰는 용량(바이트). Map(세트 번호 → 크기). 여러 세트가 같이 쓰는 그림은 각각에 더함 */
+export async function setSizes(sets) {
+  const known = new Map();
+  const sizeOf = async (mid) => {
+    if (!known.has(mid)) known.set(mid, (await get('blobs', mid))?.size ?? 0);
+    return known.get(mid);
+  };
+  const out = new Map();
+  for (const set of sets) {
+    const used = new Set();
+    markMedia(set.work, used);
+    let sum = set.work?.cover?.lettering?.blob?.size ?? 0;
+    for (const mid of used) sum += await sizeOf(mid);
+    out.set(set.id, sum);
+  }
+  return out;
+}
+
+/** .cardset 파일(또는 그 파일이 든 카드뉴스 ZIP) → 새 세트로 추가. { set, logo } (logo: 파일에 든 로고 data URL 또는 null) */
 export async function importSetFile(file) {
   let zip;
   try { zip = await window.JSZip.loadAsync(file); } catch { throw new Error('세트 파일이 아니거나 손상됐습니다.'); }
+  // 'ZIP 다운로드'로 받은 파일이면 안에 든 .cardset 을 꺼내 씀
+  if (!zip.file('set.json')) {
+    const inner = zip.file(/\.cardset$/i)[0];
+    if (!inner) throw new Error('안에 세트 파일(.cardset)이 없습니다. 예전에 받은 ZIP은 가져올 수 없어요.');
+    try { zip = await window.JSZip.loadAsync(await inner.async('arraybuffer')); } catch { throw new Error('ZIP 안의 세트 파일이 손상됐습니다.'); }
+  }
   let data;
   try { data = JSON.parse(await zip.file('set.json').async('string')); } catch { throw new Error('세트 파일이 아니거나 손상됐습니다.'); }
   if (data?.format !== SET_FORMAT || !data.set?.work) throw new Error('카드뉴스 공장 세트 파일이 아닙니다.');
@@ -434,8 +469,9 @@ export async function importSetFile(file) {
     work.cover.lettering = blob ? { id: newId(), blob } : null;
   }
   const names = new Set((await all('sets')).map((x) => x.name));
-  let name = String(data.set.name || '가져온 세트').slice(0, 60);
-  if (names.has(name)) name = `${name} (가져옴)`;
+  const base = String(data.set.name || '가져온 세트').slice(0, 60);
+  let name = base;
+  for (let n = 1; names.has(name); n++) name = `${base} (가져옴${n > 1 ? ` ${n}` : ''})`;
   const thumb = typeof data.set.thumb === 'string' && data.set.thumb.startsWith('data:image/') ? data.set.thumb : '';
   const set = {
     id: newId(), name, savedAt: Date.now(),

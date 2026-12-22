@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261222135510';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261222141057';
 
 /** 인스타그램이 받는 해시태그 수 */
 export const MAX_HASHTAGS = 5;

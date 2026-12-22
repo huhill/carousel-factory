@@ -1,12 +1,12 @@
 // 세트 보관함 화면: 지금 작업 저장 · 저장된 세트 열기/복제/이름 바꾸기/삭제 · 새 세트 시작
 
-import { $, state } from './app-state.js?v=20261222135510';
-import { cards } from './app-cards.js?v=20261222135510';
-import { notify } from './app-ui.js?v=20261222135510';
-import { savedLogo, useLogoData } from './app-logo.js?v=20261222135510';
+import { $, state } from './app-state.js?v=20261222141057';
+import { cards } from './app-cards.js?v=20261222141057';
+import { notify } from './app-ui.js?v=20261222141057';
+import { savedLogo, useLogoData } from './app-logo.js?v=20261222141057';
 import {
-  currentSet, deleteSet, duplicateSet, exportSetFile, importSetFile, listSets, openSet, renameSet, saveSet, setOnWorkSaved, startNewSet, storageUsage,
-} from './app-storage.js?v=20261222135510';
+  currentSet, deleteSet, duplicateSet, exportSetFile, exportWorkFile, importSetFile, listSets, openSet, renameSet, saveSet, setOnWorkSaved, setSizes, startNewSet, storageUsage,
+} from './app-storage.js?v=20261222141057';
 
 /** 썸네일: 첫 장(썸네일 카드)을 작게 줄인 그림 */
 function thumbnail() {
@@ -27,6 +27,11 @@ const defaultName = () => {
 };
 
 const fmtDate = (ms) => new Date(ms).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+const fmtSize = (bytes) => { const mb = bytes / 1048576; return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)}MB`; };
+
+/** 지금 작업을 .cardset 파일로 (ZIP 다운로드에 함께 넣음) */
+export const currentSetFile = () => exportWorkFile({ name: defaultName(), thumb: thumbnail(), logo: savedLogo() });
 
 let sets = [];
 
@@ -71,6 +76,12 @@ async function render() {
     return li;
   }));
   $('libraryEmpty').hidden = sets.length > 0;
+  // 용량은 그림을 하나씩 확인하므로 목록을 먼저 보여 준 뒤 채움
+  const items = [...list.children];
+  const shown = sets;
+  setSizes(shown).then((sizes) => shown.forEach((s, i) => {
+    items[i].querySelector('span').textContent += ` · 약 ${fmtSize(sizes.get(s.id))}`;
+  })).catch(() => {});
   const mb = await storageUsage();
   $('libraryUsage').textContent = mb == null ? '' : `이 브라우저에서 쓰는 저장 공간 약 ${mb < 10 ? mb.toFixed(1) : Math.round(mb)}MB`;
 }

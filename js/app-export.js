@@ -1,13 +1,14 @@
 // PNG · ZIP 다운로드
 
-import { saveDraft, slides, state } from './app-state.js?v=20261222135510';
-import { EXPORT_FORMATS, TEXT_MODEL } from './config.js?v=20261222135510';
-import { addSpend } from './pricing.js?v=20261222135510';
-import { requestStructured } from './providers/openai-text.js?v=20261222135510';
-import { plainText } from './render.js?v=20261222135510';
-import { notify } from './app-ui.js?v=20261222135510';
-import { cards, renderNow } from './app-cards.js?v=20261222135510';
-import { captionForCopy } from './app-compose.js?v=20261222135510';
+import { saveDraft, slides, state } from './app-state.js?v=20261222141057';
+import { EXPORT_FORMATS, TEXT_MODEL } from './config.js?v=20261222141057';
+import { addSpend } from './pricing.js?v=20261222141057';
+import { requestStructured } from './providers/openai-text.js?v=20261222141057';
+import { plainText } from './render.js?v=20261222141057';
+import { notify } from './app-ui.js?v=20261222141057';
+import { cards, renderNow } from './app-cards.js?v=20261222141057';
+import { captionForCopy } from './app-compose.js?v=20261222141057';
+import { currentSetFile } from './app-library.js?v=20261222141057';
 
 // ── 다운로드 ───────────────────────────────────
 
@@ -104,6 +105,13 @@ export async function downloadZip() {
   (await Promise.all(blobs)).forEach((b, i) => zip.file(fileName(stem, i), b));
   const captionText = captionForCopy();
   if (captionText) zip.file('caption.txt', captionText);
+  // 나중에 다시 고칠 수 있게 세트 파일도 함께 (보관함 '파일 가져오기'에서 이 ZIP을 그대로 열 수 있음)
+  try {
+    zip.file(`${stem}.cardset`, await currentSetFile());
+  } catch (e) {
+    console.warn('세트 파일 넣기 실패', e);
+    notify('카드 이미지는 받았지만 세트 파일(.cardset)은 넣지 못했습니다. 보관함의 세트를 지우지 마세요.', 'error');
+  }
   const blob = await zip.generateAsync({ type: 'blob' });
   downloadBlob(blob, `${stem}_카드뉴스.zip`);
 }

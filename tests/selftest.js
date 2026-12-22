@@ -632,7 +632,13 @@ const CHECKS = [
     if (!saved) return 'FAIL: 다운로드 없음';
     const zip = await win.JSZip.loadAsync(saved.blob);
     const files = Object.keys(zip.files).sort();
-    return `${saved.name.endsWith('.zip')} files=${files.length} caption=${files.includes('caption.txt')}`;
+    const setName = files.find((f) => f.endsWith('.cardset'));
+    if (!setName) return 'FAIL: 세트 파일 없음';
+    const inner = await win.JSZip.loadAsync(await zip.file(setName).async('arraybuffer'));
+    const json = await inner.file('set.json').async('string');
+    const { set, media } = JSON.parse(json);
+    const whole = Object.keys(media).every((id) => inner.file(`media/${id}`));
+    return `${saved.name.endsWith('.zip')} files=${files.length} caption=${files.includes('caption.txt')} 세트=${set.count}장 그림${whole} 키없음=${!/apiKey|sk-/.test(json)}`;
   }],
   ['작업 보관·세트 보관함 (새로고침 포함, 마지막)', async (win) => {
     let doc = win.document;
@@ -685,10 +691,26 @@ const CHECKS = [
     const idb = await new Promise((r) => { const q = win.indexedDB.open('cardnews-selftest'); q.onsuccess = () => r(q.result); });
     const read = (st, k) => new Promise((r) => { const q = idb.transaction(st).objectStore(st)[k === undefined ? 'getAll' : 'get'](k); q.onsuccess = () => r(q.result); });
     const got = (await read('sets')).find((x) => x.name.endsWith('(가져옴)'));
+    // ZIP 다운로드 → 그 ZIP을 그대로 가져오기
+    let zipped = null;
+    win.HTMLAnchorElement.prototype.click = function () { zipped = { name: this.download, href: this.href }; };
+    doc.getElementById('downloadZip').click();
+    for (let i = 0; i < 200 && !zipped; i++) await sleep(50);
+    win.HTMLAnchorElement.prototype.click = origClick;
+    if (!zipped) return 'FAIL: ZIP 없음';
+    const dt3 = new win.DataTransfer();
+    dt3.items.add(new win.File([await (await win.fetch(zipped.href)).blob()], zipped.name));
+    imp.files = dt3.files;
+    imp.dispatchEvent(new win.Event('change'));
+    for (let i = 0; i < 100 && doc.querySelectorAll('.set-item').length < 3; i++) await sleep(50);
+    await settle(win, 400);
+    const got2 = (await read('sets')).find((x) => x.name.endsWith('(가져옴 2)'));
+    const photo2 = got2 ? Boolean(await read('blobs', got2.work.bodies[0].image)) : false;
+    const sized = [...doc.querySelectorAll('.set-item .set-info span')].every((x) => /약 [\d.]+MB$/.test(x.textContent));
     const photo = got ? Boolean(await read('blobs', got.work.bodies[0].image)) : false;
     idb.close();
     doc.getElementById('libraryDialog').close();
-    return `새로고침후사진=${kept} 저장=${n1} ${cur} 복제=${n2} 삭제후=${n3} 파일=${saved.name.endsWith('.cardset')} 그림${media > 0} 가져옴=${names.length} 사진=${photo}`;
+    return `새로고침후사진=${kept} 저장=${n1} ${cur} 복제=${n2} 삭제후=${n3} 파일=${saved.name.endsWith('.cardset')} 그림${media > 0} 가져옴=${names.length} 사진=${photo} ZIP가져옴=${photo2} 용량표시=${sized}`;
   }],
   ['콜라주 썸네일·다시 섞기', async (win, doc) => {
     const card = doc.querySelector('[data-id="cover"]');
