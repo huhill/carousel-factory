@@ -4,23 +4,23 @@
 // job.status: queued(글 만들기 전) → review(글 완성, 사람 승인 대기) → submitting(승인, 접수 전) → waiting(OpenAI 에서 그리는 중) → done | failed
 // 예전 작업(needsReview 없음)은 승인 없이 바로 접수
 
-import { BATCH_DISCOUNT, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261222101613';
-import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261222101613';
-import { modernBlock, normalizeComposition } from './compose.js?v=20261222101613';
-import { composeOnce } from './compose-check.js?v=20261222101613';
-import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261222101613';
-import { getProvider } from './providers/index.js?v=20261222101613';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261222101613';
-import { COLLAGE_FONTS } from './collage.js?v=20261222101613';
-import { cutLettering, LETTER_QUALITY, LETTER_TEXT_USD, letteringPrompt, normalizeTypo, pickedStyle, planLettering, readLettering, typoColor } from './lettering.js?v=20261222101613';
-import { removeGreen } from './cutout.js?v=20261222101613';
-import { markPixel } from './pixel.js?v=20261222101613';
-import { fontById, loadGlyphs } from './fonts.js?v=20261222101613';
-import { loadImage, plainText, renderSlide } from './render.js?v=20261222101613';
-import { checkComposition } from './app-compose.js?v=20261222101613';
-import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261222101613';
-import { clampSize, effectiveColors, layoutById, normalizeSchedule, pictureLayout, spotColor } from './app-state.js?v=20261222101613';
-import { addFinishedSet, saveJob } from './app-storage.js?v=20261222101613';
+import { BATCH_DISCOUNT, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261222103135';
+import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261222103135';
+import { modernBlock, normalizeComposition } from './compose.js?v=20261222103135';
+import { composeOnce } from './compose-check.js?v=20261222103135';
+import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261222103135';
+import { getProvider } from './providers/index.js?v=20261222103135';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261222103135';
+import { COLLAGE_FONTS } from './collage.js?v=20261222103135';
+import { cutLettering, LETTER_QUALITY, LETTER_TEXT_USD, letteringPrompt, normalizeTypo, pickedStyle, planLettering, readLettering, typoColor } from './lettering.js?v=20261222103135';
+import { removeGreen } from './cutout.js?v=20261222103135';
+import { markPixel } from './pixel.js?v=20261222103135';
+import { fontById, loadGlyphs } from './fonts.js?v=20261222103135';
+import { loadImage, plainText, renderSlide } from './render.js?v=20261222103135';
+import { checkComposition } from './app-compose.js?v=20261222103135';
+import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261222103135';
+import { clampSize, effectiveColors, layoutById, normalizeSchedule, pictureLayout, spotColor } from './app-state.js?v=20261222103135';
+import { addFinishedSet, saveJob } from './app-storage.js?v=20261222103135';
 
 const DONE = ['completed', 'expired', 'cancelled', 'failed'];
 const TEXT_USD = 0.03; // 글 구성(쓰기 + 검토 2회) 어림값

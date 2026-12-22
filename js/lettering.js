@@ -4,9 +4,9 @@
 //  ③ cutLettering : 단색 배경 지우고 글자만 남김 (무료)
 //  ④ readLettering : 글 모델이 그려진 글자를 다시 읽어 제목과 비교 (몇 원)
 
-import { TEXT_MODEL } from './config.js?v=20261222101613';
-import { addSpend } from './pricing.js?v=20261222101613';
-import { requestStructured } from './providers/openai-text.js?v=20261222101613';
+import { TEXT_MODEL } from './config.js?v=20261222103135';
+import { addSpend } from './pricing.js?v=20261222103135';
+import { requestStructured } from './providers/openai-text.js?v=20261222103135';
 
 /** 글자 그림은 늘 중간 품질: 높은 품질과 차이가 작고 값은 1/4 */
 export const LETTER_QUALITY = 'medium';
@@ -32,7 +32,7 @@ export const TYPO_STYLES = [
       + 'every line stretched to the full width. Every consonant and vowel keeps its plain standard structure, no loops or curls. One flat colour only, no outline, no shadow',
   },
   {
-    id: 'angular', label: '형광 각진', color: '#46F84E', shape: 'landscape',
+    id: 'angular', label: '각진', color: '#FFFFFF', shape: 'landscape',
     when: 'provocative, witty, psychological, trend or controversial topics',
     look: 'chunky angular {color} letters that look cut from paper with scissors, slanted cuts, small square holes, thin black outline. The key words have a hard black 3D drop shadow; '
       + 'the other words stay plain',
