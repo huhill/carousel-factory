@@ -4,12 +4,12 @@
 //  - 같은 이미지는 한 번만 저장 (여러 세트가 같은 그림을 써도 한 벌)
 //  - 이 브라우저에만 남음. 브라우저의 사이트 데이터를 지우면 함께 사라짐
 
-import { isPixel, markPixel } from './pixel.js?v=20261222141749';
-import { photoNote, setPhotoNote } from './photo-note.js?v=20261222141749';
-import { loadImage } from './render.js?v=20261222141749';
-import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261222141749';
-import { motionData, restoreMotion } from './motion-state.js?v=20261222141749';
-import { restoreVoice, voiceData } from './app-voice.js?v=20261222141749';
+import { isPixel, markPixel } from './pixel.js?v=20261222142836';
+import { photoNote, setPhotoNote } from './photo-note.js?v=20261222142836';
+import { loadImage } from './render.js?v=20261222142836';
+import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261222142836';
+import { motionData, restoreMotion } from './motion-state.js?v=20261222142836';
+import { restoreVoice, voiceData } from './app-voice.js?v=20261222142836';
 
 const DB_NAME = new URLSearchParams(location.search).has('selftest') ? 'cardnews-selftest' : 'cardnews';
 const WORK_DELAY = 1500;
@@ -129,6 +129,7 @@ async function captureMotion() {
     script: m.script,
     source: m.source,
     basis: m.basis,
+    origin: m.origin,
     images: Object.fromEntries(await Promise.all(Object.entries(m.images).map(async ([k, img]) => [k, await saveImage(img)]))),
     audio: await Promise.all([...m.audio].map(async ([key, a]) => [key, { rate: a.rate, score: a.score, samples: await saveAudio(a) }])),
   };
@@ -143,7 +144,7 @@ async function applyMotion(m) {
     const samples = await loadAudioById(a.samples);
     if (samples) audio.push([key, { ...a, samples }]);
   }
-  restoreMotion({ script: m.script, source: m.source, basis: m.basis, images, audio });
+  restoreMotion({ script: m.script, source: m.source, basis: m.basis, origin: m.origin, images, audio });
 }
 
 /** 지금 작업 → 저장 형태 (이미지·음성은 번호만) */
@@ -373,6 +374,7 @@ async function cleanup() {
 // ── 세트 파일 주고받기 (다른 브라우저로 옮기기) ───────────
 // .cardset = ZIP: set.json(글·설정·번호) + media/번호(이미지·음성) + letter(썸네일 글자 그림) + logo.png(있으면)
 // set.json 의 set.work.draft = 최종본, draft.origin = 원문 + AI 기초본 (원문으로 만든 세트만)
+// set.work.motion.script = 모션그래픽 릴스 대본 최종본, motion.origin = AI 가 처음 쓴 대본
 // API 키·사용 금액 기록은 넣지 않음
 
 const SET_FORMAT = 'cardnews-set';

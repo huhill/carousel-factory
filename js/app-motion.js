@@ -1,22 +1,22 @@
 // 모션그래픽 릴스 화면: 대본 만들기 → 확인·수정 → 그림·음성 만들기 → 미리보기 → MP4
 //  카드뉴스 그림은 그대로 두고, 릴스용 조각 그림(소품 시트 2장 + 빈 배경 2장)을 따로 그림
 
-import { VOICE_MODEL } from './config.js?v=20261222141749';
-import { loadGlyphs } from './fonts.js?v=20261222141749';
-import { extractPalette } from './palette.js?v=20261222141749';
-import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, recordUsage } from './pricing.js?v=20261222141749';
-import { getProvider } from './providers/index.js?v=20261222141749';
-import { sameness, speak } from './providers/openai-voice.js?v=20261222141749';
-import { loadImage, plainText } from './render.js?v=20261222141749';
-import { $, currentFonts, currentModel, hasContent, checkedText, slides, spotColor, state, touched } from './app-state.js?v=20261222141749';
-import { notify } from './app-ui.js?v=20261222141749';
-import { updateActions } from './app-generate.js?v=20261222141749';
-import { trackOf, usdFromUsage, voiceChoice, voiceUsdForChars } from './app-voice.js?v=20261222141749';
-import { motion } from './motion-state.js?v=20261222141749';
-import { SCENE_TYPES, sceneText, writeMotionScript } from './motion-script.js?v=20261222141749';
-import { backdropPrompt, SHEET_CELLS, sheetPrompt, splitSheet } from './motion-assets.js?v=20261222141749';
-import { buildAudio, createStage, stageText } from './motion-stage.js?v=20261222141749';
-import { AUDIO_RATE, encodeVideo, H, W } from './reel-encode.js?v=20261222141749';
+import { VOICE_MODEL } from './config.js?v=20261222142836';
+import { loadGlyphs } from './fonts.js?v=20261222142836';
+import { extractPalette } from './palette.js?v=20261222142836';
+import { addSpend, costFromUsage, estimateCost, formatKrw, formatUsd, recordUsage } from './pricing.js?v=20261222142836';
+import { getProvider } from './providers/index.js?v=20261222142836';
+import { sameness, speak } from './providers/openai-voice.js?v=20261222142836';
+import { loadImage, plainText } from './render.js?v=20261222142836';
+import { $, currentFonts, currentModel, hasContent, checkedText, slides, spotColor, state, touched } from './app-state.js?v=20261222142836';
+import { notify } from './app-ui.js?v=20261222142836';
+import { updateActions } from './app-generate.js?v=20261222142836';
+import { trackOf, usdFromUsage, voiceChoice, voiceUsdForChars } from './app-voice.js?v=20261222142836';
+import { motion } from './motion-state.js?v=20261222142836';
+import { SCENE_TYPES, sceneText, writeMotionScript } from './motion-script.js?v=20261222142836';
+import { backdropPrompt, SHEET_CELLS, sheetPrompt, splitSheet } from './motion-assets.js?v=20261222142836';
+import { buildAudio, createStage, stageText } from './motion-stage.js?v=20261222142836';
+import { AUDIO_RATE, encodeVideo, H, W } from './reel-encode.js?v=20261222142836';
 
 const IMAGES = [['sheet1', '소품 1'], ['sheet2', '소품 2'], ['A', '배경 A'], ['B', '배경 B']];
 const QUALITY = 'medium';
@@ -132,9 +132,12 @@ async function makeScript() {
   render();
   try {
     const basis = basisNow();
-    const { script, usd } = await writeMotionScript({ apiKey: state.apiKey, source: $('motionSource').value, cards });
+    const source = $('motionSource').value;
+    const { script, usd } = await writeMotionScript({ apiKey: state.apiKey, source, cards });
     addSpend(usd);
-    Object.assign(motion, { script, basis, images: {}, audio: new Map() });
+    // 고치기 전 대본을 복사해 둠 → 세트 파일에서 최종본과 비교 (프롬프트 개선용)
+    const origin = { at: Date.now(), app: new URL(import.meta.url).searchParams.get('v') ?? '', source, cards, script: JSON.parse(JSON.stringify(script)) };
+    Object.assign(motion, { script, origin, basis, images: {}, audio: new Map() });
     touched();
     notify(`릴스 대본을 만들었습니다 · 실사용 ${formatUsd(usd)} (${formatKrw(usd)})`);
   } catch (e) {

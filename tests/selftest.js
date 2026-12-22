@@ -464,6 +464,10 @@ const CHECKS = [
       $('reelsRun').click();
       await until(() => saved || !$('reelsError').hidden);
       if (!saved) return `FAIL: ${$('reelsError').textContent || $('motionError').textContent || '시간 초과'}`;
+      // 대본을 고침 (뒤의 ZIP 검사에서 원본과 최종본이 따로 남는지 봄)
+      const ta = doc.querySelector('.motion-scene textarea');
+      ta.value = '사람이 고친 대사';
+      ta.dispatchEvent(new win.Event('change'));
       return `장면=${scenes} ${make} → ${labels} | ${saved.replace(/\d{8}/, 'YYYYMMDD')}`;
     } finally {
       win.HTMLAnchorElement.prototype.click = origClick;
@@ -668,7 +672,10 @@ const CHECKS = [
     // 원문·AI 기초본·최종본이 따로 남아 있는지 (제목을 고친 뒤 받음)
     const { origin } = set.work.draft;
     const kept = origin?.source.startsWith('검사용 원문') && origin.result.slides.length > 0 && origin.result.title !== '기록 검사 제목' && set.work.draft.title === '기록 검사 제목';
-    return `${saved.name.endsWith('.zip')} files=${files.length} caption=${files.includes('caption.txt')} 세트=${set.count}장 그림${whole} 키없음=${!/apiKey|sk-/.test(json)} 원문기초본=${Boolean(kept)} 버전=${/^\d{14}$/.test(origin?.app)}`;
+    const m = set.work.motion;
+    const said = (x) => x?.scenes[0].say.join(' ');
+    const reel = said(m?.script) === '사람이 고친 대사' && Boolean(said(m?.origin?.script)) && said(m.origin.script) !== '사람이 고친 대사';
+    return `${saved.name.endsWith('.zip')} files=${files.length} caption=${files.includes('caption.txt')} 세트=${set.count}장 그림${whole} 키없음=${!/apiKey|sk-/.test(json)} 원문기초본=${Boolean(kept)} 버전=${/^\d{14}$/.test(origin?.app)} 릴스대본=${reel}`;
   }],
   ['작업 보관·세트 보관함 (새로고침 포함, 마지막)', async (win) => {
     let doc = win.document;
@@ -740,7 +747,7 @@ const CHECKS = [
     const photo = got ? Boolean(await read('blobs', got.work.bodies[0].image)) : false;
     idb.close();
     doc.getElementById('libraryDialog').close();
-    return `새로고침후사진=${kept} 저장=${n1} ${cur} 복제=${n2} 삭제후=${n3} 파일=${saved.name.endsWith('.cardset')} 그림${media > 0} 가져옴=${names.length} 사진=${photo} ZIP가져옴=${photo2} 용량표시=${sized} 원문기록=${Boolean(got2?.work.draft.origin?.source)}`;
+    return `새로고침후사진=${kept} 저장=${n1} ${cur} 복제=${n2} 삭제후=${n3} 파일=${saved.name.endsWith('.cardset')} 그림${media > 0} 가져옴=${names.length} 사진=${photo} ZIP가져옴=${photo2} 용량표시=${sized} 원문기록=${Boolean(got2?.work.draft.origin?.source)} 대본기록=${Boolean(got2?.work.motion?.origin?.script)}`;
   }],
   ['콜라주 썸네일·다시 섞기', async (win, doc) => {
     const card = doc.querySelector('[data-id="cover"]');
