@@ -1,6 +1,6 @@
 // 상태 · 저장 · 장 목록 · 색/톤 계산 (다른 모듈이 공통으로 쓰는 값)
 
-import { isPixel } from './pixel.js?v=20261222141057';
+import { isPixel } from './pixel.js?v=20261222141749';
 import {
   BRAND,
   DEFAULT_BODY_COUNT,
@@ -9,11 +9,12 @@ import {
   SIZE_LIMIT,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261222141057';
-import { contrastText } from './render.js?v=20261222141057';
-import { normalizeTypo, pickedStyle } from './lettering.js?v=20261222141057';
-import { readIssues } from './fact-check.js?v=20261222141057';
-import { fontById } from './fonts.js?v=20261222141057';
+} from './config.js?v=20261222141749';
+import { contrastText } from './render.js?v=20261222141749';
+import { normalizeTypo, pickedStyle } from './lettering.js?v=20261222141749';
+import { readOrigin } from './compose.js?v=20261222141749';
+import { readIssues } from './fact-check.js?v=20261222141749';
+import { fontById } from './fonts.js?v=20261222141749';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -73,6 +74,7 @@ export const state = {
   caption: '',
   captionCheck: [], // 원문 대조에서 걸린 항목 (장마다는 slot.check)
   hashtags: '',
+  origin: null,     // 원고 기록: 원문 + AI 기초본 (compose.js makeOrigin)
 };
 
 // ── 저장 / 복원 ─────────────────────────────────
@@ -111,6 +113,7 @@ export function loadDraft() {
       .map(([k, v]) => [k, ALIGNS.includes(savedAlign[k]) ? savedAlign[k] : v]));
     state.caption = draft.caption ?? '';
     state.hashtags = draft.hashtags ?? '';
+    state.origin = readOrigin(draft.origin);
     state.cover.layout = COVER_LAYOUTS.some((l) => l.id === draft.coverLayout) ? draft.coverLayout : COVER_LAYOUTS[0].id;
     state.cover.seed = Number.isInteger(draft.coverSeed) ? draft.coverSeed : 0; // 콜라주 조각 모양
     state.cover.photoColor = draft.coverPhotoColor === true; // 콜라주 사진을 원래 색으로
@@ -162,6 +165,7 @@ export function draftData() {
     coverCheck: state.cover.check,
     ctaCheck: state.ctaSlot.check,
     captionCheck: state.captionCheck,
+    origin: state.origin,
   };
 }
 

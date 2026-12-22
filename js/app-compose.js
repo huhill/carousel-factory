@@ -1,15 +1,15 @@
 // 원문으로 구성 · 인스타 캡션
 
-import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261222141057';
-import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261222141057';
-import { KIND_LABELS, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261222141057';
-import { composeOnce } from './compose-check.js?v=20261222141057';
-import { emptyLinks, fetchLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261222141057';
-import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261222141057';
-import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261222141057';
-import { changed, notify } from './app-ui.js?v=20261222141057';
-import { toggleSettings } from './app-settings.js?v=20261222141057';
-import { updateActions } from './app-generate.js?v=20261222141057';
+import { MAX_BODY_COUNT, TEXT_EFFORTS, TEXT_MODEL } from './config.js?v=20261222141749';
+import { addSpend, formatKrw, formatUsd } from './pricing.js?v=20261222141749';
+import { KIND_LABELS, makeOrigin, modernBlock, normalizeComposition, TONES } from './compose.js?v=20261222141749';
+import { composeOnce } from './compose-check.js?v=20261222141749';
+import { emptyLinks, fetchLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261222141749';
+import { issueText, liveIssues, makeChecker, SHORT_TEXT } from './fact-check.js?v=20261222141749';
+import { $, checkedText, makeBody, saveDraft, slides, state } from './app-state.js?v=20261222141749';
+import { changed, notify } from './app-ui.js?v=20261222141749';
+import { toggleSettings } from './app-settings.js?v=20261222141749';
+import { updateActions } from './app-generate.js?v=20261222141749';
 
 // ── 시작 ───────────────────────────────────────
 
@@ -99,7 +99,7 @@ export async function runCompose() {
   try {
     if (hasCardText() && !confirm('지금 카드의 글을 새 내용으로 바꿉니다. 진행할까요?')) return;
     btn.textContent = '구성 중… (수십 초 걸릴 수 있어요)';
-    finishCompose(await composeOnce({ apiKey: state.apiKey, reasoning, opts, onSpend: spend }), opts, usd);
+    finishCompose(await composeOnce({ apiKey: state.apiKey, reasoning, opts, onSpend: spend }), opts, usd, reasoning);
   } catch (e) {
     showError((e?.message || String(e)) + spendText(usd));
   } finally {
@@ -109,12 +109,13 @@ export async function runCompose() {
 }
 
 /** 받은 글을 카드에 반영하고 알림 */
-function finishCompose(data, opts, usd) {
+function finishCompose(data, opts, usd, effort) {
   const result = normalizeComposition(data);
   // 원문 정보가 부족하면 카드는 그대로 두고 창에서 안내만
   if (result.insufficient || !result.slides.length) {
     throw new Error(`원문 정보가 부족해 카드를 만들지 않았어요. ${result.missing || '기사, 보도자료, 메모처럼 구체적인 내용이 담긴 글을 더 붙여넣어 주세요.'}`);
   }
+  state.origin = makeOrigin(result, opts, { route: 'compose', effort });
   const flagged = applyComposition(result, opts.source + modernBlock(opts.modern));
   const count = opts.slideCount;
   const fewer = count !== 'auto' && result.slides.length < count

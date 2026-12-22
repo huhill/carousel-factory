@@ -3,11 +3,11 @@
 //  - 상태가 바뀌면 입력이 1초 멈추면 한 단계로 기록 → 타이핑·끌기는 묶여서 한 단계
 //  - 이미지는 다시 만들지 않고 메모리에 있는 것을 그대로 다시 씀 (비용 없음). 새로고침하면 기록은 사라짐
 
-import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261222141057';
-import { scheduleRender } from './app-cards.js?v=20261222141057';
-import { renderCaption } from './app-compose.js?v=20261222141057';
-import { updateActions } from './app-generate.js?v=20261222141057';
-import { notify } from './app-ui.js?v=20261222141057';
+import { $, makeSlot, saveDraft, state, touchListeners } from './app-state.js?v=20261222141749';
+import { scheduleRender } from './app-cards.js?v=20261222141749';
+import { renderCaption } from './app-compose.js?v=20261222141749';
+import { updateActions } from './app-generate.js?v=20261222141749';
+import { notify } from './app-ui.js?v=20261222141749';
 
 const LIMIT = 30;
 const WAIT = 1000; // 입력이 이만큼 멈추면 한 단계로 기록
@@ -39,6 +39,7 @@ function snapshot() {
     caption: state.caption,
     captionCheck: state.captionCheck,
     hashtags: state.hashtags,
+    origin: state.origin,
     cover: { typo: { ...state.cover.typo }, lettering: state.cover.lettering, layout: state.cover.layout, seed: state.cover.seed, photoColor: state.cover.photoColor, credit: state.cover.credit, creditMark: state.cover.creditMark, ...slotPart(state.cover) },
     ctaSlot: { layout: state.ctaLayout, ...slotPart(state.ctaSlot) },
     bodies: state.bodies.map((b) => ({
@@ -49,7 +50,10 @@ function snapshot() {
   };
 }
 
-const keyOf = (snap) => JSON.stringify(snap, (k, v) => (k === 'image' || k === 'lettering' ? imageKey(v) : v));
+const keyOf = (snap) => JSON.stringify(snap, (k, v) => {
+  if (k === 'origin') return v?.at ?? 0;
+  return k === 'image' || k === 'lettering' ? imageKey(v) : v;
+});
 
 function applySlot(slot, part) {
   slot.image = part.image;
@@ -70,6 +74,7 @@ function restore(snap) {
   state.caption = snap.caption;
   state.captionCheck = snap.captionCheck;
   state.hashtags = snap.hashtags;
+  state.origin = snap.origin ?? null;
   state.cover.layout = snap.cover.layout;
   state.cover.seed = snap.cover.seed ?? 0;
   state.cover.typo = { ...snap.cover.typo };

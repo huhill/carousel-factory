@@ -1,16 +1,16 @@
 // 자동 제작 화면: 원문 여러 개 → 세트마다 글은 바로, 그림은 배치(반값)로 맡기고, 완성되면 보관함에 넣습니다.
 
-import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261222141057';
-import { TONES } from './compose.js?v=20261222141057';
-import { formatKrw } from './pricing.js?v=20261222141057';
-import { cancelBatch } from './providers/openai-batch.js?v=20261222141057';
-import { $, draftData, saveDraft, state, store } from './app-state.js?v=20261222141057';
-import { notify } from './app-ui.js?v=20261222141057';
-import { toggleSettings } from './app-settings.js?v=20261222141057';
-import { updateActions } from './app-generate.js?v=20261222141057';
-import { deleteJob, endReview, getJob, listJobs, openReview, openSet, reviewJobId, saveJob } from './app-storage.js?v=20261222141057';
-import { approveJob, checkJob, estimateSet, startJob } from './auto-job.js?v=20261222141057';
-import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261222141057';
+import { COVER_LAYOUTS, IMAGE_STYLES, MAX_BODY_COUNT } from './config.js?v=20261222141749';
+import { TONES } from './compose.js?v=20261222141749';
+import { formatKrw } from './pricing.js?v=20261222141749';
+import { cancelBatch } from './providers/openai-batch.js?v=20261222141749';
+import { $, draftData, saveDraft, state, store } from './app-state.js?v=20261222141749';
+import { notify } from './app-ui.js?v=20261222141749';
+import { toggleSettings } from './app-settings.js?v=20261222141749';
+import { updateActions } from './app-generate.js?v=20261222141749';
+import { deleteJob, endReview, getJob, listJobs, openReview, openSet, reviewJobId, saveJob } from './app-storage.js?v=20261222141749';
+import { approveJob, checkJob, estimateSet, startJob } from './auto-job.js?v=20261222141749';
+import { cleanLinks, emptyLinks, hasChoice, pickedModern, renderPicker } from './modern-picker.js?v=20261222141749';
 
 const MAX_SOURCES = 10;
 const MIN_LENGTH = 30;
@@ -132,7 +132,7 @@ function baseDraft(src) {
   const draft = JSON.parse(JSON.stringify(draftData()));
   draft.settings.imageStyle = src.style;
   return {
-    ...draft, coverLayout: src.cover, coverSeed: 0, coverPhotoColor: false, coverCredit: '', coverCreditMark: true, coverSubtitle: '', coverTypo: null, ctaLayout: 'logo',
+    ...draft, origin: null, coverLayout: src.cover, coverSeed: 0, coverPhotoColor: false, coverCredit: '', coverCreditMark: true, coverSubtitle: '', coverTypo: null, ctaLayout: 'logo',
   };
 }
 

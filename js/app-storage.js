@@ -4,12 +4,12 @@
 //  - 같은 이미지는 한 번만 저장 (여러 세트가 같은 그림을 써도 한 벌)
 //  - 이 브라우저에만 남음. 브라우저의 사이트 데이터를 지우면 함께 사라짐
 
-import { isPixel, markPixel } from './pixel.js?v=20261222141057';
-import { photoNote, setPhotoNote } from './photo-note.js?v=20261222141057';
-import { loadImage } from './render.js?v=20261222141057';
-import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261222141057';
-import { motionData, restoreMotion } from './motion-state.js?v=20261222141057';
-import { restoreVoice, voiceData } from './app-voice.js?v=20261222141057';
+import { isPixel, markPixel } from './pixel.js?v=20261222141749';
+import { photoNote, setPhotoNote } from './photo-note.js?v=20261222141749';
+import { loadImage } from './render.js?v=20261222141749';
+import { DRAFT_KEY, draftData, state, store, touchListeners } from './app-state.js?v=20261222141749';
+import { motionData, restoreMotion } from './motion-state.js?v=20261222141749';
+import { restoreVoice, voiceData } from './app-voice.js?v=20261222141749';
 
 const DB_NAME = new URLSearchParams(location.search).has('selftest') ? 'cardnews-selftest' : 'cardnews';
 const WORK_DELAY = 1500;
@@ -372,6 +372,7 @@ async function cleanup() {
 
 // ── 세트 파일 주고받기 (다른 브라우저로 옮기기) ───────────
 // .cardset = ZIP: set.json(글·설정·번호) + media/번호(이미지·음성) + letter(썸네일 글자 그림) + logo.png(있으면)
+// set.json 의 set.work.draft = 최종본, draft.origin = 원문 + AI 기초본 (원문으로 만든 세트만)
 // API 키·사용 금액 기록은 넣지 않음
 
 const SET_FORMAT = 'cardnews-set';

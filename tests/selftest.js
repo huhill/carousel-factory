@@ -183,6 +183,20 @@ async function testPng(win, w, h, color) {
   return new win.File([blob], 'test.png', { type: 'image/png' });
 }
 
+/** 앱 안쪽 모듈을 검사에서 쓰게 연결 (tests/hook.js) */
+async function loadHook(win) {
+  const doc = win.document;
+  if (!win.__hook) {
+    const v = doc.querySelector('script[src*="app.js"]').src.split('app.js')[1];
+    const tag = doc.createElement('script');
+    tag.type = 'module';
+    tag.src = `tests/hook.js${v}`;
+    doc.head.append(tag);
+    for (let i = 0; i < 60 && !win.__hook; i++) await sleep(50);
+  }
+  return win.__hook;
+}
+
 // 카드 글자 편집 시작 (글자 위치를 위에서 아래로 훑어서 찾음)
 async function startEditing(win, card) {
   const cv = card.querySelector('canvas');
@@ -618,8 +632,20 @@ const CHECKS = [
       if (doc.getElementById('reelsDialog').open) doc.getElementById('reelsDialog').close();
     }
   }],
+  ['자동 제작도 원문·기초본 기록 (가짜 응답)', async (win) => {
+    const { autoJob, appState, storage } = await loadHook(win);
+    const base = JSON.parse(JSON.stringify(appState.draftData()));
+    const job = { id: 'selftestorigin', attempt: 1, createdAt: 1, status: 'queued', name: '검사', source: '자동 제작 검사용 원문입니다. '.repeat(5), count: 'auto', tone: 'default', modern: null, needsReview: true, base: { ...base, origin: null, coverLayout: 'classic' } };
+    await autoJob.startJob(job, 'sk-selftest-dummy', () => {});
+    await storage.deleteJob(job.id);
+    const o = job.draft?.origin;
+    return `${job.status}${job.error} 경로=${o?.route} 원문=${o?.source === job.source} 기초본같음=${o?.result.title === job.draft?.title && o?.result.slides.length === job.draft?.bodies.length}`;
+  }],
   ['ZIP 다운로드', async (win, doc) => {
     let saved = null;
+    const { appState } = await loadHook(win);
+    const title = appState.state.title;
+    appState.state.title = '기록 검사 제목'; // 사람이 고친 최종본 흉내
     const origClick = win.HTMLAnchorElement.prototype.click;
     const origCreate = win.URL.createObjectURL;
     const blobs = new Map();
@@ -629,6 +655,7 @@ const CHECKS = [
     for (let i = 0; i < 100 && !saved; i++) await sleep(50);
     win.HTMLAnchorElement.prototype.click = origClick;
     win.URL.createObjectURL = origCreate;
+    appState.state.title = title;
     if (!saved) return 'FAIL: 다운로드 없음';
     const zip = await win.JSZip.loadAsync(saved.blob);
     const files = Object.keys(zip.files).sort();
@@ -638,7 +665,10 @@ const CHECKS = [
     const json = await inner.file('set.json').async('string');
     const { set, media } = JSON.parse(json);
     const whole = Object.keys(media).every((id) => inner.file(`media/${id}`));
-    return `${saved.name.endsWith('.zip')} files=${files.length} caption=${files.includes('caption.txt')} 세트=${set.count}장 그림${whole} 키없음=${!/apiKey|sk-/.test(json)}`;
+    // 원문·AI 기초본·최종본이 따로 남아 있는지 (제목을 고친 뒤 받음)
+    const { origin } = set.work.draft;
+    const kept = origin?.source.startsWith('검사용 원문') && origin.result.slides.length > 0 && origin.result.title !== '기록 검사 제목' && set.work.draft.title === '기록 검사 제목';
+    return `${saved.name.endsWith('.zip')} files=${files.length} caption=${files.includes('caption.txt')} 세트=${set.count}장 그림${whole} 키없음=${!/apiKey|sk-/.test(json)} 원문기초본=${Boolean(kept)} 버전=${/^\d{14}$/.test(origin?.app)}`;
   }],
   ['작업 보관·세트 보관함 (새로고침 포함, 마지막)', async (win) => {
     let doc = win.document;
@@ -710,7 +740,7 @@ const CHECKS = [
     const photo = got ? Boolean(await read('blobs', got.work.bodies[0].image)) : false;
     idb.close();
     doc.getElementById('libraryDialog').close();
-    return `새로고침후사진=${kept} 저장=${n1} ${cur} 복제=${n2} 삭제후=${n3} 파일=${saved.name.endsWith('.cardset')} 그림${media > 0} 가져옴=${names.length} 사진=${photo} ZIP가져옴=${photo2} 용량표시=${sized}`;
+    return `새로고침후사진=${kept} 저장=${n1} ${cur} 복제=${n2} 삭제후=${n3} 파일=${saved.name.endsWith('.cardset')} 그림${media > 0} 가져옴=${names.length} 사진=${photo} ZIP가져옴=${photo2} 용량표시=${sized} 원문기록=${Boolean(got2?.work.draft.origin?.source)}`;
   }],
   ['콜라주 썸네일·다시 섞기', async (win, doc) => {
     const card = doc.querySelector('[data-id="cover"]');
@@ -753,14 +783,7 @@ const CHECKS = [
     const x = g.getContext('2d');
     x.fillStyle = '#00ff00'; x.fillRect(0, 0, 300, 150);
     x.fillStyle = '#ffffff'; x.fillRect(30, 40, 240, 70);
-    if (!win.__hook) {
-      const v = doc.querySelector('script[src*="app.js"]').src.split('app.js')[1];
-      const tag = doc.createElement('script');
-      tag.type = 'module';
-      tag.src = `tests/hook.js${v}`;
-      doc.head.append(tag);
-      for (let i = 0; i < 60 && !win.__hook; i++) await sleep(50);
-    }
+    await loadHook(win);
     const L = win.__hook.lettering;
     const cut = L.cutLettering(g);
     const img = new win.Image();

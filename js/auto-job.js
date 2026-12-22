@@ -4,23 +4,23 @@
 // job.status: queued(글 만들기 전) → review(글 완성, 사람 승인 대기) → submitting(승인, 접수 전) → waiting(OpenAI 에서 그리는 중) → done | failed
 // 예전 작업(needsReview 없음)은 승인 없이 바로 접수
 
-import { BATCH_DISCOUNT, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261222141057';
-import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261222141057';
-import { modernBlock, normalizeComposition } from './compose.js?v=20261222141057';
-import { composeOnce } from './compose-check.js?v=20261222141057';
-import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261222141057';
-import { getProvider } from './providers/index.js?v=20261222141057';
-import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261222141057';
-import { COLLAGE_FONTS } from './collage.js?v=20261222141057';
-import { cutLettering, LETTER_QUALITY, LETTER_TEXT_USD, letteringPrompt, normalizeTypo, pickedStyle, planLettering, readLettering, typoColor } from './lettering.js?v=20261222141057';
-import { removeGreen } from './cutout.js?v=20261222141057';
-import { markPixel } from './pixel.js?v=20261222141057';
-import { fontById, loadGlyphs } from './fonts.js?v=20261222141057';
-import { loadImage, plainText, renderSlide } from './render.js?v=20261222141057';
-import { checkComposition } from './app-compose.js?v=20261222141057';
-import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261222141057';
-import { clampSize, effectiveColors, layoutById, normalizeSchedule, pictureLayout, spotColor } from './app-state.js?v=20261222141057';
-import { addFinishedSet, saveJob } from './app-storage.js?v=20261222141057';
+import { BATCH_DISCOUNT, CUTOUT_STYLE, IMAGE_DEFAULTS, IMAGE_STYLES, SIZE_PRESETS, TEXT_MODEL } from './config.js?v=20261222141749';
+import { addSpend, costFromUsage, estimateCost, recordUsage } from './pricing.js?v=20261222141749';
+import { makeOrigin, modernBlock, normalizeComposition } from './compose.js?v=20261222141749';
+import { composeOnce } from './compose-check.js?v=20261222141749';
+import { batchResults, createImageBatch, findBatch, getBatch } from './providers/openai-batch.js?v=20261222141749';
+import { getProvider } from './providers/index.js?v=20261222141749';
+import { buildImagePrompt, imageShapeFor, PIXEL_SHOTS, SHOTS } from './prompt.js?v=20261222141749';
+import { COLLAGE_FONTS } from './collage.js?v=20261222141749';
+import { cutLettering, LETTER_QUALITY, LETTER_TEXT_USD, letteringPrompt, normalizeTypo, pickedStyle, planLettering, readLettering, typoColor } from './lettering.js?v=20261222141749';
+import { removeGreen } from './cutout.js?v=20261222141749';
+import { markPixel } from './pixel.js?v=20261222141749';
+import { fontById, loadGlyphs } from './fonts.js?v=20261222141749';
+import { loadImage, plainText, renderSlide } from './render.js?v=20261222141749';
+import { checkComposition } from './app-compose.js?v=20261222141749';
+import { isCutCover, isPlainCover, qualityFor } from './app-generate.js?v=20261222141749';
+import { clampSize, effectiveColors, layoutById, normalizeSchedule, pictureLayout, spotColor } from './app-state.js?v=20261222141749';
+import { addFinishedSet, saveJob } from './app-storage.js?v=20261222141749';
 
 const DONE = ['completed', 'expired', 'cancelled', 'failed'];
 const TEXT_USD = 0.03; // 글 구성(쓰기 + 검토 2회) 어림값
@@ -136,14 +136,16 @@ async function writeText(job, apiKey) {
     modern: job.modern === true ? 'source' : (job.modern || null), // 예전 작업은 true = 원문 속 요즘 사례
   };
   // 한 번 호출로 원고 받기
+  const effort = job.base.settings.composeEffort || TEXT_MODEL.reasoning;
   const data = await composeOnce({
-    apiKey, reasoning: job.base.settings.composeEffort || TEXT_MODEL.reasoning, opts, onSpend: addSpend,
+    apiKey, reasoning: effort, opts, onSpend: addSpend,
   });
   const result = normalizeComposition(data);
   if (result.insufficient || !result.slides.length) {
     throw new Error(`원문 정보가 부족해요. ${result.missing || '구체적인 내용이 담긴 글로 바꿔주세요.'}`);
   }
   job.draft = makeDraft(result, job.source + modernBlock(job.modern), job.base); // 고른 요즘 이야기는 확인한 자료로 대조
+  job.draft.origin = makeOrigin(result, opts, { route: 'auto', effort });
   job.palette = result.palette;
   await planCover(job.draft, apiKey);
   job.requests = makeRequests(job.draft, result.palette);

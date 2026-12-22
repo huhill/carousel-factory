@@ -1,6 +1,6 @@
 // 원문 → 카드뉴스 구성 요청 만들기 (지시문 + 응답 형식)
 
-import { MAX_BODY_COUNT, SLIDE_LAYOUTS } from './config.js?v=20261222141057';
+import { MAX_BODY_COUNT, SLIDE_LAYOUTS, TEXT_MODEL } from './config.js?v=20261222141749';
 
 /** 인스타그램이 받는 해시태그 수 */
 export const MAX_HASHTAGS = 5;
@@ -562,6 +562,28 @@ function fitLayout(layout, text) {
 }
 
 /** 응답을 앱에서 쓰는 형태로 정리 (빈 장 제거, 장 수 제한, 형식 보정) */
+/**
+ * 원고 기록: 원문 + 요청 설정 + AI 기초본(고치기 전). 세트의 글에 함께 저장하고 세트 파일에도 들어감
+ * → 사람이 고친 최종본(draft 의 글)과 비교해 프롬프트를 다듬는 자료. 한번 만들면 고치지 않음
+ * @param {object} result normalizeComposition 결과
+ * @param {'compose'|'auto'} route 원문으로 구성 / 자동 제작
+ */
+export function makeOrigin(result, { source, ...settings }, { route, effort }) {
+  return JSON.parse(JSON.stringify({
+    at: Date.now(),
+    route,
+    app: new URL(import.meta.url).searchParams.get('v') ?? '', // 앱 버전 = 그때의 프롬프트
+    model: TEXT_MODEL.id,
+    effort,
+    settings,
+    source,
+    result,
+  }));
+}
+
+/** 저장된 원고 기록 읽기 (모양이 다르면 null) */
+export const readOrigin = (o) => (o && typeof o === 'object' && typeof o.source === 'string' && Array.isArray(o.result?.slides) ? o : null);
+
 export function normalizeComposition(data) {
   const layouts = new Set(SLIDE_LAYOUTS.map((l) => l.id));
   const slides = (data.slides ?? [])
