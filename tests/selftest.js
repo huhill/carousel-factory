@@ -392,6 +392,19 @@ const CHECKS = [
     const darkDots = (d) => { let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 200) n++; return n; };
     return `차이있음=${diff(screen, out) > 50} 화면문구=${darkDots(screen) > 0} 내보내기문구점=${darkDots(out)}`;
   }],
+  ['본문이 길어도 글자 크기 유지', async (win) => {
+    const v = new URL(win.document.querySelector('script[type="module"]').src).search;
+    const { renderSlide } = await import(`../js/render.js${v}`);
+    const { fontById } = await import(`../js/fonts.js${v}`);
+    const fonts = { title: fontById('pretendard'), body: fontById('pretendard') };
+    const size = (layout, bodyImages, n) => {
+      const text = Array.from({ length: n }, (_, i) => `${i + 1}번째 줄`).join('\n');
+      const r = renderSlide(document.createElement('canvas'), { kind: 'body', layout, text, credit: '시험', image: null, index: 2, total: 4, textPos: 'bottom' }, { width: 1080, height: 1350, fonts, logo: null, bodyImages });
+      const b = r.textBoxes.find((t) => t.field === 'text');
+      return `${Math.round(b.size)}${r.overflow ? '!' : ''}${b.y + b.h > 1350 ? ' 잘림' : ''}`;
+    };
+    return `기본형 ${[3, 5, 6, 9].map((n) => size('basic', true, n))} 그림없음 ${size('basic', false, 8)} 텍스트강조 ${size('emphasis', true, 14)} 이미지강조 ${size('image', true, 9)}`;
+  }],
   ['릴스 영상 만들기 (MP4)', async (win, doc) => {
     let saved = null;
     const origClick = win.HTMLAnchorElement.prototype.click;

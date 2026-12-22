@@ -1,13 +1,13 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261222112929';
-import { fontStack } from './fonts.js?v=20261222112929';
-import { isPixel } from './pixel.js?v=20261222112929';
-import { normalizeTypo, pickedStyle, typoShade } from './lettering.js?v=20261222112929';
-import { paintedLettering } from './letter-paint.js?v=20261222112929';
-import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261222112929';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261222112929';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261222135510';
+import { fontStack } from './fonts.js?v=20261222135510';
+import { isPixel } from './pixel.js?v=20261222135510';
+import { normalizeTypo, pickedStyle, typoShade } from './lettering.js?v=20261222135510';
+import { paintedLettering } from './letter-paint.js?v=20261222135510';
+import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261222135510';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261222135510';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -917,18 +917,14 @@ function drawBody(ctx, W, H, s, fonts, { text, credit, image, focus, index, tota
     tracking: -0.02,
     lineHeight: 1.55,
   };
-  let fit = fitText(ctx, empty ? PLACEHOLDERS.body : text, {
+  const fit = fitBody(ctx, empty ? PLACEHOLDERS.body : text, {
     ...base,
-    maxLines: 3,
     size: (useImage ? 50 : 62) * s,
-    minSize: (useImage ? 40 : 48) * s,
+    minSize: (useImage ? 46 : 56) * s,
+    // 그림이 없으면 출처가 맨 아래에 있으므로 그 위까지만
+    hardHeight: H - (!useImage && creditLabel(credit) ? CREDIT_STYLE.aboveSlideBottom + 40 : 16) * s - textTop,
+    lastSize: 24 * s,
   });
-  let overflow = false;
-  if (fit.overflow) {
-    // 가독성 하한까지 줄여도 3줄에 안 들어가면 4줄까지 허용하고 경고 표시
-    overflow = true;
-    fit = fitText(ctx, text, { ...base, maxLines: 4, size: fit.size, minSize: 30 * s });
-  }
 
   const lineH = fit.size * 1.55;
   const blockH = fit.lines.length * lineH;
@@ -948,7 +944,7 @@ function drawBody(ctx, W, H, s, fonts, { text, credit, image, focus, index, tota
   drawCredit(ctx, W, s, credit, {
     bottom: useImage ? areaTop - CREDIT_STYLE.aboveImageBottom * s : H - CREDIT_STYLE.aboveSlideBottom * s, m,
   });
-  return { overflow: overflow || fit.overflow };
+  return { overflow: fit.overflow };
 }
 
 /** 텍스트 강조형: 흐리게 처리한 배경 이미지 + 검은색 80% 덮개 + 흰 글씨 (권장 200자) */
@@ -1012,12 +1008,13 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, credit, image, focus, index, 
     tracking: -0.02,
     lineHeight: 1.6,
   };
-  let fit = fitText(ctx, empty ? PLACEHOLDERS.body : text, { ...base, maxLines: 8, size: 52 * s, minSize: 38 * s });
-  let overflow = false;
-  if (fit.overflow) {
-    overflow = true;
-    fit = fitText(ctx, text, { ...base, maxLines: 12, size: fit.size, minSize: 30 * s });
-  }
+  const fit = fitBody(ctx, empty ? PLACEHOLDERS.body : text, {
+    ...base,
+    size: 52 * s,
+    minSize: 48 * s,
+    hardHeight: H - (creditLabel(credit) ? CREDIT_STYLE.aboveSlideBottom + 40 : 16) * s - textTop,
+    lastSize: 24 * s,
+  });
 
   const lineH = fit.size * 1.6;
   const blockH = fit.lines.length * lineH;
@@ -1033,7 +1030,7 @@ function drawEmphasis(ctx, W, H, s, fonts, { text, credit, image, focus, index, 
   if (showText) drawLines(ctx, fit, alignX(align.body, m, W - m * 2), y, lineH, align.body);
   ctx.globalAlpha = 1;
   drawCredit(ctx, W, s, credit, { bottom: H - CREDIT_STYLE.aboveSlideBottom * s, m });
-  return { overflow: overflow || fit.overflow };
+  return { overflow: fit.overflow };
 }
 
 /**
@@ -1072,14 +1069,15 @@ function drawImageEmphasis(ctx, W, H, s, fonts, {
   const empty = !text.trim();
   const zoneTop = pageY + pageSize / 2 + 48 * s;
   const zoneBottom = H - CREDIT_STYLE.aboveSlideBottom * s - 70 * s; // 출처 위
-  let fit = fitText(ctx, empty ? PLACEHOLDERS.body : text, {
+  const fit = fitBody(ctx, empty ? PLACEHOLDERS.body : text, {
     font, weight: font.weights.body, maxWidth: W - m * 2, maxHeight: (zoneBottom - zoneTop) * 0.6,
-    maxLines: 5, size: 54 * s, minSize: 38 * s, tracking: -0.02, lineHeight: 1.55,
+    size: 54 * s, minSize: 50 * s, tracking: -0.02, lineHeight: 1.55,
+    hardHeight: zoneBottom - zoneTop, lastSize: 24 * s,
   });
   const lineH = fit.size * 1.55;
   const blockH = fit.lines.length * lineH;
   const y = textPos === 'top' ? zoneTop
-    : textPos === 'middle' ? (H - blockH) / 2
+    : textPos === 'middle' ? Math.max(zoneTop, Math.min((H - blockH) / 2, zoneBottom - blockH))
       : zoneBottom - blockH;
 
   const textColor = band ? (contrastRatio(C.text, C.bg) >= 4.5 ? C.text : contrastText(C.bg)) : '#FFFFFF';
@@ -1590,6 +1588,20 @@ function fitText(ctx, text, { font, weight, maxWidth, maxHeight = Infinity, maxL
     }
     current = Math.max(minSize, current - step);
   }
+}
+
+/**
+ * 본문 맞춤: 줄 수는 제한하지 않고 글자 크기를 되도록 지킴.
+ *  1) 여백 안(maxHeight)에 들어가게 minSize 까지만 조금 줄임
+ *  2) 그래도 길면 minSize 그대로 여백을 넘김
+ *  3) 카드 밖으로 잘릴 만큼(hardHeight) 길 때만 lastSize 까지 더 줄임
+ * overflow: 여백을 넘었거나 더 줄였으면 true
+ */
+function fitBody(ctx, text, { hardHeight, lastSize, ...opts }) {
+  const o = { ...opts, maxLines: Infinity };
+  const fit = fitText(ctx, text, o);
+  if (!fit.overflow || fit.lines.length * fit.size * o.lineHeight <= hardHeight) return fit;
+  return { ...fitText(ctx, text, { ...o, maxHeight: hardHeight, size: fit.size, minSize: lastSize }), overflow: true };
 }
 
 /**
