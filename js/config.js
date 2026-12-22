@@ -109,10 +109,11 @@ export const FONTS = [
 export const SIZE_PRESETS = [
   { id: 'ig-portrait', label: '인스타 4:5 · 1080×1350', w: 1080, h: 1350 },
   { id: 'ig-square', label: '인스타 1:1 · 1080×1080', w: 1080, h: 1080 },
-  { id: 'book-700', label: '서점 · 700×700', w: 700, h: 700 },
-  { id: 'book-710', label: '서점 · 710×710', w: 710, h: 710 },
   { id: 'custom', label: '직접 입력' },
 ];
+
+// 목록에서 뺀 크기 (정사각형 한 변). 이 크기로 만든 예전 작업은 '직접 입력'으로 열어 크기를 지킴
+export const RETIRED_SIZES = { 'book-700': 700, 'book-710': 710 };
 
 export const SIZE_LIMIT = { min: 300, max: 4000 };
 

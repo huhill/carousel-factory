@@ -37,9 +37,9 @@ body { margin: 0; background: var(--bg); }
 .panel h2 small { font-weight: 500; color: var(--muted); margin-left: 6px; }
 details.panel summary { cursor: pointer; font-size: 14px; font-weight: 700; }
 details[open].panel summary { margin-bottom: 12px; }
-.key-state { font-weight: 500; font-size: 12px; margin-left: 6px; color: var(--muted); }
-.key-state.ok { color: var(--sub); }
-button.active .key-state { color: rgba(255,255,255,0.85); }
+/* 설정: 톱니바퀴. 키가 없으면 빨간 점 */
+button.gear { position: relative; display: inline-flex; align-items: center; padding-left: 11px; padding-right: 11px; }
+.key-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 
 input, select, textarea, button { font: inherit; color: inherit; }
 input, select, textarea {

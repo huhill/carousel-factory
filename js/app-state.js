@@ -1,20 +1,21 @@
 // 상태 · 저장 · 장 목록 · 색/톤 계산 (다른 모듈이 공통으로 쓰는 값)
 
-import { isPixel } from './pixel.js?v=20261222142836';
+import { isPixel } from './pixel.js?v=20261222164338';
 import {
   BRAND,
   DEFAULT_BODY_COUNT,
   IMAGE_DEFAULTS,
   SCHEDULE_DEFAULTS,
   SIZE_LIMIT,
+  RETIRED_SIZES,
   SIZE_PRESETS,
   SLIDE_LAYOUTS, COVER_LAYOUTS,
-} from './config.js?v=20261222142836';
-import { contrastText } from './render.js?v=20261222142836';
-import { normalizeTypo, pickedStyle } from './lettering.js?v=20261222142836';
-import { readOrigin } from './compose.js?v=20261222142836';
-import { readIssues } from './fact-check.js?v=20261222142836';
-import { fontById } from './fonts.js?v=20261222142836';
+} from './config.js?v=20261222164338';
+import { contrastText } from './render.js?v=20261222164338';
+import { normalizeTypo, pickedStyle } from './lettering.js?v=20261222164338';
+import { readOrigin } from './compose.js?v=20261222164338';
+import { readIssues } from './fact-check.js?v=20261222164338';
+import { fontById } from './fonts.js?v=20261222164338';
 
 export const $ = (id) => document.getElementById(id);
 export const DRAFT_KEY = 'cardnews.draft.v1';
@@ -100,6 +101,8 @@ export function loadDraft() {
     state.sizePreset = draft.sizePreset ?? state.sizePreset;
     state.customW = draft.customW ?? state.customW;
     state.customH = draft.customH ?? state.customH;
+    const retired = RETIRED_SIZES[state.sizePreset];
+    if (retired) Object.assign(state, { sizePreset: 'custom', customW: retired, customH: retired });
     Object.assign(state.settings, draft.settings ?? {});
     // 예전 '그림체까지 맞추기' 체크를 끈 설정은 참고 강도 '약'으로
     if (draft.settings && draft.settings.refStrength == null) state.settings.refStrength = draft.settings.coverReference === false ? 'weak' : 'medium';

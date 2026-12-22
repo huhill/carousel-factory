@@ -218,6 +218,7 @@ const CHECKS = [
     const labels = [...doc.querySelectorAll('.slide-card .layout-select')].filter((s) => !s.hidden).map((s) => s.value);
     return `${ids.join(',')} | ${labels.join(',')}`;
   }],
+  ['크기 목록', async (win, doc) => [...doc.getElementById('sizePreset').options].map((o) => o.value).join(',')],
   ['글자 수 (꾸밈 기호 제외)', async (win, doc) => doc.querySelector('[data-id="body-1"] .counter').textContent],
   ['출처 칸 표시 범위', async (win, doc) => [...doc.querySelectorAll('.slide-card')]
     .map((c) => `${c.dataset.id}:${c.querySelector('.credit-row').hidden ? '-' : 'o'}`).join(',')],
@@ -239,7 +240,12 @@ const CHECKS = [
     const k = doc.getElementById('apiKey');
     k.value = 'sk-selftest-dummy';
     k.dispatchEvent(new win.Event('input'));
-    return doc.getElementById('keyState').textContent.trim();
+    const dot = !doc.getElementById('keyState').hidden;
+    doc.getElementById('clearKey').click();
+    const without = !doc.getElementById('keyState').hidden;
+    k.value = 'sk-selftest-dummy';
+    k.dispatchEvent(new win.Event('input'));
+    return `키있음 점=${dot} 키없음 점=${without}`;
   }],
   ['형광펜·굵게 버튼', async (win, doc) => {
     const card = doc.querySelector('[data-id="body-4"]');
