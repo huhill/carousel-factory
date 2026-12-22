@@ -1,13 +1,13 @@
 // PNG · ZIP 다운로드
 
-import { saveDraft, slides, state } from './app-state.js?v=20261222103135';
-import { EXPORT_FORMATS, TEXT_MODEL } from './config.js?v=20261222103135';
-import { addSpend } from './pricing.js?v=20261222103135';
-import { requestStructured } from './providers/openai-text.js?v=20261222103135';
-import { plainText } from './render.js?v=20261222103135';
-import { notify } from './app-ui.js?v=20261222103135';
-import { cards, renderNow } from './app-cards.js?v=20261222103135';
-import { captionForCopy } from './app-compose.js?v=20261222103135';
+import { saveDraft, slides, state } from './app-state.js?v=20261222104633';
+import { EXPORT_FORMATS, TEXT_MODEL } from './config.js?v=20261222104633';
+import { addSpend } from './pricing.js?v=20261222104633';
+import { requestStructured } from './providers/openai-text.js?v=20261222104633';
+import { plainText } from './render.js?v=20261222104633';
+import { notify } from './app-ui.js?v=20261222104633';
+import { cards, renderNow } from './app-cards.js?v=20261222104633';
+import { captionForCopy } from './app-compose.js?v=20261222104633';
 
 // ── 다운로드 ───────────────────────────────────
 
@@ -93,14 +93,15 @@ export function downloadBlob(blob, name) {
 
 export async function downloadZip() {
   if (!window.JSZip) return notify('ZIP 라이브러리를 불러오지 못했습니다. 네트워크를 확인하세요.', 'error');
-  renderNow();
   const stem = await fileStem();
   const zip = new window.JSZip();
   const list = slides();
-  for (let i = 0; i < list.length; i++) {
-    const card = cards.get(list[i].slot.id);
-    zip.file(fileName(stem, i), await canvasBlob(card.canvas));
-  }
+  // 그림이 없는 장도 '이미지 생성 전' 문구 없이 내보냄 (다 받은 뒤 화면은 원래대로)
+  // toBlob 은 부르는 순간의 그림을 복사하므로, 다 불러 둔 뒤 바로 화면을 되돌려도 됨
+  renderNow(true);
+  const blobs = list.map((sl) => canvasBlob(cards.get(sl.slot.id).canvas));
+  renderNow();
+  (await Promise.all(blobs)).forEach((b, i) => zip.file(fileName(stem, i), b));
   const captionText = captionForCopy();
   if (captionText) zip.file('caption.txt', captionText);
   const blob = await zip.generateAsync({ type: 'blob' });

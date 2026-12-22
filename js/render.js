@@ -1,13 +1,13 @@
 // 캔버스 렌더러: 슬라이드 하나를 지정 해상도로 그립니다.
 // 모든 수치는 1080px 기준으로 잡고 짧은 변 길이에 비례해 축소/확대합니다.
 
-import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261222103135';
-import { fontStack } from './fonts.js?v=20261222103135';
-import { isPixel } from './pixel.js?v=20261222103135';
-import { normalizeTypo, pickedStyle, typoShade } from './lettering.js?v=20261222103135';
-import { paintedLettering } from './letter-paint.js?v=20261222103135';
-import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261222103135';
-import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261222103135';
+import { BRAND, CREDIT_FONT, CREDIT_STYLE, EMPHASIS_STYLE } from './config.js?v=20261222104633';
+import { fontStack } from './fonts.js?v=20261222104633';
+import { isPixel } from './pixel.js?v=20261222104633';
+import { normalizeTypo, pickedStyle, typoShade } from './lettering.js?v=20261222104633';
+import { paintedLettering } from './letter-paint.js?v=20261222104633';
+import { cutoutOf, cutoutSticker, hasAlpha } from './cutout.js?v=20261222104633';
+import { drawPiece, layoutCollage, paperShadow, tornPath } from './collage.js?v=20261222104633';
 
 /** 이번 렌더의 색: config 의 브랜드 색 + 설정에서 바꾼 색 */
 let C = { ...BRAND.colors };
@@ -44,6 +44,7 @@ export function renderSlide(canvas, slide, opts) {
   markCount = 0;
   markTexts = [];
   creditMark = slide.creditMark !== false;
+  exporting = opts.exporting === true;
   beforeText = typeof opts.beforeText === 'function' ? opts.beforeText : null;
   lineFx = typeof opts.lineFx === 'function' ? opts.lineFx : null;
   countFx = typeof opts.countFx === 'function' ? opts.countFx : null;
@@ -747,7 +748,7 @@ function drawCoverCollage(ctx, W, H, s, fonts, { title, subtitle, credit, image,
 
   if (cut || !image) {
     drawCollageShape(ctx, W, s, { seed, flip, top: topEnd - 90 * s, bottom: H - tall });
-    if (!image) {
+    if (!image && !exporting) {
       setFont(ctx, fonts.body, fonts.body.weights.body, 28 * s, 0);
       ctx.textAlign = 'center';
       ctx.fillStyle = contrastText(C.accent);
@@ -1412,6 +1413,8 @@ export function creditLabel(raw, mark = creditMark) {
 }
 /** 이번에 그리는 장의 출처에 ⓒ를 붙일지 (출처 칸에서 백스페이스로 끌 수 있음) */
 let creditMark = true;
+/** 내보내기(ZIP·릴스)용으로 그릴 때: 화면 안내 문구('이미지 생성 전')를 빼고 빈 배경만 */
+let exporting = false;
 
 /**
  * 출처를 정해진 높이(글자 아래 끝 = bottom)에 그림. 폰트는 Noto Sans KR Bold 고정.
@@ -1842,7 +1845,7 @@ function drawPlaceholder(ctx, x, y, w, h, s, font, withLabel = true) {
   g.addColorStop(1, '#A89B8C');
   ctx.fillStyle = g;
   ctx.fillRect(x, y, w, h);
-  if (!withLabel) return;
+  if (!withLabel || exporting) return;
   setFont(ctx, font, font.weights.body, 28 * s, 0);
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(255,255,255,0.75)';

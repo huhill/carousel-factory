@@ -1,12 +1,12 @@
 // 카드: 그리기 · 상태 표시 · 카드 위 글자 편집 · 사진 위치/크기 조정
 
-import { issueText, liveIssues } from './fact-check.js?v=20261222103135';
-import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261222103135';
-import { formatKrw, formatUsd } from './pricing.js?v=20261222103135';
-import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261222103135';
-import { loadGlyphs } from './fonts.js?v=20261222103135';
-import { COLLAGE_FONTS } from './collage.js?v=20261222103135';
-import { isPixel } from './pixel.js?v=20261222103135';
+import { issueText, liveIssues } from './fact-check.js?v=20261222104633';
+import { BRAND, COVER_LAYOUTS, CREDIT_FONT, CTA_LAYOUTS, IMAGE_TEXT_POS, IMAGE_TEXT_STYLES, SLIDE_LAYOUTS } from './config.js?v=20261222104633';
+import { formatKrw, formatUsd } from './pricing.js?v=20261222104633';
+import { PLACEHOLDERS, plainText, renderSlide, ZOOM_MAX, ZOOM_MIN } from './render.js?v=20261222104633';
+import { loadGlyphs } from './fonts.js?v=20261222104633';
+import { COLLAGE_FONTS } from './collage.js?v=20261222104633';
+import { isPixel } from './pixel.js?v=20261222104633';
 import {
   touched,
   $,
@@ -29,17 +29,17 @@ import {
   toneBase,
   UPSCALE_WARN,
   usesImage,
-} from './app-state.js?v=20261222103135';
-import { changed, notify } from './app-ui.js?v=20261222103135';
-import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261222103135';
-import { hasFiles, setUploadedImage } from './app-media.js?v=20261222103135';
-import { clearLogo, setLogo } from './app-logo.js?v=20261222103135';
-import { drawStickers } from './stickers.js?v=20261222103135';
-import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261222103135';
-import { pickPiece } from './letter-paint.js?v=20261222103135';
-import { initTypoRow, updateTypoRow } from './app-typo.js?v=20261222103135';
-import { generate, updateActions } from './app-generate.js?v=20261222103135';
-import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261222103135';
+} from './app-state.js?v=20261222104633';
+import { changed, notify } from './app-ui.js?v=20261222104633';
+import { enableReorder, getAddTile, openScheduleEditor, removeBody, setBodyLayout } from './app-slides.js?v=20261222104633';
+import { hasFiles, setUploadedImage } from './app-media.js?v=20261222104633';
+import { clearLogo, setLogo } from './app-logo.js?v=20261222104633';
+import { drawStickers } from './stickers.js?v=20261222104633';
+import { initCardStickers, positionStickerBox } from './app-stickers.js?v=20261222104633';
+import { pickPiece } from './letter-paint.js?v=20261222104633';
+import { initTypoRow, updateTypoRow } from './app-typo.js?v=20261222104633';
+import { generate, updateActions } from './app-generate.js?v=20261222104633';
+import { canvasBlob, downloadBlob, exportLabel, fileName, fileStem } from './app-export.js?v=20261222104633';
 
 // ── 미리보기 ───────────────────────────────────
 
@@ -607,13 +607,14 @@ export function scheduleRender() {
   requestAnimationFrame(() => { renderQueued = false; renderNow(); });
 }
 
-export function renderNow() {
+/** exporting: 내보낼 그림으로 (화면 안내 문구 없이) */
+export function renderNow(exporting = false) {
   const list = syncCards();
   const { width, height } = currentSize();
   const fonts = currentFonts();
   for (const slide of list) {
     const card = cards.get(slide.slot.id);
-    drawCard(card, slide, width, height, fonts);
+    drawCard(card, slide, width, height, fonts, exporting);
     updateCard(card, slide);
   }
   updateActions();
@@ -621,8 +622,9 @@ export function renderNow() {
   prepareFonts().then((loaded) => { if (loaded) scheduleRender(); });
 }
 
-export function drawCard(card, slide, width, height, fonts) {
+export function drawCard(card, slide, width, height, fonts, exporting = false) {
   const result = renderSlide(card.canvas, slide, {
+    exporting,
     width, height, logo: state.logo, bodyImages: usesImage(slide), fonts, hideField: card.editing,
     beforeText: (ctx) => drawStickers(ctx, slide.slot.stickers, ctx.canvas.width, ctx.canvas.height, null, 'back'),
     align: state.settings.align,

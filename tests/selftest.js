@@ -374,6 +374,24 @@ const CHECKS = [
     for (let i = 0; i < top.length; i += 4) if (`${top[i]},${top[i + 1]},${top[i + 2]},${top[i + 3]}` !== bg) ink++;
     return `글상자=${r.textBoxes.length} 위쪽잉크=${ink}`;
   }],
+  ['내보낼 때 이미지 안내 문구 없음', async (win) => {
+    const v = new URL(win.document.querySelector('script[type="module"]').src).search;
+    const { renderSlide } = await import(`../js/render.js${v}`);
+    const { fontById } = await import(`../js/fonts.js${v}`);
+    const fonts = { title: fontById('pretendard'), body: fontById('pretendard') };
+    // 그림 없는 기본형 본문: 화면용에는 '이미지 생성 전'이 찍히고, 내보내기용은 빈 배경만
+    // → 문구 없이 칠한 배경(그라데이션)과 같아야 함
+    const draw = (exporting, text = '검사') => {
+      const c = document.createElement('canvas');
+      renderSlide(c, { kind: 'body', layout: 'basic', text, image: null, index: 2, total: 4 }, { width: 1080, height: 1350, fonts, logo: null, bodyImages: true, exporting });
+      return c.getContext('2d').getImageData(0, 0, c.width, Math.round(c.height * 0.45)).data;
+    };
+    const diff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 8) n++; return n; };
+    const screen = draw(false);
+    const out = draw(true);
+    // 문구가 있던 가운데 줄을 빼면 그라데이션은 같음 → 차이는 문구 자리에서만
+    return `차이있음=${diff(screen, out) > 50} 내보내기에밝은점=${(() => { let n = 0; for (let i = 0; i < out.length; i += 4) if (out[i] > 225 && out[i + 1] > 225 && out[i + 2] > 225) n++; return n; })()}`;
+  }],
   ['릴스 영상 만들기 (MP4)', async (win, doc) => {
     let saved = null;
     const origClick = win.HTMLAnchorElement.prototype.click;
